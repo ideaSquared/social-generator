@@ -4,7 +4,7 @@
     "brand": "CreatrGrid",
     "base_url": "http://localhost:3000",
     "title": "One Link. Every Platform You Post To.",
-    "end": "Coming soon. Follow along.",
+    "end": "Your site is one link away.",
     "footnote": "Demo creator shown.",
     "setup": [
       {
@@ -77,7 +77,7 @@
     "brand": "CreatrGrid",
     "base_url": "http://localhost:3000",
     "title": "Your Posts. One Page. Always Up to Date.",
-    "end": "Coming soon. Follow along.",
+    "end": "Get your own page today.",
     "footnote": "Demo creator shown.",
     "setup": [
       {
@@ -156,7 +156,7 @@
     "brand": "CreatrGrid",
     "base_url": "http://localhost:3001",
     "title": "Make It Yours in Seconds",
-    "end": "Coming soon. Follow along.",
+    "end": "Make yours today.",
     "footnote": "Demo creator shown.",
     "setup": [
       {
@@ -255,7 +255,7 @@
     "brand": "CreatrGrid",
     "base_url": "http://localhost:3001",
     "title": "Connect Once. Never Update Again.",
-    "end": "Coming soon. Follow along.",
+    "end": "Connect once. Start free.",
     "footnote": "Demo creator shown.",
     "setup": [
       {
@@ -336,7 +336,7 @@
     "brand": "CreatrGrid",
     "base_url": "http://localhost:3001",
     "title": "Pin Your Best. Hide the Rest.",
-    "end": "Coming soon. Follow along.",
+    "end": "Your page, your picks.",
     "footnote": "Demo creator shown.",
     "setup": [
       {
@@ -421,7 +421,7 @@
     "brand": "CreatrGrid",
     "base_url": "http://localhost:3001",
     "title": "Your Name in the Link",
-    "end": "Coming soon. Follow along.",
+    "end": "Claim your link today.",
     "footnote": "Demo creator shown.",
     "setup": [
       {
@@ -497,8 +497,8 @@
     "brand": "CreatrGrid",
     "base_url": "http://localhost:3001",
     "title": "Start Free. Grow When You Are Ready.",
-    "end": "Coming soon. Follow along.",
-    "footnote": "Demo creator shown. Prices may change before launch.",
+    "end": "Start free today.",
+    "footnote": "Demo creator shown. Prices as shown in the app.",
     "setup": [
       {
         "goto": "/login"

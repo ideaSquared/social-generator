@@ -39,7 +39,7 @@ Requirements: Python 3, Pillow, Chrome (set `CHROME` if it is not on your path) 
 | `ads-rescue-applications` | The applications queue and its filters | Rescue staff |
 | `ads-rescue-team` | Staff, then analytics | Rescue staff |
 
-`walkthroughs/creatrgrid.json`, seven CreatrGrid teasers:
+`walkthroughs/creatrgrid.json`, seven CreatrGrid walkthroughs:
 
 | Name | Shows | Signed in as |
 |---|---|---|
@@ -51,7 +51,7 @@ Requirements: Python 3, Pillow, Chrome (set `CHROME` if it is not on your path) 
 | `cg-address` | The site link and a custom domain | The demo creator |
 | `cg-plans` | The plans page | The demo creator |
 
-They all end on a "Coming soon" line and make no claim that the product is live. Each carries a footnote saying what on screen is demo data. A test checks both of those for every shipped walkthrough.
+AdoptDontShop is not out yet, so its videos are teasers: they end on a "Coming soon" line and make no claim that the product is live. CreatrGrid is live, so its videos end on a call to start. Each video carries a footnote saying what on screen is demo data. A test checks all of that for every shipped walkthrough.
 
 ## Config format
 

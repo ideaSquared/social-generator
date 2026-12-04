@@ -64,14 +64,15 @@ class ConfigTests(unittest.TestCase):
     def test_serve_must_be_a_path_to_a_folder(self):
         self.assertIn('serve must map', problems(serve={'uploads': 'photos'}))
 
-    def test_the_shipped_configs_are_valid_teasers(self):
+    def test_the_shipped_configs_match_where_each_product_is(self):
         root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'walkthroughs')
-        for file, brand, count in (('adoptdontshop.json', 'AdoptDontShop', 7), ('creatrgrid.json', 'CreatrGrid', 7)):
+        # AdoptDontShop is not out yet, so its videos are teasers. CreatrGrid is live, so its videos must not say otherwise.
+        for file, brand, count, teaser in (('adoptdontshop.json', 'AdoptDontShop', 7, True), ('creatrgrid.json', 'CreatrGrid', 7, False)):
             items = w.load_config(os.path.join(root, file))
             self.assertEqual(len(items), count)
             for c in items:
                 self.assertEqual(c['brand'], brand)
-                self.assertIn('coming soon', c['end'].lower())          # a teaser: no claim that it is live
+                self.assertEqual('coming soon' in c['end'].lower(), teaser)
                 self.assertIn('demo', c['footnote'].lower())
                 self.assertTrue(any('caption' in s for s in c['steps']))
 
