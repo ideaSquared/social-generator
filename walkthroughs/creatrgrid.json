@@ -1,0 +1,570 @@
+[
+  {
+    "name": "cg-one-link",
+    "brand": "CreatrGrid",
+    "base_url": "http://localhost:3000",
+    "title": "One Link. Every Platform You Post To.",
+    "end": "Your site is one link away.",
+    "footnote": "Demo creator shown.",
+    "setup": [
+      {
+        "goto": "/"
+      },
+      {
+        "wait_for": "text=See a live example",
+        "timeout": 30000
+      },
+      {
+        "wait": 800
+      }
+    ],
+    "steps": [
+      {
+        "caption": "One site for everything you post"
+      },
+      {
+        "wait": 1400
+      },
+      {
+        "scroll": 760
+      },
+      {
+        "wait": 1200
+      },
+      {
+        "caption": "Connect your accounts once. It fills itself"
+      },
+      {
+        "scroll": 800
+      },
+      {
+        "wait": 1200
+      },
+      {
+        "scroll": 800
+      },
+      {
+        "wait": 1200
+      },
+      {
+        "caption": "See a real creator page"
+      },
+      {
+        "tap": "text=See it in action"
+      },
+      {
+        "wait": 600
+      },
+      {
+        "tap": "a[href='/creator/alex']"
+      },
+      {
+        "wait_for": "text=Gaming creator & streamer"
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "scroll": 520
+      },
+      {
+        "wait": 1400
+      }
+    ]
+  },
+  {
+    "name": "cg-creator-page",
+    "brand": "CreatrGrid",
+    "base_url": "http://localhost:3000",
+    "title": "Your Posts. One Page. Always Up to Date.",
+    "end": "Get your own page today.",
+    "footnote": "Demo creator shown.",
+    "setup": [
+      {
+        "goto": "/creator/alex"
+      },
+      {
+        "wait_for": "text=Gaming creator & streamer",
+        "timeout": 30000
+      },
+      {
+        "wait": 1500
+      }
+    ],
+    "steps": [
+      {
+        "caption": "YouTube, TikTok and Instagram, side by side"
+      },
+      {
+        "wait": 1200
+      },
+      {
+        "scroll": 360
+      },
+      {
+        "wait": 1000
+      },
+      {
+        "scroll": 700
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "caption": "Visitors pick the platform they want"
+      },
+      {
+        "scroll": -700
+      },
+      {
+        "wait": 500
+      },
+      {
+        "tap": "button:text=TikTok"
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "scroll": 500
+      },
+      {
+        "wait": 900
+      },
+      {
+        "scroll": -500
+      },
+      {
+        "wait": 300
+      },
+      {
+        "tap": "button:text=YouTube"
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "scroll": 500
+      },
+      {
+        "wait": 1100
+      }
+    ]
+  },
+  {
+    "name": "cg-design",
+    "brand": "CreatrGrid",
+    "base_url": "http://localhost:3001",
+    "title": "Make It Yours in Seconds",
+    "end": "Make yours today.",
+    "footnote": "Demo creator shown.",
+    "setup": [
+      {
+        "goto": "/login"
+      },
+      {
+        "wait_for": "input[type=email]",
+        "timeout": 30000
+      },
+      {
+        "type": "input[type=email]",
+        "text": "alex@example.com"
+      },
+      {
+        "type": "input[type=password]",
+        "text": "admin-dev-password"
+      },
+      {
+        "tap": "button[type=submit]"
+      },
+      {
+        "wait_for": "text=Set up your site"
+      },
+      {
+        "wait": 800
+      },
+      {
+        "tap": "text=Menu"
+      },
+      {
+        "wait": 400
+      },
+      {
+        "tap": "a[class*=Nav_link][href='/site/design']"
+      },
+      {
+        "wait_for": "text=How your site looks to visitors."
+      },
+      {
+        "tap": "[aria-label=Default]"
+      },
+      {
+        "wait": 600
+      },
+      {
+        "scroll": -2000
+      },
+      {
+        "wait": 600
+      }
+    ],
+    "steps": [
+      {
+        "caption": "Your name, tagline and bio in one place"
+      },
+      {
+        "wait": 1200
+      },
+      {
+        "scroll": 420
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "caption": "Pick a theme. See it straight away"
+      },
+      {
+        "tap": "[aria-label=Sunset]"
+      },
+      {
+        "wait": 900
+      },
+      {
+        "scroll": 520
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "tap": "[aria-label=Ocean]"
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "tap": "[aria-label=Midnight]"
+      },
+      {
+        "wait": 1500
+      }
+    ]
+  },
+  {
+    "name": "cg-connections",
+    "brand": "CreatrGrid",
+    "base_url": "http://localhost:3001",
+    "title": "Connect Once. Never Update Again.",
+    "end": "Connect once. Start free.",
+    "footnote": "Demo creator shown.",
+    "setup": [
+      {
+        "goto": "/login"
+      },
+      {
+        "wait_for": "input[type=email]",
+        "timeout": 30000
+      },
+      {
+        "type": "input[type=email]",
+        "text": "alex@example.com"
+      },
+      {
+        "type": "input[type=password]",
+        "text": "admin-dev-password"
+      },
+      {
+        "tap": "button[type=submit]"
+      },
+      {
+        "wait_for": "text=Set up your site"
+      },
+      {
+        "wait": 800
+      }
+    ],
+    "steps": [
+      {
+        "caption": "A short checklist gets your site live"
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "scroll": 380
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "caption": "Link the accounts you already post to"
+      },
+      {
+        "tap": "text=Menu"
+      },
+      {
+        "wait": 400
+      },
+      {
+        "tap": "a[class*=Nav_link][href='/connections']"
+      },
+      {
+        "wait_for": "text=Synced"
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "scroll": 330
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "caption": "New posts arrive on their own"
+      },
+      {
+        "scroll": 330
+      },
+      {
+        "wait": 1500
+      }
+    ]
+  },
+  {
+    "name": "cg-curate",
+    "brand": "CreatrGrid",
+    "base_url": "http://localhost:3001",
+    "title": "Pin Your Best. Hide the Rest.",
+    "end": "Your page, your picks.",
+    "footnote": "Demo creator shown.",
+    "setup": [
+      {
+        "goto": "/login"
+      },
+      {
+        "wait_for": "input[type=email]",
+        "timeout": 30000
+      },
+      {
+        "type": "input[type=email]",
+        "text": "alex@example.com"
+      },
+      {
+        "type": "input[type=password]",
+        "text": "admin-dev-password"
+      },
+      {
+        "tap": "button[type=submit]"
+      },
+      {
+        "wait_for": "text=Set up your site"
+      },
+      {
+        "wait": 800
+      },
+      {
+        "scroll": 500
+      },
+      {
+        "wait": 500
+      },
+      {
+        "tap": "[aria-label='Unpin Stream setup 2026']",
+        "optional": true
+      },
+      {
+        "wait": 800
+      },
+      {
+        "scroll": -2000
+      },
+      {
+        "wait": 500
+      }
+    ],
+    "steps": [
+      {
+        "caption": "Every post you make lands here"
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "scroll": 500
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "caption": "Pin the ones you want seen first"
+      },
+      {
+        "tap": "[aria-label='Pin Stream setup 2026']"
+      },
+      {
+        "wait": 1600
+      },
+      {
+        "caption": "Hide anything that does not belong"
+      },
+      {
+        "scroll": 320
+      },
+      {
+        "wait": 1700
+      }
+    ]
+  },
+  {
+    "name": "cg-address",
+    "brand": "CreatrGrid",
+    "base_url": "http://localhost:3001",
+    "title": "Your Name in the Link",
+    "end": "Claim your link today.",
+    "footnote": "Demo creator shown.",
+    "setup": [
+      {
+        "goto": "/login"
+      },
+      {
+        "wait_for": "input[type=email]",
+        "timeout": 30000
+      },
+      {
+        "type": "input[type=email]",
+        "text": "alex@example.com"
+      },
+      {
+        "type": "input[type=password]",
+        "text": "admin-dev-password"
+      },
+      {
+        "tap": "button[type=submit]"
+      },
+      {
+        "wait_for": "text=Set up your site"
+      },
+      {
+        "wait": 800
+      },
+      {
+        "tap": "text=Menu"
+      },
+      {
+        "wait": 400
+      },
+      {
+        "tap": "a[class*=Nav_link][href='/site/design']"
+      },
+      {
+        "wait_for": "text=How your site looks to visitors."
+      }
+    ],
+    "steps": [
+      {
+        "caption": "Choose the link you share"
+      },
+      {
+        "tap": "text=Address"
+      },
+      {
+        "wait_for": "text=Your URL"
+      },
+      {
+        "wait": 1500
+      },
+      {
+        "caption": "Or bring a domain you already own"
+      },
+      {
+        "scroll": 300
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "type": "input[placeholder='www.example.com']",
+        "text": "www.alexrivera.gg"
+      },
+      {
+        "wait": 1600
+      }
+    ]
+  },
+  {
+    "name": "cg-plans",
+    "brand": "CreatrGrid",
+    "base_url": "http://localhost:3001",
+    "title": "Start Free. Grow When You Are Ready.",
+    "end": "Start free today.",
+    "footnote": "Demo creator shown. Prices as shown in the app.",
+    "setup": [
+      {
+        "goto": "/login"
+      },
+      {
+        "wait_for": "input[type=email]",
+        "timeout": 30000
+      },
+      {
+        "type": "input[type=email]",
+        "text": "alex@example.com"
+      },
+      {
+        "type": "input[type=password]",
+        "text": "admin-dev-password"
+      },
+      {
+        "tap": "button[type=submit]"
+      },
+      {
+        "wait_for": "text=Set up your site"
+      },
+      {
+        "wait": 800
+      }
+    ],
+    "steps": [
+      {
+        "caption": "Free to start, with no card"
+      },
+      {
+        "tap": "text=Menu"
+      },
+      {
+        "wait": 400
+      },
+      {
+        "tap": "a[class*=Nav_link][href='/plan']"
+      },
+      {
+        "wait_for": "text=Start your site today"
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "caption": "Go further when your audience does"
+      },
+      {
+        "scroll": 420
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "scroll": 420
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "scroll": 420
+      },
+      {
+        "wait": 1500
+      }
+    ]
+  }
+]

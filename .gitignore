@@ -6,3 +6,4 @@ posts.csv
 deploy/.env
 deploy/secrets/*
 !deploy/secrets/README.md
+walkthroughs/photos/

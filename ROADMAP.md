@@ -3,12 +3,12 @@
 What to build next, in rough priority order. Nothing here needs AI unless it says so.
 
 **Built:** PDF export, 9:16 story versions, text, stat and quote cards, video covers, alt text, motion in videos,
-product screenshots, the brand kit, the review gallery, visual checks and the claims check.
+product screenshots, scripted walkthrough videos, the brand kit, the review gallery, visual checks and the claims check.
 
 **Decided against for now:** subtitles (the videos have no speech), 1:1 and 16:9 sizes (4:5 covers the feeds in use),
 pricing card from the live site (prices are already in the sheet), design tokens sync (the design systems are not in this repo).
 
-**Still open in sections 1 to 4:** scripted walkthrough videos and "What shipped" cards.
+**Still open in sections 1 to 4:** "What shipped" cards.
 
 ## 1. More asset types from the same sheet
 
@@ -28,7 +28,7 @@ pricing card from the live site (prices are already in the sheet), design tokens
 | Idea | What it gives you | Notes |
 |---|---|---|
 | Automated product screenshots | Real CreatrGrid creator pages and AdoptDontShop screens, framed in a phone or browser | Headless Chrome against the demo creator pages and the component catalogue |
-| Scripted walkthrough videos | A "screen recording" made by a script clicking through a demo | Playwright against demo data; replaces the Screen recording format |
+| Scripted walkthrough videos (built: `walkthrough.py`) | A "screen recording" made by a script clicking through a demo | Headless Chrome against demo data. See `docs/walkthroughs.md` |
 | Pricing card from the live site | A plans graphic that cannot drift from the pricing page | Read the pricing page at build time |
 | "What shipped" cards | A card per public changelog entry | Reads the Changelog tab |
 
