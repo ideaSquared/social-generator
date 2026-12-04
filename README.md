@@ -69,34 +69,84 @@ You should get `out/AdoptDontShop/ADS-C01_.../slide_01.png` and so on. If that w
 
 ## Each week
 
+Do the "Set up (once)" section first. After that, each week is four steps.
+
+### 1. Download the sheet
+
+1. Open the **Social posts** sheet and click the **Social posts** tab.
+2. Click **File > Download > Comma-separated values**.
+3. Move the downloaded file into the `social-generator` folder and rename it to `posts.csv`. Replace last week's.
+
+### 2. Open a command window in the folder
+
+- **Windows:** open the `social-generator` folder, click the address bar at the top, type `powershell` and press Enter.
+- **Mac:** open the Terminal app, type `cd ` (with a space), drag the `social-generator` folder onto the window and press Enter.
+
+### 3. Type this and press Enter
+
 ```
-python checks/claims_check.py posts.csv          # 1. catch missing sources and broken rows
-python render.py posts.csv --out out --new-only  # 2. make assets for rows where "Assets made" is empty
-python checks/visual_check.py out                # 3. catch wrong sizes, clipped text, stale videos
-python gallery.py out --csv posts.csv            # 4. open out/index.html to review the week
-python package.py out --csv posts.csv            # 5. sort everything into out/posts/<brand>/<platform>/<post>/
-python posting_tabs.py posts.csv --out out       # 6. write the text for the sheet's posting tabs
+python week.py
 ```
 
-Some posts use a screenshot of a real product page instead of a rendered asset. Those come from a separate script,
-which the steps above do not run:
+Then wait. It can take several minutes. It makes the pictures, the text videos, the product screenshots and the folders
+to upload from. When it finishes, a review page opens in your web browser.
 
-```
-python product_shots.py shots.example.json --out out/product-shots   # screenshots, for posts that name one
-```
+The last lines tell you how it went:
 
-Run it when the sheet has a post whose **Check before posting** says `Post with the image <file>`, for example
-`creatrgrid-maya-phone_post.png`. The file is then at `out/product-shots/<file>`. It is not copied into `out/posts`.
-The script needs internet access and Chrome, because it loads the live pages (see `docs/product-shots.md`).
+| You see | What it means |
+|---|---|
+| `Done.` | Everything worked. Go to step 4 |
+| `Done, but these failed: ...` | The posts are made, but the extra named there is not. Product shots need the internet |
+| `STOPPED at "..."` | Nothing after that step was made. The lines above say which row of the sheet to fix. Fix it, then start again from step 1 |
+| `posts.csv not found` | Step 1 was missed, or the file has a different name or is in another folder |
+
+### 4. Check, then finish off in the sheet
+
+1. Look through the review page.
+2. In the sheet, type `Yes` in **Assets made** for the rows that were made.
+3. Copy the new posts onto the posting tabs, using the files in the `out/posting-tabs` folder (see `docs/posting-tabs.md`).
+4. Schedule the posts, as described under "Posting".
+
+### Extra videos (optional)
+
+`python week.py` does not make these. Type the longer line instead when you want them.
+
+| You want | Type | Good to know |
+|---|---|---|
+| Moving versions of the text videos | `python week.py --motion` | Slow: a few minutes for each video |
+| CreatrGrid screen-recording videos | `python week.py --walkthroughs creatrgrid` | Only works while a demo copy of CreatrGrid is running on your computer. Setting that up is a developer job (`docs/walkthroughs.md`) |
+| AdoptDontShop screen-recording videos | `python week.py --walkthroughs adoptdontshop` | The same, with a demo copy of AdoptDontShop |
+
+No internet? Type `python week.py --no-shots` to leave out the product screenshots.
+
+### Where your files are
+
+Everything is in the `out` folder.
+
+| Folder | What is in it |
+|---|---|
+| `out/posts` | What you upload |
+| `out/product-shots` | Product screenshots. A post that needs one says `Post with the image <file>` in **Check before posting**. These are not copied into `out/posts` |
+| `out/posting-tabs` | Text to copy into the sheet's posting tabs |
+| `out/walkthroughs` | Screen-recording videos, if you made them |
 
 Upload from `out/posts`. It is split by brand, then by platform, then by post, for example
 `out/posts/AdoptDontShop/Instagram/ADS-C01/` and `out/posts/AdoptDontShop/Facebook/ADS-C01/`. Each post folder holds
 the files that platform needs and a caption adjusted for it (see `docs/package.md`). `out/posts/schedule.csv` lists every post in calendar order.
 
-Then, in the sheet:
+### Running one step on its own
 
-1. Type `Yes` in **Assets made** for the rows you rendered.
-2. Put each new post on its posting tabs, using the files in `out/posting-tabs/` (see `docs/posting-tabs.md`).
+You do not need this for the weekly job. `week.py` runs these for you, in this order:
+
+```
+python checks/claims_check.py posts.csv          # 1. catch missing sources and broken rows
+python render.py posts.csv --out out --new-only  # 2. make assets for rows where "Assets made" is empty
+python checks/visual_check.py out                # 3. catch wrong sizes, clipped text, stale videos
+python gallery.py out --csv posts.csv            # 4. build the review page, out/index.html
+python package.py out --csv posts.csv            # 5. sort everything into out/posts/<brand>/<platform>/<post>/
+python posting_tabs.py posts.csv --out out       # 6. write the text for the sheet's posting tabs
+python product_shots.py shots.example.json --out out/product-shots   # 7. product screenshots
+```
 
 Useful `render.py` options:
 
@@ -138,7 +188,7 @@ from the rules in `captions.py`. What else is in a post's folder:
 
 A text post that names an image in **Check before posting** (`Post with the image <file>`) shows that file name in
 STEP 1, with its folder: `out/product-shots/<file>`. The image is made by `product_shots.py`, not `render.py`,
-so run that script first (see "Each week").
+and `python week.py` runs that for you.
 
 ## What it makes
 
