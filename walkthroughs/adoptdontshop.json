@@ -417,5 +417,399 @@
         "wait": 2000
       }
     ]
+  },
+  {
+    "name": "ads-match-quiz",
+    "brand": "AdoptDontShop",
+    "base_url": "http://localhost:3000",
+    "title": "Tell Us About Your Home. We Do the Matching.",
+    "end": "Coming soon. Follow along.",
+    "footnote": "Demo account shown.",
+    "serve": {
+      "/uploads/demo/": "photos"
+    },
+    "setup": [
+      {
+        "goto": "/login"
+      },
+      {
+        "wait_for": "input[type=email]",
+        "timeout": 60000
+      },
+      {
+        "type": "input[type=email]",
+        "text": "john.smith@gmail.com"
+      },
+      {
+        "type": "input[type=password]",
+        "text": "DevPassword123!"
+      },
+      {
+        "tap": "button[type=submit]"
+      },
+      {
+        "wait_for": "text=Start Swiping Now",
+        "timeout": 30000
+      },
+      {
+        "wait": 1500
+      },
+      {
+        "tap": "text=Maybe Later",
+        "optional": true
+      },
+      {
+        "wait": 600
+      }
+    ],
+    "steps": [
+      {
+        "caption": "A few taps about your home and routine"
+      },
+      {
+        "wait": 900
+      },
+      {
+        "tap": "a[aria-label='Top Picks']"
+      },
+      {
+        "wait_for": "text=Home & Lifestyle"
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "tap": "label:text=House"
+      },
+      {
+        "wait": 500
+      },
+      {
+        "tap": "label:text=No children"
+      },
+      {
+        "wait": 500
+      },
+      {
+        "caption": "No long forms. Just tap what fits"
+      },
+      {
+        "tap": "label:text=Dog(s)"
+      },
+      {
+        "wait": 500
+      },
+      {
+        "tap": "label:text=No allergies"
+      },
+      {
+        "wait": 500
+      },
+      {
+        "caption": "So the right animals find you"
+      },
+      {
+        "tap": "label:text=Moderately active"
+      },
+      {
+        "wait": 700
+      },
+      {
+        "scroll": 260
+      },
+      {
+        "wait": 1500
+      }
+    ]
+  },
+  {
+    "name": "ads-search",
+    "brand": "AdoptDontShop",
+    "base_url": "http://localhost:3000",
+    "title": "Every Rescue Animal in One Search",
+    "end": "Coming soon. Follow along.",
+    "footnote": "Demo animals shown.",
+    "serve": {
+      "/uploads/demo/": "photos"
+    },
+    "setup": [
+      {
+        "goto": "/login"
+      },
+      {
+        "wait_for": "input[type=email]",
+        "timeout": 60000
+      },
+      {
+        "type": "input[type=email]",
+        "text": "emily.davis@yahoo.com"
+      },
+      {
+        "type": "input[type=password]",
+        "text": "DevPassword123!"
+      },
+      {
+        "tap": "button[type=submit]"
+      },
+      {
+        "wait_for": "text=Start Swiping Now",
+        "timeout": 30000
+      },
+      {
+        "wait": 1500
+      },
+      {
+        "tap": "text=Maybe Later",
+        "optional": true
+      },
+      {
+        "wait": 600
+      },
+      {
+        "tap": "a[aria-label=Search]"
+      },
+      {
+        "wait_for": "text=Pets Found"
+      },
+      {
+        "wait": 2500
+      }
+    ],
+    "steps": [
+      {
+        "caption": "Dogs, cats, rabbits and more, from every rescue"
+      },
+      {
+        "wait": 900
+      },
+      {
+        "scroll": 1000
+      },
+      {
+        "wait": 1200
+      },
+      {
+        "scroll": 760
+      },
+      {
+        "wait": 1200
+      },
+      {
+        "scroll": 760
+      },
+      {
+        "wait": 1200
+      },
+      {
+        "caption": "Search by name, breed or description"
+      },
+      {
+        "type": "input[placeholder^='Search by name']",
+        "text": "Marmalade"
+      },
+      {
+        "wait_for": "text=1 Pet Found"
+      },
+      {
+        "wait": 1200
+      },
+      {
+        "tap": "text=View Details"
+      },
+      {
+        "wait_for": "text=Pet Details"
+      },
+      {
+        "wait": 1800
+      }
+    ]
+  },
+  {
+    "name": "ads-rescue-applications",
+    "brand": "AdoptDontShop",
+    "base_url": "http://localhost:3002",
+    "title": "Every Application. One Queue.",
+    "end": "Coming soon for rescues.",
+    "footnote": "Demo rescue and applicants shown.",
+    "serve": {
+      "/uploads/demo/": "photos"
+    },
+    "setup": [
+      {
+        "goto": "/login"
+      },
+      {
+        "wait_for": "input[type=email]",
+        "timeout": 60000
+      },
+      {
+        "type": "input[type=email]",
+        "text": "rescue.manager@pawsrescue.dev"
+      },
+      {
+        "type": "input[type=password]",
+        "text": "DevPassword123!"
+      },
+      {
+        "tap": "button[type=submit]"
+      },
+      {
+        "wait_for": "text=Rescue Dashboard",
+        "timeout": 30000
+      },
+      {
+        "wait": 1500
+      }
+    ],
+    "steps": [
+      {
+        "caption": "See where every application stands"
+      },
+      {
+        "tap": "text=Open navigation menu"
+      },
+      {
+        "wait": 400
+      },
+      {
+        "tap": "a[href='/applications']"
+      },
+      {
+        "wait_for": "text=Application Management"
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "scroll": 520
+      },
+      {
+        "wait": 1200
+      },
+      {
+        "caption": "Filter by status, references and home visits"
+      },
+      {
+        "scroll": 620
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "scroll": 520
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "caption": "Nothing gets lost in an inbox"
+      },
+      {
+        "scroll": 700
+      },
+      {
+        "wait": 1700
+      }
+    ]
+  },
+  {
+    "name": "ads-rescue-team",
+    "brand": "AdoptDontShop",
+    "base_url": "http://localhost:3002",
+    "title": "Your Whole Team. One Place.",
+    "end": "Coming soon for rescues.",
+    "footnote": "Demo rescue and staff shown.",
+    "serve": {
+      "/uploads/demo/": "photos"
+    },
+    "setup": [
+      {
+        "goto": "/login"
+      },
+      {
+        "wait_for": "input[type=email]",
+        "timeout": 60000
+      },
+      {
+        "type": "input[type=email]",
+        "text": "rescue.manager@pawsrescue.dev"
+      },
+      {
+        "type": "input[type=password]",
+        "text": "DevPassword123!"
+      },
+      {
+        "tap": "button[type=submit]"
+      },
+      {
+        "wait_for": "text=Rescue Dashboard",
+        "timeout": 30000
+      },
+      {
+        "wait": 1500
+      }
+    ],
+    "steps": [
+      {
+        "caption": "Invite staff and volunteers to help"
+      },
+      {
+        "tap": "text=Open navigation menu"
+      },
+      {
+        "wait": 400
+      },
+      {
+        "tap": "a[href='/staff']"
+      },
+      {
+        "wait_for": "text=Your team"
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "scroll": 420
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "caption": "See what is working, and what is not"
+      },
+      {
+        "tap": "text=Open navigation menu"
+      },
+      {
+        "wait": 400
+      },
+      {
+        "tap": "a[href='/analytics']"
+      },
+      {
+        "wait_for": "text=Adoption Trends"
+      },
+      {
+        "wait": 1200
+      },
+      {
+        "scroll": 640
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "scroll": 640
+      },
+      {
+        "wait": 1300
+      },
+      {
+        "scroll": 640
+      },
+      {
+        "wait": 1500
+      }
+    ]
   }
 ]

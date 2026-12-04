@@ -226,9 +226,10 @@ PAGE_JS = r"""
   const norm = s => (s || '').replace(/\s+/g, ' ').trim();
   const find = sel => {
     let found = [];
-    if (sel.startsWith('text=')) {
-      const want = norm(sel.slice(5)).toLowerCase();
-      const all = [...document.querySelectorAll('button, a, [role=button], [role=tab], [role=link], label, summary, input[type=submit], h1, h2, h3, h4, p, span, div')];
+    const tagged = /^([a-z][a-z0-9]*):text=/.exec(sel);       // "button:text=TikTok": only that kind of element
+    if (tagged || sel.startsWith('text=')) {
+      const want = norm(sel.slice(sel.indexOf('text=') + 5)).toLowerCase();
+      const all = [...document.querySelectorAll(tagged ? tagged[1] : 'button, a, [role=button], [role=tab], [role=link], label, summary, input[type=submit], h1, h2, h3, h4, p, span, div')];
       const label = el => norm(el.innerText || el.value || el.getAttribute('aria-label')).toLowerCase();
       found = all.filter(el => label(el) === want && visible(el));
       if (!found.length) found = all.filter(el => label(el).includes(want) && visible(el) && !el.querySelector('button, a'));
@@ -429,8 +430,12 @@ class Player:
         box = self.wait_for(selector)
         if not box['onScreen']:
             self.wt_js(f'centre({json.dumps(selector)})')
-            self.page.pump(0.7)
-            box = self.wt_js(f'box({json.dumps(selector)})') or box
+            for _ in range(12):                      # a long scroll takes a while: wait until it has stopped
+                self.page.pump(0.35)
+                now = self.wt_js(f'box({json.dumps(selector)})') or box
+                still, box = abs(now['y'] - box['y']) < 1, now
+                if still:
+                    break
         return box['x'], box['y']
 
     def _touch(self, kind, x, y):
@@ -710,8 +715,11 @@ def pick_track(wt, index):
     return music.resolve(name), start
 
 
-def make(wt, out_dir, chrome, index=0, debug_dir=None):
-    """Record and compose one walkthrough. Returns the MP4 path."""
+def make(wt, out_dir, chrome, index=0, debug_dir=None, check=False):
+    """Record and compose one walkthrough. Returns the MP4 path.
+
+    With check, the steps are played and the recording is thrown away: no video is made. Returns a line saying
+    how long the video would be."""
     import render as R
     tmp = tempfile.mkdtemp(prefix='wt-work-')
     try:
@@ -719,6 +727,8 @@ def make(wt, out_dir, chrome, index=0, debug_dir=None):
         os.makedirs(frames_dir)
         frames, marks, total = record(wt, frames_dir, chrome, debug_dir)
         check_frames(frames)
+        if check:
+            return f'{wt["name"]}: ok, {TITLE_S + total + (END_S if wt["end"] else 0):.0f} seconds'
         plan = plan_layout(wt['device'])
 
         def render(name, html):
@@ -755,6 +765,7 @@ def main(argv=None):
     ap.add_argument('config')
     ap.add_argument('--out', default='out/walkthroughs')
     ap.add_argument('--only', help='comma-separated walkthrough names')
+    ap.add_argument('--check', action='store_true', help='play every step to prove it still works, without making a video')
     ap.add_argument('--debug', action='store_true', help='also save a screenshot after every step, in <out>/debug')
     a = ap.parse_args(argv)
     try:
@@ -779,7 +790,7 @@ def main(argv=None):
         if a.only and wt['name'] not in want:
             continue
         try:
-            print(make(wt, a.out, CHROME, index, debug_dir))
+            print(make(wt, a.out, CHROME, index, debug_dir, a.check), flush=True)
         except (StepError, cdp.CDPError, RuntimeError) as e:
             failed += 1
             print(f'{wt["name"]}: FAILED: {e}', file=sys.stderr)

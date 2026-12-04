@@ -64,10 +64,16 @@ class ConfigTests(unittest.TestCase):
     def test_serve_must_be_a_path_to_a_folder(self):
         self.assertIn('serve must map', problems(serve={'uploads': 'photos'}))
 
-    def test_the_shipped_config_is_valid(self):
+    def test_the_shipped_configs_are_valid_teasers(self):
         root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'walkthroughs')
-        names = [c['name'] for c in w.load_config(os.path.join(root, 'adoptdontshop.json'))]
-        self.assertEqual(names, ['ads-find-a-pet', 'ads-apply', 'ads-for-rescues'])
+        for file, brand, count in (('adoptdontshop.json', 'AdoptDontShop', 7), ('creatrgrid.json', 'CreatrGrid', 7)):
+            items = w.load_config(os.path.join(root, file))
+            self.assertEqual(len(items), count)
+            for c in items:
+                self.assertEqual(c['brand'], brand)
+                self.assertIn('coming soon', c['end'].lower())          # a teaser: no claim that it is live
+                self.assertIn('demo', c['footnote'].lower())
+                self.assertTrue(any('caption' in s for s in c['steps']))
 
     def test_load_config_reports_a_missing_file(self):
         with self.assertRaises(w.ConfigError):
@@ -179,7 +185,7 @@ class RecordTests(unittest.TestCase):
 
     def test_records_real_taps_at_full_sharpness(self):
         frames, captions, total = self.record([
-            {'caption': 'Save the ones you like'}, {'tap': 'text=Save'}, {'wait_for': 'text=Saved for later'},
+            {'caption': 'Save the ones you like'}, {'tap': '#go'}, {'wait_for': 'text=Saved for later'},
             {'type': '#name', 'text': 'Sam'}, {'scroll': 600}, {'wait': 300}])
         self.assertGreater(len(frames), 5)
         self.assertEqual([text for _, text in captions], ['Save the ones you like'])
@@ -190,6 +196,20 @@ class RecordTests(unittest.TestCase):
             size = im.size
         self.assertEqual(size, (dev['w'] * dev['scale'], dev['h'] * dev['scale']))
         w.check_frames(frames)
+
+    def test_a_tap_can_name_the_kind_of_element(self):
+        # the fixture has a "Save" badge before the "Save" button; only the button saves
+        self.record([{'tap': 'button:text=Save'}, {'wait_for': 'text=Saved for later', 'timeout': 3000}])
+
+    def test_check_plays_the_steps_and_makes_no_video(self):
+        out = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, out, True)
+        c = w.validate_config([wt(base_url='file://' + FIXTURE, end='Coming soon.',
+                                  setup=[{'goto': '/index.html'}, {'wait_for': 'text=Demo shop'}],
+                                  steps=[{'tap': 'button:text=Save'}, {'wait': 300}])])[0]
+        line = w.make(c, out, CHROME, check=True)
+        self.assertTrue(line.startswith('demo: ok, '))
+        self.assertEqual(os.listdir(out), [])
 
     def test_a_missing_element_names_the_step(self):
         with self.assertRaises(w.StepError) as cm:

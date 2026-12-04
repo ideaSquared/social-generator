@@ -10,7 +10,10 @@ No AI and nothing invented: the screen is the real product doing what the steps 
 python walkthrough.py walkthroughs/adoptdontshop.json --out out/walkthroughs
 python walkthrough.py walkthroughs/adoptdontshop.json --out out/walkthroughs --only ads-find-a-pet
 python walkthrough.py walkthroughs/adoptdontshop.json --out out/walkthroughs --debug
+python walkthrough.py walkthroughs/creatrgrid.json --check
 ```
+
+`--check` plays every step and makes no video. It prints one line per walkthrough with the length the video would be, or the step that failed. Use it after the product changes, to find out which walkthroughs still work before spending minutes on rendering.
 
 Output in `--out`:
 
@@ -24,15 +27,31 @@ Requirements: Python 3, Pillow, Chrome (set `CHROME` if it is not on your path) 
 
 ## What ships
 
-`walkthroughs/adoptdontshop.json` has three AdoptDontShop teasers:
+`walkthroughs/adoptdontshop.json`, seven AdoptDontShop teasers:
 
 | Name | Shows | Signed in as |
 |---|---|---|
 | `ads-find-a-pet` | Swiping through animals, opening one, saving it | An adopter |
 | `ads-apply` | Searching, opening a profile, starting an application, messaging the rescue, the applications list | An adopter |
+| `ads-match-quiz` | The home and lifestyle questions behind Top Picks | An adopter |
+| `ads-search` | Browsing every animal, then searching by name | An adopter |
 | `ads-for-rescues` | The rescue dashboard, the pet list, the shared inbox | Rescue staff |
+| `ads-rescue-applications` | The applications queue and its filters | Rescue staff |
+| `ads-rescue-team` | Staff, then analytics | Rescue staff |
 
-They end on "Coming soon" lines and make no claim that the product is live. Each carries a footnote saying the animals (and messages) are demo data.
+`walkthroughs/creatrgrid.json`, seven CreatrGrid teasers:
+
+| Name | Shows | Signed in as |
+|---|---|---|
+| `cg-one-link` | The home page, then a live creator page | Nobody |
+| `cg-creator-page` | A creator page and its platform filters | Nobody |
+| `cg-design` | Profile details and switching themes with the live preview | The demo creator |
+| `cg-connections` | The setup checklist, then the connected accounts | The demo creator |
+| `cg-curate` | Pinning and hiding posts | The demo creator |
+| `cg-address` | The site link and a custom domain | The demo creator |
+| `cg-plans` | The plans page | The demo creator |
+
+They all end on a "Coming soon" line and make no claim that the product is live. Each carries a footnote saying what on screen is demo data. A test checks both of those for every shipped walkthrough.
 
 ## Config format
 
@@ -70,7 +89,7 @@ Each step is an object with exactly one of these:
 | `{"caption": "Swipe right on the ones you like"}` | Changes the caption above the device from this moment. `steps` only |
 | `{"js": "localStorage.clear()"}` | Runs JavaScript in the page. `setup` only, so the video shows only real taps and typing |
 
-An element is `text=...` (the smallest visible element containing that text) or a CSS selector.
+An element is `text=...` (the smallest visible element with that text) or a CSS selector. When the same text is on the page twice, name the kind of element: `button:text=TikTok` only looks at buttons, `label:text=House` only at labels.
 
 Tips that came from building the shipped walkthroughs:
 
@@ -101,6 +120,22 @@ Two things to know before recording again:
 
 - **Swipes are remembered.** `ads-find-a-pet` swipes two animals each run and the app does not show an animal twice, so after a few runs there is nothing left to swipe. Clear them with `pnpm docker:shell:db`, then `DELETE FROM matching.swipe_actions;`.
 - **The swipe cards need an app fix.** When this was written, a swipe card whose photo had already loaded showed "Loading..." for good once it reached the top of the stack (the `ProgressiveImage` component in `lib.components` marks a loaded image as not loaded). The shipped videos were recorded with that fixed locally. Until the fix is in the app, `ads-find-a-pet` stops at its first swipe with a clear error.
+
+## Running the CreatrGrid demo
+
+1. In the CreatrGrid repository, follow its first-time setup (`pnpm install`, copy the two example env files, `pnpm db:migrate:local`, `pnpm db:seed:local`).
+2. The seeded demo creator cannot sign in: the seed gives them a placeholder password. Give them the seeded admin's local password, in the local database only:
+
+   ```
+   cd services/api
+   pnpm exec wrangler d1 execute DB --local --command "UPDATE users SET password_hash=(SELECT password_hash FROM users WHERE id='user_admin') WHERE id='user_alex'"
+   ```
+
+3. `pnpm dev`, then check or record `walkthroughs/creatrgrid.json`.
+
+CreatrGrid and AdoptDontShop use the same local ports (3000 to 3002), so run one demo at a time.
+
+The CreatrGrid walkthroughs change nothing that lasts: the theme and the custom domain are never saved, and `cg-curate` unpins its post again at the start of the next run.
 
 ## Demo photos
 
