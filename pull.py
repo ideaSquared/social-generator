@@ -7,13 +7,13 @@
     python pull.py --dry-run               # list the waiting drafts; claim nothing, build nothing
 
 The owner (or the drafting task) writes drafts in the app. This script asks the app for drafts that are waiting (a "claim": the
-app lends them to this computer for 30 minutes), turns each into one row in the same shape as the sheet, and runs the same steps as
-week.py on that row alone: claims check, render, image check, PDFs and alt text, packaging. If the checks pass, the post is sent
+app lends them to this computer for 30 minutes), turns each into one row in the same shape as the sheet, and runs the build steps
+on that row alone: claims check, render, image check, PDFs and alt text, packaging. If the checks pass, the post is sent
 with publisher_push's own code (it lands in "Needs approval", exactly like a post from the sheet) and the draft is reported as
 built. If a check fails or the render breaks, nothing is sent and the draft is reported as failed, with the reasons, so the owner
-sees them on the Drafts screen. One draft failing never stops the others. See docs/publisher.md ("Build drafts from the app").
+sees them on the Drafts screen. One draft failing never stops the others. See docs/publisher.md.
 
-Settings come from the environment, as for publisher_push.py:
+Settings come from the environment:
 
   PUBLISHER_URL         the app's address, for example https://social.ideasquared.co.uk
   PUBLISHER_IMPORT_KEY  an import key whose scope is "build" or "full". Never printed, never written to a file.
@@ -214,7 +214,7 @@ def finish(messages, secret=''):
 
 # ---------------------------------------------------------------- running the existing steps
 def run_script(script, args, env=None):
-    """Run one of this repository's scripts the way automate.py does. -> (exit code, its output). The import key is not passed on."""
+    """Run one of this repository's scripts. -> (exit code, its output). The import key is not passed on."""
     env = {k: v for k, v in (os.environ if env is None else env).items() if k != 'PUBLISHER_IMPORT_KEY'}
     p = subprocess.run([sys.executable, str(HERE / script), *map(str, args)], cwd=str(HERE), env=env,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
@@ -308,7 +308,7 @@ def build_draft(b, draft):
         for ln in str(text).splitlines() or ['']:
             b.say(f'    {ln}')
 
-    pp.run(sheet, folder, b.url, b.key, {key}, None, True, False, False, b.transport, b.sleep, indented, outs)
+    pp.run(sheet, folder, b.url, b.key, {key}, True, b.transport, b.sleep, indented, outs)
     mine = [o for o in outs if o[0].lower() == key.lower()]
     if not mine or mine[0][1] in ('not sent', 'errored'):
         why = ' '.join(mine[0][2]) if mine else 'the app could not be asked who this key is'

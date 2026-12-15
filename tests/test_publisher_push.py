@@ -1,4 +1,4 @@
-"""Tests for publisher_push.py: rows to posts, what is sent, and every answer the app can give. No network: a fake app
+"""Tests for publisher_push.py (the sending half of pull.py): rows to posts, what is sent, and every answer the app can give. No network: a fake app
 runs on 127.0.0.1 and the real urllib code talks to it."""
 import contextlib, csv, hashlib, io, json, math, os, sys, tempfile, threading, unittest
 from unittest import mock
@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PIL import Image
-import automate, publisher_push as pp, week
+import publisher_push as pp
 from captions import caption_for, captions_in
 
 KEY = 'sp_import_SECRETSECRETSECRETSECRETSECRETSECRETSECRET'
@@ -174,18 +174,13 @@ class Base(unittest.TestCase):
         (self.out / 'product-shots').mkdir(parents=True, exist_ok=True)
         Image.new('RGB', (8, 8), (5, 5, 5)).save(self.out / 'product-shots' / 'christmas.png')
 
-    def go(self, *args, env=True, key=KEY, no_history=True):
-        """Runs main(). A real send refuses without the Post tabs, so these tests, which are not about them, send with
-        --no-history unless they pass --post-tabs (or no_history=False to test that refusal)."""
-        if no_history and '--post-tabs' not in args and '--history-only' not in args:
-            args = (*args, '--no-history')
-        argv = [str(self.csv), '--out', str(self.out), *args]
-        env = {'PUBLISHER_URL': self.app.url, 'PUBLISHER_IMPORT_KEY': key} if env is True else (env or {})
-        o, e = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):
-            code = pp.main(argv, env=env, sleep=self.sleeps.append)
-        self.assertNotIn(key, o.getvalue() + e.getvalue())
-        return code, o.getvalue() + e.getvalue()
+    def go(self, only=None, force=False, key=KEY):
+        """Runs run() against the fake app, as pull.py does. -> (exit code, everything printed)."""
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o):
+            code = pp.run(self.csv, self.out, self.app.url, key, only, force, sleep=self.sleeps.append)
+        self.assertNotIn(key, o.getvalue())
+        return code, o.getvalue()
 
     def build(self, *rows, **kw):
         self.sheet(*rows); self.pack_all()
@@ -298,35 +293,9 @@ class Mapping(Base):
         posts, skipped = self.build(row)
         self.assertEqual(posts, []); self.assertIn('no caption', skipped[0][1])
 
-    def test_only_and_brand_filters(self):
+    def test_only_filter(self):
         posts, _ = self.build(CARD, CAROUSEL, VIDEO, only={'ISQ-C01', 'CG-V01'})
         self.assertEqual([p.key for p in posts], ['ISQ-C01', 'CG-V01'])
-        posts, _ = self.build(CARD, CAROUSEL, VIDEO, brand_filter='creatrgrid')
-        self.assertEqual([p.key for p in posts], ['CG-V01'])
-
-    def test_only_status_keeps_just_the_matching_rows_in_any_case(self):
-        head = HEAD + ['Status']
-        rows = [CARD + ['Draft'], CAROUSEL + ['Scheduled'], VIDEO + ['  draft ']]
-        self.sheet(*rows, head=head); self.pack_all()
-        with open(self.csv, newline='', encoding='utf-8') as f:
-            all_rows = list(csv.DictReader(f))
-        posts, _ = pp.build_posts(all_rows, self.out, only_status={'draft'})
-        self.assertEqual([p.key for p in posts], ['ISQ-S01', 'CG-V01'])
-        posts, _ = pp.build_posts(all_rows, self.out, only_status={'scheduled', 'draft'})
-        self.assertEqual(len(posts), 3)
-
-    def test_only_status_on_the_command_line_sends_only_draft_rows(self):
-        self.sheet(CARD + ['Scheduled'], CAROUSEL + ['Draft'], head=HEAD + ['Status']); self.pack_all()
-        self.slides('Instagram', ['01'])
-        code, text = self.go('--only-status', 'Draft')
-        self.assertEqual(sorted(self.app.posts), ['ISQ-C01'])
-        self.assertNotIn('ISQ-S01', text)
-
-    def test_without_only_status_every_row_is_sent_whatever_its_status(self):
-        self.sheet(CARD + ['Scheduled'], CAROUSEL + ['Draft'], head=HEAD + ['Status']); self.pack_all()
-        self.slides('Instagram', ['01'])
-        self.go()
-        self.assertEqual(sorted(self.app.posts), ['ISQ-C01', 'ISQ-S01'])
 
     def test_an_x_caption_over_the_limit_carries_the_generators_warning(self):
         row = ['', 'ideaSquared', '', 'X', '', 'Text post', 'ISQ-X01', '', 'T', 'a' * 300, '', '', '']
@@ -466,27 +435,6 @@ class CarouselSlides(Base):
         self.assertNotEqual(pp.fingerprint(post, [b'x', b'y']), pp.fingerprint(post, [b'y', b'x']))
         self.assertEqual(pp.fingerprint(post, [b'x', b'y']), pp.fingerprint(post, [b'x', b'y']))
 
-    # ---- dry run
-    def test_dry_run_lists_every_slide_in_order(self):
-        self.slides('Instagram', ['01', '02', '10']); self.sheet(CAROUSEL_IG)
-        code, text = self.go('--dry-run', env=False)
-        self.assertEqual(code, 0); self.assertEqual(self.app.requests, [])
-        lines = text.splitlines(); i = next(n for n, l in enumerate(lines) if 'images: 3' in l)
-        self.assertEqual([l.split('. ', 1)[0].strip() for l in lines[i + 1:i + 4]], ['1', '2', '3'])
-        self.assertTrue(lines[i + 1].endswith('ISQ-C01_Instagram_01.png') and lines[i + 3].endswith('ISQ-C01_Instagram_10.png'))
-        self.assertFalse((self.out / '.publisher.json').exists())
-
-    def test_dry_run_shows_the_notes_for_too_many_and_for_no_slides(self):
-        self.slides('Instagram', [f'{n:02d}' for n in range(1, 12)]); self.sheet(CAROUSEL_IG)
-        self.assertIn('at most 10', self.go('--dry-run', env=False)[1])
-        import shutil; shutil.rmtree(self.out / 'posts/ideaSquared/Instagram'); self.pack('ideaSquared', 'LinkedIn', 'ISQ-C01', png=False)
-        self.sheet(CAROUSEL); text = self.go('--dry-run', env=False)[1]
-        self.assertIn('image: none', text); self.assertIn('no numbered slide images', text)
-
-    def test_dry_run_marks_an_unchanged_carousel(self):
-        self.slides('Instagram', ['01', '02']); self.sheet(CAROUSEL_IG); self.go()
-        self.assertIn('would not be sent again', self.go('--dry-run')[1])
-
     # ---- errors
     def test_an_upload_error_on_a_middle_slide_refuses_that_post_and_the_run_carries_on(self):
         self.slides('Instagram', ['01', '02', '03']); self.pack_all(); self.sheet(CAROUSEL_IG, CARD)
@@ -552,7 +500,7 @@ class Sending(Base):
         code, text = self.go()
         self.assertEqual(code, 0); self.assertIn('2 unchanged', text)
         self.assertEqual(len(self.app.requests) - before, 1)                          # only whoami
-        code, text = self.go('--force')
+        code, text = self.go(force=True)
         self.assertIn('2 unchanged', text)                                            # the app says unchanged too
         self.assertEqual(len(self.app.of('PUT')), 4)
 
@@ -716,10 +664,9 @@ class Sending(Base):
         _, text = self.go()
         self.assertIn("warning: brand 'CreatrGrid': 2 TikTok accounts", text)
 
-    def test_only_and_brand_limit_what_is_sent(self):
+    def test_only_limits_what_is_sent(self):
         self.sheet(CARD, CAROUSEL, VIDEO); self.pack_all()
-        self.go('--only', 'ISQ-C01'); self.assertEqual([r['path'][-7:] for r in self.app.of('PUT')], ['ISQ-C01'])
-        self.go('--brand', 'creatrgrid'); self.assertEqual(self.app.of('PUT')[-1]['path'][-6:], 'CG-V01')
+        self.go({'ISQ-C01'}); self.assertEqual([r['path'][-7:] for r in self.app.of('PUT')], ['ISQ-C01'])
 
     def test_skipped_rows_are_listed_and_do_not_fail_the_run(self):
         self.sheet(CARD, ['', 'ideaSquared', '', 'LinkedIn', '', 'Text post', 'Text only', '', 'T', 'x', '', '', '']); self.pack_all()
@@ -731,85 +678,27 @@ class Sending(Base):
         self.assertEqual(code, 0); self.assertIn('Nothing to send', text)
 
 
-class DryRunAndCheck(Base):
-    def test_dry_run_prints_what_would_be_sent_and_calls_nothing(self):
-        self.sheet(CARD, CAROUSEL, TEXT); self.pack_all()
-        code, text = self.go('--dry-run', env=False)                                   # no settings needed
-        self.assertEqual(code, 0); self.assertEqual(self.app.requests, [])
-        for want in ('ISQ-S01  brand=ideaSquared  campaign=Spring launch  format=card  slot=week 3, Tue',
-                     'LinkedIn %d chars, Instagram %d chars' % tuple(len(v['caption']) for v in self.build(CARD)[0][0].body['variants']),
-                     'ISQ-S01_Instagram.png', 'format=carousel', 'image: none', 'slot=2026-12-24', 'christmas.png'):
-            self.assertIn(want, text)
-        self.assertFalse((self.out / '.publisher.json').exists())
-
-    def test_dry_run_marks_what_is_unchanged_since_the_last_send(self):
-        self.sheet(CARD); self.pack_all(); self.go()
-        _, text = self.go('--dry-run'); self.assertIn('would not be sent again', text)
-        _, text = self.go('--dry-run', '--force'); self.assertNotIn('would not be sent again', text)
-
-    def test_dry_run_lists_skips(self):
-        self.sheet(CARD); _, text = self.go('--dry-run')                               # nothing packaged
-        self.assertIn('not packaged', text)
-
-    def test_check_shows_the_mapping_and_flags_what_has_no_match(self):
-        self.sheet(CARD, VIDEO, TEXT, ['', 'Ghost Brand', '', 'LinkedIn', '', 'Text post', 'GH-1', '', 'T', 'x', '', '', ''])
-        code, text = self.go('--check')
-        self.assertEqual(code, 1); self.assertEqual([r['method'] for r in self.app.requests], ['GET'])
-        self.assertIn('Brand ideaSquared: Instagram @isq, LinkedIn ISQ Page', text)
-        self.assertIn('ideaSquared -> workspace Studio / brand ideaSquared (Instagram: @isq; LinkedIn: ISQ Page)', text)
-        self.assertIn("brand 'CreatrGrid': 2 TikTok accounts (one, two)", text)
-        self.assertIn("brand 'CreatrGrid': no Instagram account", text); self.assertIn('Ghost Brand -> NO MATCH (skipped)', text)
-        self.assertIn('2 thing(s) to fix before sending:', text)                         # the unknown brand is not one of them
-        self.assertIn("Skipped (left out of every send, not an error):\n  - Skips 1 row for brand 'Ghost Brand': no brand with "
-                      'that name in the app.', text)
-        self.assertNotIn("'Ghost Brand': no brand or single-brand", text)
-
-    def test_a_brand_the_app_does_not_have_alone_does_not_fail_the_check(self):
-        self.sheet(CARD, ['', 'Ghost Brand', '', 'LinkedIn', '', 'Text post', 'GH-1', '', 'T', 'x', '', '', ''])
-        code, text = self.go('--check')
-        self.assertEqual(code, 0, text); self.assertIn('Everything in the sheet has a match.', text)
-        self.assertIn("Skips 1 row for brand 'Ghost Brand'", text)
-
-    def test_check_passes_when_everything_matches(self):
-        self.sheet(CARD)
-        code, text = self.go('--check')
-        self.assertEqual(code, 0); self.assertIn('Everything in the sheet has a match.', text)
-
-    def test_check_matches_names_the_way_the_app_does(self):
+class BrandsAndSettings(Base):
+    def test_names_are_matched_the_way_the_app_does(self):
         who = {'workspaces': [{'name': 'Solo Workspace', 'brands': [{'name': 'Only', 'accounts': []}]}, {'name': 'Two', 'brands': [{'name': 'A'}, {'name': 'B'}]}]}
         self.assertEqual(len(pp.match_brand('ONLY', who)), 1); self.assertEqual(len(pp.match_brand('solo-workspace', who)), 1)
         self.assertEqual(pp.match_brand('Two', who), [])                               # a workspace with two brands is not a name for either
 
-    def test_check_with_a_bad_key(self):
-        self.sheet(CARD); self.app.force('GET', '/', 401, error(401, 'unauthenticated', 'x'))
-        code, text = self.go('--check'); self.assertEqual(code, 1); self.assertIn('401', text)
-
-
-class Settings(Base):
-    def test_missing_settings_exit_2_and_name_what_is_missing(self):
-        self.sheet(CARD)
-        for env, word in (({}, 'PUBLISHER_URL and PUBLISHER_IMPORT_KEY'), ({'PUBLISHER_URL': self.app.url}, 'PUBLISHER_IMPORT_KEY'),
-                          ({'PUBLISHER_IMPORT_KEY': KEY}, 'PUBLISHER_URL')):
-            code, text = self.go(env=env)
-            self.assertEqual(code, 2); self.assertIn(word, text)
-        self.assertEqual(self.app.requests, [])
+    def test_missing_settings_name_what_is_missing(self):
+        for url, key, word in (('', '', 'PUBLISHER_URL and PUBLISHER_IMPORT_KEY'), (self.app.url, '', 'PUBLISHER_IMPORT_KEY'),
+                               ('', KEY, 'PUBLISHER_URL')):
+            self.assertIn(word, pp.settings_problem(url, key))
+        self.assertIsNone(pp.settings_problem(self.app.url, KEY))
 
     def test_a_plain_http_address_is_refused_except_on_this_computer(self):
-        self.sheet(CARD)
-        code, text = self.go(env={'PUBLISHER_URL': 'http://social.example.com', 'PUBLISHER_IMPORT_KEY': KEY})
-        self.assertEqual(code, 2); self.assertIn('https://', text)
-        code, text = self.go(env={'PUBLISHER_URL': 'https://social.example.com/some/path', 'PUBLISHER_IMPORT_KEY': KEY})
-        self.assertEqual(code, 2)
+        self.assertIn('https://', pp.settings_problem('http://social.example.com', KEY))
+        self.assertTrue(pp.settings_problem('https://social.example.com/some/path', KEY))
+        self.assertIsNone(pp.settings_problem('https://social.example.com', KEY))
 
-    def test_missing_csv(self):
-        o, e = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):
-            self.assertEqual(pp.main([str(self.dir / 'nope.csv')], env={}), 2)
-
-    def test_the_key_is_not_in_the_source_of_the_output_for_any_path(self):
+    def test_the_key_is_not_in_the_output_for_any_path(self):
         self.sheet(CARD, CAROUSEL); self.pack_all()
         self.app.force('PUT', '/api/v1/import/posts/ISQ-C01', 500, error(500, 'internal_error', 'Something went wrong.'), times=9)
-        self.go(); self.go('--force'); self.go('--dry-run'); self.go('--check')       # go() asserts the key never appears
+        self.go(); self.go(force=True)                                                  # go() asserts the key never appears
 
 
 class Videos(Base):
@@ -832,8 +721,8 @@ class Videos(Base):
     def puts(self): return {r['path'].rsplit('/', 1)[1]: json.loads(r['body']) for r in self.app.of('PUT', '/api/v1/import/posts/')}
     def part_puts(self): return self.app.of('PUT', self.PART)
     def state(self): return json.loads((self.out / '.publisher.json').read_text())
-    def send(self, *rows, args=()):
-        self.sheet(*rows); return self.go(*args)
+    def send(self, *rows):
+        self.sheet(*rows); return self.go()
 
     # ---- which files
     def test_the_instagram_folder_is_preferred_and_the_cover_comes_from_the_same_folder(self):
@@ -1160,7 +1049,7 @@ class Videos(Base):
 
     def test_force_sends_the_post_again_but_still_does_not_upload_the_same_bytes_twice(self):
         self.pack_video(); self.send(self.VID); parts = len(self.part_puts())
-        code, text = self.go('--force'); self.assertEqual(code, 0, text)
+        code, text = self.go(force=True); self.assertEqual(code, 0, text)
         self.assertEqual(len(self.part_puts()), parts); self.assertEqual(len(self.app.of('PUT', '/api/v1/import/posts/')), 2)
 
     # ---- the file is streamed
@@ -1198,56 +1087,9 @@ class Videos(Base):
             got = b''.join(iter(lambda: part.read(8192), b''))
         part.close(); self.assertEqual(got, self.data[1000:2000])
 
-    # ---- dry run
-    def test_dry_run_shows_the_video_its_size_and_the_cover_and_calls_nothing(self):
-        self.pack_video(); self.sheet(self.VID)
-        code, text = self.go('--dry-run')
-        self.assertEqual(code, 0, text); self.assertEqual(self.app.requests, [])
-        self.assertIn('video: ', text); self.assertIn('ISQ-V01_Instagram.mp4', text); self.assertIn('(2 KB)', text)
-        self.assertIn('cover: ', text); self.assertIn('ISQ-V01_Instagram_cover.png', text); self.assertNotIn('TikTok.mp4', text)
-
-    def test_dry_run_without_a_video_file_says_none(self):
-        self.pack('ideaSquared', 'Instagram', 'ISQ-V01', png=False); self.sheet(self.VID)
-        code, text = self.go('--dry-run'); self.assertIn('video: none', text); self.assertIn('no packaged video', text)
-
-    def test_dry_run_marks_an_unchanged_video_and_a_remembered_upload(self):
-        self.pack_video(); self.send(self.VID)
-        code, text = self.go('--dry-run'); self.assertIn('unchanged since the last send', text)
-        self.data = b'new bytes' * 200; self.pack_video()
-        code, text = self.go('--dry-run'); self.assertNotIn('unchanged since', text)
-
-    def test_dry_run_mentions_an_interrupted_upload(self):
-        self.pack_video()
-        self.app.force('PUT', self.PART + 'up-1/parts/2', 0, drop=True, times=99); self.send(self.VID)
-        code, text = self.go('--dry-run'); self.assertIn('interrupted upload of this video is remembered', text)
-
-
 def inspect_source(fn):
     import inspect
     return inspect.getsource(fn)
-
-
-class Wiring(unittest.TestCase):
-    def test_week_adds_the_step_only_when_asked(self):
-        names = lambda **kw: [n for n, _, _ in week.steps(Path('p.csv'), Path('out'), **kw)]
-        self.assertNotIn('Sending to social-publisher', names())
-        self.assertIn('Sending to social-publisher', names(publish=True))
-        step = next(s for s in week.steps(Path('p.csv'), Path('out'), publish=True) if s[0].startswith('Sending'))
-        self.assertFalse(step[1]); self.assertTrue((week.HERE / step[2][0]).is_file())     # an extra: a failure does not stop the run
-
-    def test_week_needs_both_settings(self):
-        self.assertTrue(week.publisher_configured({'PUBLISHER_URL': 'https://x', 'PUBLISHER_IMPORT_KEY': 'k'}))
-        for env in ({}, {'PUBLISHER_URL': 'https://x'}, {'PUBLISHER_IMPORT_KEY': 'k'}, {'PUBLISHER_URL': ' ', 'PUBLISHER_IMPORT_KEY': 'k'}):
-            self.assertFalse(week.publisher_configured(env))
-
-    def test_a_failed_send_does_not_stop_the_other_steps(self):
-        todo = week.steps(Path('p.csv'), Path('out'), motion=True, publish=True)
-        seen = []
-        def run(cmd):
-            seen.append(Path(cmd[1]).name)
-            return type('R', (), {'returncode': int(Path(cmd[1]).name == 'publisher_push.py')})()
-        self.assertEqual(week.run_all(todo, run), (None, ['Sending to social-publisher']))
-        self.assertIn('motion.py', seen)
 
 
 if __name__ == '__main__':
