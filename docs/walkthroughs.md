@@ -60,7 +60,7 @@ A JSON list of walkthroughs (or `{"walkthroughs": [...]}`).
 | Key | Required | Meaning |
 |---|---|---|
 | `name` | yes | File name for the output. Letters, digits, `-` and `_` |
-| `brand` | yes | `AdoptDontShop`, `ideaSquared` or `CreatrGrid` |
+| `brand` | yes | `AdoptDontShop`, `ideaSquared`, `CreatrGrid` or `Wellyboot Games` |
 | `base_url` | yes | Where the demo product is running, for example `http://localhost:3000` |
 | `title` | yes | The title card |
 | `steps` | yes | What is recorded. See below |

@@ -21,7 +21,7 @@ from pathlib import Path
 
 EXTS = ('.mp3', '.m4a', '.wav', '.ogg', '.flac')
 OFF = {'no', 'n', 'off', 'none', 'false', '0', 'silent'}
-SAFE_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]*$')
+SAFE_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]*( [A-Za-z0-9_-]+)*$')   # words, single spaces between ("Wellyboot Games"); no dots or slashes
 CUTS_FILE = 'cuts.json'     # {"<Brand>/<file>": [start seconds, ...]}, written by find_cuts.py
 VIDEO_FORMAT = 'text-on-screen'
 _WEEK_DAY = re.compile(r'week\s*(\d+)(?:\D+([A-Za-z]{3}))?', re.I)

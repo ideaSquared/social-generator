@@ -25,7 +25,7 @@ import captions  # noqa: E402
 # RULES: edit this section to change what the check enforces.
 # =====================================================================
 
-BRANDS = ('AdoptDontShop', 'ideaSquared', 'CreatrGrid')
+BRANDS = ('AdoptDontShop', 'ideaSquared', 'CreatrGrid', 'Wellyboot Games')
 
 # Phrases that previously carried unverified claims.  Matched case-insensitively
 # as whole words.  A row may override one by putting `allow: <phrase>` in its

@@ -1,6 +1,6 @@
 # Brand kit
 
-`python brandkit.py --out <dir> [--brand NAME]` writes `<dir>/<Brand>/brandkit/*.png` for AdoptDontShop, ideaSquared and CreatrGrid. Logos, lock-ups and backgrounds come from the helpers in `render.py`. Generated images are not committed.
+`python brandkit.py --out <dir> [--brand NAME]` writes `<dir>/<Brand>/brandkit/*.png` for AdoptDontShop, ideaSquared and CreatrGrid. Wellyboot Games is not included: its banners, avatars and Discord images are in its design system (`G:\ideasquared\Design Systems\Wellyboot Games\assets`). Logos, lock-ups and backgrounds come from the helpers in `render.py`. Generated images are not committed.
 
 Banners keep their content inside a safe area: clear of the profile picture overlapping the bottom-left and of the mobile crops.
 

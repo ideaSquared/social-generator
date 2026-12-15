@@ -23,7 +23,7 @@ W, H, FPS = 1080, 1920, 30
 BAR_H = 10
 FADE = 0.3                # cross-fade between the title, the recording and the end card
 TITLE_S, END_S = 2.2, 2.8
-ACCENT = {'AdoptDontShop': '#dc1a45', 'ideaSquared': '#e8911a', 'CreatrGrid': '#7c3aed'}
+ACCENT = {'AdoptDontShop': '#dc1a45', 'ideaSquared': '#e8911a', 'CreatrGrid': '#7c3aed', 'Wellyboot Games': '#f2b632'}
 BRANDS = tuple(ACCENT)
 DEVICES = {
     # scale 2 keeps the recording sharper than the size it is shown at

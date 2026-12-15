@@ -33,7 +33,7 @@ A JSON list of shots (or `{"shots": [...]}`). Unknown keys are rejected so typos
 | Key | Required | Meaning |
 | --- | --- | --- |
 | `name` | yes | Letters, digits, `-`, `_`. Used in file names; must be unique. |
-| `brand` | yes | `AdoptDontShop`, `ideaSquared` or `CreatrGrid`. |
+| `brand` | yes | `AdoptDontShop`, `ideaSquared`, `CreatrGrid` or `Wellyboot Games`. |
 | `url` | yes | `https://`, `http://` or `file://`. |
 | `device` | yes | `phone` (390x844 CSS px, scale 3, mobile user agent) or `desktop` (1440x900, scale 2). |
 | `wait_ms` | no | Virtual time Chrome allows for the page to settle. Default 4000. |

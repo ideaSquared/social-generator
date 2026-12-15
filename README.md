@@ -9,8 +9,9 @@ Builds the posts drafted in **social-publisher** into finished assets:
 No AI is involved: the draft is the only input, and the same draft always gives the same asset.
 The finished post is sent back to the app, where the owner approves it. Nothing is scheduled or posted from here.
 
-Each brand needs its own templates in `render.py`. There are templates for AdoptDontShop, ideaSquared and CreatrGrid, so assets are only made for
-those brands. Wellyboot Games has no templates yet, so its drafts (and those of any other brand) get no images or video.
+Each brand needs its own templates in `render.py`. There are templates for AdoptDontShop, ideaSquared, CreatrGrid and
+Wellyboot Games, so assets are only made for those brands. A draft for any other brand gets no images or video.
+Wellyboot Games uses its studio theme; the Muck In game theme has no templates yet.
 
 Developed and run on Windows; earlier versions also ran on Linux. The macOS steps below are the expected ones but are untested.
 

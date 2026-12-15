@@ -27,7 +27,7 @@ DEVICES = {
                      '(KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'),
     'desktop': dict(w=1440, h=900, scale=2, ua=None),
 }
-BRANDS = ('AdoptDontShop', 'ideaSquared', 'CreatrGrid')
+BRANDS = ('AdoptDontShop', 'ideaSquared', 'CreatrGrid', 'Wellyboot Games')
 SCHEMES = ('light', 'dark')
 ALLOWED_KEYS = {'name', 'brand', 'url', 'device', 'wait_ms', 'scroll_y', 'color_scheme',
                 'headline', 'sub', 'layouts', 'check_blank'}
@@ -307,6 +307,10 @@ def brand_parts(brand, w, h, uid):
         return dict(css=R.ISQ_CSS, bg=R.isq_bg(True, w, h), h1='#f7f6f2', sub='#c3c9d2', rule='#e8911a',
                     lock=lambda: R.isq_lock(56, 34, '#f7f6f2', True),
                     h1css='font-weight:500;letter-spacing:-.025em', subcls='s', em=0.5, tc=False)
+    if brand == 'Wellyboot Games':
+        return dict(css=R.WB_CSS, bg=R.wb_bg(w, h), h1=R.WB_TX, sub=R.WB_MUTED, rule=R.WB_ACC,
+                    lock=lambda: R.wb_lock(56, 30),
+                    h1css='font-weight:900', subcls='s', em=0.66, tc=False)
     glow = ('<div style="position:absolute;left:-10%;right:-10%;top:-25%;height:75%;background:radial-gradient('
             'ellipse at 50% 0%,rgba(124,58,237,.22),rgba(236,72,153,.08) 45%,rgba(248,250,252,0) 70%)"></div>')
     return dict(css=R.CG_CSS, bg=R.cg_bg() + glow, h1='#0f172a', sub='#64748b', rule=None,

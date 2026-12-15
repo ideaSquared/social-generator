@@ -46,6 +46,10 @@ class Pool(unittest.TestCase):
         self.add('ideaSquared.mp3')
         self.assertEqual(music.tracks_for('ideaSquared', self.dir), ['ideaSquared.mp3'])
 
+    def test_a_brand_name_with_spaces_finds_its_folder(self):
+        self.add('Wellyboot Games/a.mp3')
+        self.assertEqual(music.tracks_for('Wellyboot Games', self.dir), ['Wellyboot Games/a.mp3'])
+
     def test_a_brand_that_is_not_a_plain_name_never_reaches_the_disk(self):
         self.add('ideaSquared/a.mp3')
         self.assertEqual(music.tracks_for('../' + self.dir.name + '/ideaSquared', self.dir), [])
@@ -175,12 +179,12 @@ class CommittedTracks(unittest.TestCase):
     """The tracks and cut points that ship in music/."""
 
     def test_every_brand_has_at_least_five_tracks(self):
-        for brand in ('ideaSquared', 'AdoptDontShop', 'CreatrGrid'):
+        for brand in ('ideaSquared', 'AdoptDontShop', 'CreatrGrid', 'Wellyboot Games'):
             self.assertGreaterEqual(len(music.tracks_for(brand, REPO_MUSIC)), 5, brand)
 
     def test_cuts_json_matches_the_files(self):
         cuts = music.load_cuts(REPO_MUSIC)
-        files = {t for brand in ('ideaSquared', 'AdoptDontShop', 'CreatrGrid') for t in music.tracks_for(brand, REPO_MUSIC)}
+        files = {t for brand in ('ideaSquared', 'AdoptDontShop', 'CreatrGrid', 'Wellyboot Games') for t in music.tracks_for(brand, REPO_MUSIC)}
         self.assertEqual(set(cuts), files)
         for track, starts in cuts.items():
             self.assertEqual(starts[0], 0.0, track)
@@ -188,7 +192,7 @@ class CommittedTracks(unittest.TestCase):
 
     def test_every_track_is_recorded_with_its_licence(self):
         readme = (REPO_MUSIC / 'README.md').read_text(encoding='utf-8')
-        for brand in ('ideaSquared', 'AdoptDontShop', 'CreatrGrid'):
+        for brand in ('ideaSquared', 'AdoptDontShop', 'CreatrGrid', 'Wellyboot Games'):
             for track in music.tracks_for(brand, REPO_MUSIC):
                 self.assertIn(f'`{track}`', readme)
 
