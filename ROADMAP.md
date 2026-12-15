@@ -55,7 +55,7 @@ pricing card from the live site (prices are already in the sheet), design tokens
    scheduler remains the default (README, "Posting"), because a developer app approved by each platform is not worth it at
    this volume. Originally not planned. Since then (built: `publisher_push.py`), the packaged posts can be sent to the
    separate social-publisher app, which holds them for the owner's approval and does the scheduling and posting itself
-   (`docs/publisher.md`). Not sent yet: carousel and video files (the app stores one image per post), a choice between two
+   (`docs/publisher.md`). Carousel slides are sent too (up to 10, in order). Not sent yet: video files and the LinkedIn carousel PDF, a choice between two
    accounts on one platform, and removing a post when its row leaves the sheet. The unattended render and review page
    still exist as an option (`automate.py`, `deploy/`).
 2. Changelog to draft posts: each public changelog entry becomes a draft row from a fixed template.

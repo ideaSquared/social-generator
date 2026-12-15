@@ -19,6 +19,8 @@ VIDEO = ['Week 4 · Sun', 'CreatrGrid', '', 'TikTok', 'Instagram', 'Text-on-scre
          'Hook: hi\n\nCaption: Watch this.', '', '', '']
 TEXT = ['', 'AdoptDontShop', 'Seasonal', 'Facebook', '', 'Text post', 'ADS-T01', 'Care', 'Christmas pets', 'Be kind this Christmas.',
         'Post with the image christmas.png.', '', '24/12/2026']
+CAROUSEL_IG = ['Week 3 · Wed', 'ideaSquared', '', 'LinkedIn', 'Instagram, Facebook', 'Graphic / carousel', 'ISQ-C01', 'Studio', 'A carousel',
+               'Slides:\n1. One: two\n\nCaption: A carousel caption.', '', '', '']
 WHO = {'organisation': {'name': 'Example'}, 'workspaces': [
     {'id': 'w1', 'name': 'Studio', 'timezone': 'Europe/London', 'scheduleSettingsSaved': True, 'brands': [
         {'id': 'b1', 'name': 'ideaSquared', 'accounts': [
@@ -39,14 +41,14 @@ class FakeApp:
 
     def close(self): self.server.shutdown(); self.server.server_close()
 
-    def force(self, method, prefix, status, body=None, headers=None, times=1, drop=False):
-        self.forced.append([method, prefix, status, body or {}, headers or {}, times, drop])
+    def force(self, method, prefix, status, body=None, headers=None, times=1, drop=False, filename=None):
+        self.forced.append([method, prefix, status, body or {}, headers or {}, times, drop, filename])
 
     def of(self, method, prefix=''): return [r for r in self.requests if r['method'] == method and r['path'].startswith(prefix)]
 
     def answer(self, method, path, headers, body):
         for f in self.forced:
-            if f[0] == method and path.startswith(f[1]) and f[5] > 0:
+            if f[0] == method and path.startswith(f[1]) and f[5] > 0 and (f[7] is None or headers.get('X-Filename') == f[7]):
                 f[5] -= 1
                 return (None if f[6] else (f[2], f[4], f[3]))
         if path == '/api/v1/import/whoami': return 200, {}, self.who
@@ -106,6 +108,15 @@ class Base(unittest.TestCase):
         d = self.out / 'posts' / brand / platform / aid
         d.mkdir(parents=True, exist_ok=True)
         if png: Image.new('RGB', (8, 8), color).save(d / f'{aid}_{platform}.png')
+        (d / f'{aid}_{platform}_caption.txt').write_text('x', encoding='utf-8')
+        return d
+
+    def slides(self, platform, names, aid='ISQ-C01', brand='ideaSquared', color=10):
+        """Numbered slide PNGs as package.py writes them; names are the numbers, each slide gets its own colour."""
+        d = self.out / 'posts' / brand / platform / aid
+        d.mkdir(parents=True, exist_ok=True)
+        for n in names:
+            Image.new('RGB', (8, 8), (color, 20, int(n) % 250)).save(d / f'{aid}_{platform}_{n}.png')
         (d / f'{aid}_{platform}_caption.txt').write_text('x', encoding='utf-8')
         return d
 
@@ -196,7 +207,7 @@ class Mapping(Base):
         (post,), _ = self.build(TEXT[:10] + ['Post with the image ../../secret.png'] + TEXT[11:])
         self.assertIsNone(post.image)
 
-    def test_carousels_and_videos_send_no_media_and_keep_their_format(self):
+    def test_carousels_without_slide_files_and_videos_send_no_media_and_keep_their_format(self):
         posts, _ = self.build(CAROUSEL, VIDEO)
         self.assertEqual([(p.key, p.body['format'], p.image) for p in posts], [('ISQ-C01', 'carousel', None), ('CG-V01', 'video', None)])
         self.assertEqual([v['platform'] for v in posts[1].body['variants']], ['TikTok', 'Instagram'])
@@ -249,6 +260,193 @@ class Mapping(Base):
         with open(self.csv, newline='') as f:
             (post,), _ = pp.build_posts(list(csv.DictReader(f)), self.out)
         self.assertTrue(any('over the 280 limit' in n for n in post.notes))
+
+
+class CarouselSlides(Base):
+    def post(self, *rows):
+        self.sheet(*rows)
+        with open(self.csv, newline='', encoding='utf-8') as f:
+            posts, skipped = pp.build_posts(list(csv.DictReader(f)), self.out)
+        return posts[0]
+
+    def puts(self): return {r['path'].rsplit('/', 1)[1]: json.loads(r['body']) for r in self.app.of('PUT')}
+
+    def test_slides_are_found_in_numeric_order_not_text_order(self):
+        self.pack('ideaSquared', 'LinkedIn', 'ISQ-C01', png=False)
+        self.slides('Instagram', ['1', '2', '10', '3', '11'])
+        post = self.post(CAROUSEL_IG)
+        self.assertEqual([i.name for i in post.images],
+                         [f'ISQ-C01_Instagram_{n}.png' for n in (1, 2, 3, 10, 11)])
+        self.assertEqual([n for n in post.notes if 'slide' in n], [])
+
+    def test_package_style_two_digit_names_sort_and_other_files_are_ignored(self):
+        d = self.slides('Instagram', ['01', '02', '03'])
+        (d / 'ISQ-C01_Instagram_alt.txt').write_text('alt'); (d / 'ISQ-C01_Instagram.png').write_bytes(b'x')
+        (d / 'ISQ-C01_Instagram_04.pdf').write_bytes(b'x'); (d / 'ISQ-C01_Instagram_x1.png').write_bytes(b'x')
+        post = self.post(CAROUSEL_IG)
+        self.assertEqual([i.name for i in post.images], [f'ISQ-C01_Instagram_0{n}.png' for n in (1, 2, 3)])
+
+    def test_the_instagram_folder_is_preferred(self):
+        self.slides('Facebook', ['01', '02'], color=50); self.slides('Instagram', ['01', '02', '03'])
+        post = self.post(CAROUSEL_IG)
+        self.assertEqual({i.parent.parent.name for i in post.images}, {'Instagram'}); self.assertEqual(len(post.images), 3)
+
+    def test_without_instagram_images_the_first_other_platform_with_numbered_images_is_used(self):
+        self.pack('ideaSquared', 'Instagram', 'ISQ-C01', png=False)                 # folder exists but has no slides
+        self.slides('Facebook', ['01', '02'])
+        post = self.post(CAROUSEL_IG)
+        self.assertEqual([i.name for i in post.images], ['ISQ-C01_Facebook_01.png', 'ISQ-C01_Facebook_02.png'])
+
+    def test_linkedin_is_never_a_source_of_slides(self):
+        self.slides('LinkedIn', ['01', '02'])                                         # even if numbered files are there
+        post = self.post(CAROUSEL)
+        self.assertEqual(post.images, []); self.assertTrue(any('no numbered slide images' in n for n in post.notes))
+
+    def test_more_than_ten_slides_sends_ten_and_says_the_rest_were_not_sent(self):
+        self.slides('Instagram', [f'{n:02d}' for n in range(1, 13)])
+        post = self.post(CAROUSEL_IG)
+        self.assertEqual(len(post.images), 10); self.assertEqual(post.images[-1].name, 'ISQ-C01_Instagram_10.png')
+        note, = [n for n in post.notes if '12 slides' in n]
+        self.assertIn('at most 10', note); self.assertIn('not sent: ISQ-C01_Instagram_11.png, ISQ-C01_Instagram_12.png', note)
+
+    def test_no_slides_sends_none_and_says_so(self):
+        self.pack('ideaSquared', 'LinkedIn', 'ISQ-C01', png=False)
+        self.sheet(CAROUSEL); code, text = self.go()
+        self.assertEqual(code, 0); self.assertEqual(self.app.of('POST'), [])
+        put, = self.puts().values()
+        self.assertNotIn('mediaAssetId', put); self.assertNotIn('mediaAssetIds', put)
+        self.assertIn('no numbered slide images', text); self.assertIn('by hand', text); self.assertNotIn('image sent', text)
+
+    def test_the_request_body_has_the_ids_in_slide_order_and_each_image_is_uploaded_in_order(self):
+        self.slides('Instagram', ['01', '02', '10'])
+        self.sheet(CAROUSEL_IG); code, text = self.go()
+        self.assertEqual(code, 0, text)
+        uploads = self.app.of('POST')
+        self.assertEqual([u['headers']['x-filename'] for u in uploads],
+                         ['ISQ-C01_Instagram_01.png', 'ISQ-C01_Instagram_02.png', 'ISQ-C01_Instagram_10.png'])
+        self.assertTrue(all(u['path'] == '/api/v1/import/media?brand=ideaSquared' for u in uploads))
+        want = ['media-' + hashlib.sha256(u['body']).hexdigest()[:8] for u in uploads]
+        put, = self.puts().values()
+        self.assertEqual(put['mediaAssetIds'], want); self.assertEqual(len(set(want)), 3)
+        self.assertNotIn('mediaAssetId', put); self.assertEqual(put['format'], 'carousel')
+        self.assertIn('3 images sent', text)                                          # per post and in the summary
+
+    def test_one_image_posts_still_use_the_single_id(self):
+        self.sheet(CARD); self.pack_all(); self.go()
+        put, = self.puts().values()
+        self.assertIn('mediaAssetId', put); self.assertNotIn('mediaAssetIds', put)
+
+    def test_a_carousel_with_one_slide_sends_that_one_image_as_a_single_id(self):
+        self.slides('Instagram', ['01']); self.sheet(CAROUSEL_IG); self.go()
+        put, = self.puts().values(); self.assertIn('mediaAssetId', put); self.assertNotIn('mediaAssetIds', put)
+
+    def test_video_still_sends_no_file(self):
+        self.slides('Instagram', ['01', '02'], aid='CG-V01', brand='CreatrGrid')
+        self.pack('CreatrGrid', 'TikTok', 'CG-V01', png=False)
+        self.sheet(VIDEO); self.go()
+        self.assertEqual(self.app.of('POST'), []); self.assertNotIn('mediaAssetIds', self.puts()['CG-V01'])
+
+    # ---- state file
+    def test_an_unchanged_carousel_is_not_sent_again(self):
+        self.slides('Instagram', ['01', '02']); self.sheet(CAROUSEL_IG); self.go()
+        before = len(self.app.requests)
+        code, text = self.go()
+        self.assertEqual(code, 0); self.assertIn('1 unchanged', text); self.assertEqual(len(self.app.requests) - before, 1)   # whoami only
+
+    def test_reordering_two_slides_sends_the_post_again(self):
+        d = self.slides('Instagram', ['01', '02', '03']); self.sheet(CAROUSEL_IG); self.go()
+        a, b = d / 'ISQ-C01_Instagram_01.png', d / 'ISQ-C01_Instagram_02.png'
+        first, second = a.read_bytes(), b.read_bytes()
+        a.write_bytes(second); b.write_bytes(first)
+        code, text = self.go()
+        self.assertIn('1 updated', text); self.assertEqual(len(self.app.of('PUT')), 2)
+        ids = [json.loads(r['body'])['mediaAssetIds'] for r in self.app.of('PUT')]
+        self.assertEqual(ids[1][:2], ids[0][1::-1]); self.assertEqual(ids[1][2], ids[0][2])
+
+    def test_replacing_one_slide_sends_the_post_again(self):
+        self.slides('Instagram', ['01', '02']); self.sheet(CAROUSEL_IG); self.go()
+        Image.new('RGB', (8, 8), (250, 250, 250)).save(self.out / 'posts/ideaSquared/Instagram/ISQ-C01/ISQ-C01_Instagram_02.png')
+        code, text = self.go(); self.assertIn('1 updated', text); self.assertEqual(len(self.app.of('PUT')), 2)
+
+    def test_adding_or_removing_a_slide_sends_the_post_again(self):
+        self.slides('Instagram', ['01', '02']); self.sheet(CAROUSEL_IG); self.go()
+        self.slides('Instagram', ['03']); self.assertIn('1 updated', self.go()[1])
+        (self.out / 'posts/ideaSquared/Instagram/ISQ-C01/ISQ-C01_Instagram_03.png').unlink()
+        self.assertIn('1 updated', self.go()[1]); self.assertEqual(len(self.app.of('PUT')), 3)
+
+    def test_a_carousel_pushed_before_slides_were_sent_is_sent_once_more(self):
+        self.pack('ideaSquared', 'LinkedIn', 'ISQ-C01', png=False); self.slides('Instagram', ['01', '02'])
+        post = self.post(CAROUSEL_IG)
+        old = hashlib.sha256(json.dumps({'body': post.body, 'image': None}, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        self.out.mkdir(exist_ok=True)
+        (self.out / '.publisher.json').write_text(json.dumps({'url': self.app.url, 'posts': {'ISQ-C01': {'hash': old, 'outcome': 'created', 'at': 'x'}}}))
+        code, text = self.go()
+        self.assertIn('1 created', text); self.assertEqual(len(self.app.of('PUT')), 1)       # not "unchanged"
+        self.assertEqual(len(self.puts()['ISQ-C01']['mediaAssetIds']), 2)
+        self.assertIn('1 unchanged', self.go()[1])                                            # and only once
+
+    def test_the_same_slides_in_the_same_order_hash_the_same_and_one_card_image_hashes_as_before(self):
+        post = pp.Post('K', 'B', 'T', 'card', {'a': 1}, [])
+        old = hashlib.sha256(json.dumps({'body': {'a': 1}, 'image': hashlib.sha256(b'x').hexdigest()}, sort_keys=True).encode()).hexdigest()
+        self.assertEqual(pp.fingerprint(post, [b'x']), old)
+        self.assertNotEqual(pp.fingerprint(post, [b'x', b'y']), pp.fingerprint(post, [b'y', b'x']))
+        self.assertEqual(pp.fingerprint(post, [b'x', b'y']), pp.fingerprint(post, [b'x', b'y']))
+
+    # ---- dry run
+    def test_dry_run_lists_every_slide_in_order(self):
+        self.slides('Instagram', ['01', '02', '10']); self.sheet(CAROUSEL_IG)
+        code, text = self.go('--dry-run', env=False)
+        self.assertEqual(code, 0); self.assertEqual(self.app.requests, [])
+        lines = text.splitlines(); i = next(n for n, l in enumerate(lines) if 'images: 3' in l)
+        self.assertEqual([l.split('. ', 1)[0].strip() for l in lines[i + 1:i + 4]], ['1', '2', '3'])
+        self.assertTrue(lines[i + 1].endswith('ISQ-C01_Instagram_01.png') and lines[i + 3].endswith('ISQ-C01_Instagram_10.png'))
+        self.assertFalse((self.out / '.publisher.json').exists())
+
+    def test_dry_run_shows_the_notes_for_too_many_and_for_no_slides(self):
+        self.slides('Instagram', [f'{n:02d}' for n in range(1, 12)]); self.sheet(CAROUSEL_IG)
+        self.assertIn('at most 10', self.go('--dry-run', env=False)[1])
+        import shutil; shutil.rmtree(self.out / 'posts/ideaSquared/Instagram'); self.pack('ideaSquared', 'LinkedIn', 'ISQ-C01', png=False)
+        self.sheet(CAROUSEL); text = self.go('--dry-run', env=False)[1]
+        self.assertIn('image: none', text); self.assertIn('no numbered slide images', text)
+
+    def test_dry_run_marks_an_unchanged_carousel(self):
+        self.slides('Instagram', ['01', '02']); self.sheet(CAROUSEL_IG); self.go()
+        self.assertIn('would not be sent again', self.go('--dry-run')[1])
+
+    # ---- errors
+    def test_an_upload_error_on_a_middle_slide_refuses_that_post_and_the_run_carries_on(self):
+        self.slides('Instagram', ['01', '02', '03']); self.pack_all(); self.sheet(CAROUSEL_IG, CARD)
+        self.app.force('POST', '/api/v1/import/media', 415, error(415, 'unsupported_media', 'Interlaced PNGs are not supported.'),
+                       filename='ISQ-C01_Instagram_02.png')
+        code, text = self.go()
+        self.assertEqual(code, 1)
+        self.assertIn('ISQ-C01  refused', text); self.assertIn('ISQ-C01_Instagram_02.png: Interlaced PNGs are not supported. (HTTP 415)', text)
+        self.assertEqual(list(self.puts()), ['ISQ-S01'])                              # no PUT for the refused post; the card went
+        self.assertIn('ISQ-S01  created', text); self.assertIn('1 created, 1 refused', text)
+        self.assertNotIn('ISQ-C01', json.loads((self.out / '.publisher.json').read_text())['posts'])   # tried again next time
+
+    def test_413_names_the_slide_too(self):
+        self.slides('Instagram', ['01', '02']); self.sheet(CAROUSEL_IG)
+        self.app.force('POST', '/api/v1/import/media', 413, error(413, 'payload_too_large', 'The image is over 8 MB.'),
+                       filename='ISQ-C01_Instagram_01.png')
+        code, text = self.go(); self.assertEqual(code, 1); self.assertIn('ISQ-C01_Instagram_01.png: The image is over 8 MB.', text)
+
+    def test_a_slide_over_8_mb_is_refused_before_anything_is_uploaded(self):
+        d = self.slides('Instagram', ['01', '02'])
+        (d / 'ISQ-C01_Instagram_02.png').write_bytes(b'0' * (pp.MAX_IMAGE + 1)); self.sheet(CAROUSEL_IG)
+        code, text = self.go()
+        self.assertEqual(code, 1); self.assertIn('ISQ-C01_Instagram_02.png is over 8 MB', text); self.assertEqual(self.app.of('POST'), [])
+
+    def test_a_network_error_on_a_slide_stops_the_run_as_before(self):
+        self.slides('Instagram', ['01', '02']); self.sheet(CAROUSEL_IG)
+        self.app.force('POST', '/api/v1/import/media', 0, drop=True, times=9)
+        code, text = self.go(); self.assertEqual(code, 1); self.assertIn('lost contact', text); self.assertEqual(self.app.of('PUT'), [])
+
+    def test_the_key_is_never_printed_even_when_a_message_echoes_it(self):
+        self.slides('Instagram', ['01', '02']); self.sheet(CAROUSEL_IG)
+        self.app.force('POST', '/api/v1/import/media', 415, error(415, 'unsupported_media', f'bad {KEY}'), filename='ISQ-C01_Instagram_02.png')
+        code, text = self.go()                                                         # go() asserts the key is absent
+        self.assertEqual(code, 1); self.assertIn('[key]', text)
 
 
 class Sending(Base):

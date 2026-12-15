@@ -7,7 +7,8 @@
 
 Run it after package.py. It reads the sheet CSV and out/posts/, and for each row that was packaged it makes one post with
 one variant per platform folder (the caption is the same text package.py wrote, from captions.caption_for). Cards send their
-image; text posts send the product shot named in "Check before posting"; carousels and videos send no files yet.
+image; text posts send the product shot named in "Check before posting"; carousels send every slide image, in slide order
+(up to 10, the app's limit); videos send no file yet.
 
 Settings come from the environment:
 
@@ -29,6 +30,7 @@ from package import SAFE_ID, kind_of, platforms_for
 API = '/api/v1/import'
 STATE_NAME = '.publisher.json'
 MAX_IMAGE = 8 * 1024 * 1024         # the app's limit for an upload
+MAX_SLIDES = 10                     # the app's limit for images in one post
 RETRY_CAP = 60                      # the longest Retry-After (seconds) worth waiting for
 TIMEOUT = 60
 TRIES = 3                           # for a network error or a 5xx: first try plus two retries
@@ -152,10 +154,14 @@ class Post:
     brand: str
     title: str
     kind: str
-    body: dict                                   # the PUT body, without mediaAssetId
+    body: dict                                   # the PUT body, without mediaAssetId or mediaAssetIds
     platforms: list
-    image: Path = None
+    images: list = field(default_factory=list)   # files to upload, in the order the app shows them (first is the cover)
     notes: list = field(default_factory=list)    # things to tell the owner of the script, not sent
+
+    @property
+    def image(self):
+        return self.images[0] if self.images else None
 
 
 def parse_date(value):
@@ -223,6 +229,21 @@ def card_image(out_dir, brand, aid, platforms):
     return None
 
 
+def slide_images(out_dir, brand, aid, platforms):
+    """-> ([slide files in slide order], folder platform or None). package.py writes <AssetID>_<Platform>_01.png, _02.png, ...
+    into each platform folder (LinkedIn gets one PDF instead). Use the Instagram folder's numbered PNGs if there are any, else
+    the first other platform folder that has some. Sorted by the number, not by the text (so _2 comes before _10)."""
+    for platform in sorted((p for p in platforms if p != 'LinkedIn'), key=lambda p: p != 'Instagram'):
+        folder = Path(out_dir) / 'posts' / brand / platform / aid
+        pattern = re.compile(re.escape(f'{aid}_{platform}_') + r'(\d+)\.png$')
+        found = []
+        if folder.is_dir():
+            found = [(int(m.group(1)), f.name, f) for f in folder.iterdir() if f.is_file() and (m := pattern.match(f.name))]
+        if found:
+            return [f for _, _, f in sorted(found)], platform
+    return [], None
+
+
 def build_posts(rows, out_dir, only=None, brand_filter=None):
     """-> ([Post], [(key, reason)]) for the rows that were packaged. Skipped rows are returned, not hidden."""
     posts, skipped, seen = [], [], set()
@@ -275,16 +296,28 @@ def build_posts(rows, out_dir, only=None, brand_filter=None):
                 body['link'] = link
             else:
                 notes.append(f'Link {link!r} does not start with https://, left out')
-        image = None
+        images = []
         if kind == 'card':
             image = card_image(out_dir, brand, aid, [v['platform'] for v in variants])
             if image is None:
                 skipped.append((aid, 'card image not found under posts/ (run package.py)')); continue
+            images = [image]
         elif kind == 'text':
             image, shot_note = shot_for(row.get('Check before posting'), out_dir)
+            if image:
+                images = [image]
             if shot_note:
                 notes.append(shot_note)
-        posts.append(Post(aid, brand, title, kind, body, [v['platform'] for v in variants], image, notes))
+        elif kind == 'carousel':
+            images, _ = slide_images(out_dir, brand, aid, [v['platform'] for v in variants])
+            if not images:
+                notes.append('no numbered slide images found under posts/ (LinkedIn has only a PDF), so no images were sent '
+                             'and the app will treat the post as posted by hand (run package.py)')
+            elif len(images) > MAX_SLIDES:
+                notes.append(f'{len(images)} slides, but the app keeps at most {MAX_SLIDES} images in a post: sent the first '
+                             f'{MAX_SLIDES}, not sent: {", ".join(i.name for i in images[MAX_SLIDES:])}')
+                images = images[:MAX_SLIDES]
+        posts.append(Post(aid, brand, title, kind, body, [v['platform'] for v in variants], images, notes))
     return posts, skipped
 
 
@@ -294,8 +327,14 @@ def slot_text(body):
     return body.get('plannedDate') or 'none'
 
 
-def fingerprint(post, image_bytes):
-    data = {'body': post.body, 'image': hashlib.sha256(image_bytes).hexdigest() if image_bytes is not None else None}
+def fingerprint(post, images):
+    """Hash of the body and of every image's bytes in order. No image or one image keeps the original layout, so posts sent
+    before carousels had images stay as they were, except carousels, which now get slides and so change."""
+    digests = [hashlib.sha256(b).hexdigest() for b in images]
+    if len(digests) <= 1:
+        data = {'body': post.body, 'image': digests[0] if digests else None}
+    else:
+        data = {'body': post.body, 'images': digests}
     return hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
 
 
@@ -441,13 +480,18 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
         state = load_state(out_dir, url)
         say(f'Dry run: {len(posts)} post(s) would be sent to {url or "(PUBLISHER_URL not set)"}. Nothing is sent.')
         for p in posts:
-            image = Path(p.image).as_posix() if p.image else 'none'
             sizes = ', '.join(f'{v["platform"]} {len(v["caption"])} chars' for v in p.body['variants'])
-            data = p.image.read_bytes() if p.image and p.image.is_file() else None
-            same = state['posts'].get(p.key, {}).get('hash') == fingerprint(p, data)
+            data = [f.read_bytes() for f in p.images if f.is_file()]
+            same = len(data) == len(p.images) and state['posts'].get(p.key, {}).get('hash') == fingerprint(p, data)
             say(f'{p.key}  brand={p.brand}  campaign={p.body.get("campaign", "-")}  format={p.kind}  slot={slot_text(p.body)}')
             say(f'    platforms: {sizes}')
-            say(f'    image: {image}' + ('   (unchanged since the last send: would not be sent again)' if same and not force else ''))
+            unchanged = '   (unchanged since the last send: would not be sent again)' if same and not force else ''
+            if len(p.images) <= 1:
+                say(f'    image: {p.images[0].as_posix() if p.images else "none"}{unchanged}')
+            else:
+                say(f'    images: {len(p.images)}, in this order{unchanged}')
+                for n, f in enumerate(p.images, 1):
+                    say(f'      {n}. {f.as_posix()}')
             for n in p.notes:
                 say(f'    note: {n}')
         for k, reason in skipped:
@@ -473,28 +517,43 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
         say(f'warning: {p}')
 
     state = load_state(out_dir, url)
-    counts, refused, aborted = {}, [], None
+    counts, refused, aborted, images_sent = {}, [], None, 0
     for index, p in enumerate(posts):
-        data = p.image.read_bytes() if p.image else None
+        data = [f.read_bytes() for f in p.images]
         digest = fingerprint(p, data)
         word, detail = None, []
-        if data is not None and len(data) > MAX_IMAGE:
-            word, detail = 'refused', [f'image {p.image.name} is over 8 MB']
+        too_big = [f.name for f, b in zip(p.images, data) if len(b) > MAX_IMAGE]
+        if too_big:
+            word, detail = 'refused', [f'image {too_big[0]} is over 8 MB']
         elif not force and state['posts'].get(p.key, {}).get('hash') == digest:
             word, detail = 'unchanged', ['same as last time, not sent']
         else:
             try:
                 body = dict(p.body)
-                if data is not None:
-                    body['mediaAssetId'] = client.upload(p.brand, p.image.name, data)['mediaAssetId']
+                ids = []
+                for f, b in zip(p.images, data):
+                    try:
+                        ids.append(client.upload(p.brand, f.name, b)['mediaAssetId'])
+                    except (Unauthorized, RateLimited, Unreachable):
+                        raise
+                    except ApiError as e:
+                        e.message = f'{f.name}: {e.message}'
+                        raise
+                if len(ids) == 1:
+                    body['mediaAssetId'] = ids[0]              # one image stays in the single-id form, so old pushes stay unchanged
+                elif ids:
+                    body['mediaAssetIds'] = ids
                 result = client.put_post(p.key, body)
                 word = result.get('outcome') if result.get('outcome') in OUTCOMES else 'errored'
                 if word == 'errored':
                     detail = [f'unexpected outcome {result.get("outcome")!r}']
                 else:
+                    images_sent += len(ids)
                     state['posts'][p.key] = {'hash': digest, 'outcome': word, 'at': datetime.datetime.now().astimezone().isoformat(timespec='seconds')}
                     save_state(out_dir, state)
                     detail = [result.get('message') or '']
+                    if ids:
+                        detail.append(f'{len(ids)} image{"s" if len(ids) != 1 else ""} sent')
                     if result.get('webPath'):
                         detail.append(url.rstrip('/') + result['webPath'])
                     for v in result.get('variants', []):
@@ -531,6 +590,8 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
     counts['skipped'] = len(skipped)
     shown = [f'{counts[w]} {WORDS[w]}' for w in ('created', 'updated', 'unchanged', 'reopened_for_approval', 'refused', 'errored',
                                                   'not sent', 'skipped') if counts.get(w)]
+    if images_sent:
+        shown.append(f'{images_sent} image{"s" if images_sent != 1 else ""} sent')
     say(f'\nSent to {url}: ' + ', '.join(shown) if shown else '\nNothing to send.')
     return 1 if refused or aborted else 0
 
