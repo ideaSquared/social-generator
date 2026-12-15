@@ -4,6 +4,7 @@ deploy/secrets/
 .git/
 .venv/
 out/
+out-drafts/
 posts.csv
 __pycache__/
 **/__pycache__/
