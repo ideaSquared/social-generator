@@ -21,7 +21,12 @@ Settings come from the environment:
   PUBLISHER_URL         the app's address, for example https://social.ideasquared.co.uk
   PUBLISHER_IMPORT_KEY  an import key from the app (System > Import keys). Never printed, never written to a file.
                         It needs the "full" scope to send handledOutside.
-  SHEET_ID, GOOGLE_CREDENTIALS   as for automate.py: how the Post tabs are read (or --post-tabs DIR with a CSV export of each tab).
+  --post-tabs DIR       a CSV export of each Post tab and of the Engine tab (or SHEET_ID and GOOGLE_CREDENTIALS, as for automate.py).
+                        A real send refuses without them unless --no-history is given.
+
+Planned dates are the days the sheet shows (the Engine tab's "Post date", else the Post tabs' "Schedule for"), sent as plannedDate,
+so the app works out the times from its posting times with nothing set up. Rows whose brand the app does not have are left out,
+with one line per brand.
 
 Sending the same content again changes nothing: the app's PUT is an upsert, and out/.publisher.json remembers what was sent so
 an unchanged post is not sent at all (use --force to send it anyway). Nothing is published from here: every post waits for
@@ -446,6 +451,100 @@ def tab_reader_for(env, tabs_dir=None, session=None):
     return from_sheet
 
 
+# ---------------------------------------------------------------- the planned dates the sheet shows
+ENGINE_TAB = 'Engine'
+ENGINE_COLUMNS = (('code', 'Asset ID'), ('date', 'Post date'))
+SHEETS_EPOCH = datetime.date(1899, 12, 30)     # day 0 of a Google Sheets serial date: 46356 is Mon 30 Nov 2026
+ENGINE_WORDS = 'the Engine tab\'s "Post date"'
+POST_TAB_WORDS = 'the Post tabs\' "Schedule for"'
+
+
+@dataclass
+class Dates:
+    """The day the sheet shows for each post code: from the Engine tab, else from the Post tabs."""
+    by_code: dict = field(default_factory=dict)   # post code (lower case) -> 'YYYY-MM-DD'
+    source: dict = field(default_factory=dict)    # post code (lower case) -> ENGINE_WORDS or POST_TAB_WORDS
+    notes: dict = field(default_factory=dict)     # post code (lower case) -> [what was odd], told under the post
+    engine: bool = False                          # True when the Engine tab was read
+
+    def get(self, code):
+        return self.by_code.get((code or '').lower())
+
+
+def sheet_day(value):
+    """A day as the sheet shows it -> 'YYYY-MM-DD' or None: a Sheets serial number (46356), or a date written out
+    ('Mon 30 Nov 2026, 12:00', '30/11/2026', '2026-11-30'). Only the day counts: times are worked out in the app."""
+    text = (value or '').strip()
+    if re.fullmatch(r'\d{5}(?:\.\d+)?', text):
+        return (SHEETS_EPOCH + datetime.timedelta(days=int(float(text)))).isoformat()
+    return parse_date(text)
+
+
+def engine_dates(text):
+    """{code (lower case): {day, ...}} from the Engine tab's CSV text. Its headings are looked for in the first ten rows
+    ("Asset ID" and "Post date", by the start of the heading). Raises TabProblem when they are not there."""
+    table = list(csv.reader(io.StringIO((text or '').lstrip('\ufeff'))))
+    for start, head in enumerate(table[:10]):
+        at = {name: next((i for i, h in enumerate(head) if h.strip().lower().startswith(prefix.lower())), None)
+              for name, prefix in ENGINE_COLUMNS}
+        if None not in at.values():
+            break
+    else:
+        raise TabProblem(f'The tab "{ENGINE_TAB}" has no row with the headings "Asset ID" and "Post date".')
+    found = {}
+    for r in table[start + 1:]:
+        cell = lambda name: (r[at[name]] if at[name] < len(r) else '').strip()
+        code, day = cell('code'), sheet_day(cell('date'))
+        if code and day:
+            found.setdefault(code.lower(), set()).add(day)
+    return found
+
+
+def read_dates(tab_reader):
+    """The day the sheet shows for each post. The Engine tab's "Post date" first (one per post code); a code it does not
+    give a day falls back to the "Schedule for" day in the Post tabs. A tab that is missing or cannot be read is passed
+    over here: the Post tabs are checked strictly by read_history. Never raises."""
+    dates = Dates()
+    def read(tab):
+        try:
+            return tab_reader(tab)
+        except Exception:                                            # noqa: BLE001 - a missing tab gives no dates, nothing more
+            return None
+    text = read(ENGINE_TAB)
+    if text is not None:
+        try:
+            for code, days in engine_dates(text).items():
+                if len(days) == 1:
+                    dates.by_code[code], dates.source[code] = next(iter(days)), ENGINE_WORDS
+                else:
+                    dates.notes.setdefault(code, []).append(
+                        f'the {ENGINE_TAB} tab gives this post more than one day ({", ".join(sorted(days))}), so it was not used')
+            dates.engine = True
+        except TabProblem:
+            pass
+    tabs = {}
+    for tab in POST_TABS:
+        text = read(tab)
+        if text is None:
+            continue
+        try:
+            rows = tab_rows(tab, text)
+        except TabProblem:
+            continue
+        for _, cells in rows:
+            day = sheet_day(cells['when']) if cells['code'] else None
+            if day:
+                tabs.setdefault(cells['code'].lower(), set()).add(day)
+    for code, days in tabs.items():
+        if code in dates.by_code:
+            continue
+        dates.by_code[code], dates.source[code] = min(days), POST_TAB_WORDS
+        if len(days) > 1:
+            dates.notes.setdefault(code, []).append(f'the Post tabs give this post different days ({", ".join(sorted(days))}); '
+                                                    'the earliest was sent')
+    return dates
+
+
 # ---------------------------------------------------------------- the sheet to posts
 @dataclass
 class Post:
@@ -460,6 +559,7 @@ class Post:
     video: object = None                         # the packaged .mp4 for a video row, or None
     cover: object = None                         # its packaged _cover.png, or None
     handled: dict = field(default_factory=dict)  # {platform: Handled} for the platforms sent as handledOutside
+    slot_from: str = ''                          # where the planned slot came from, in words, for --dry-run
 
     @property
     def image(self):
@@ -497,8 +597,11 @@ def parse_date(value):
     return None
 
 
-def slot_for(row):
-    """-> ({slot fields for the body}, note or None). Week and day from "Week / day", else the date in "Scheduled for"."""
+def slot_for(row, day=None, day_from=''):
+    """-> ({slot fields for the body}, note or None). The day the sheet shows (`day`, from read_dates) as plannedDate, so the
+    app needs no week 1; else week and day from "Week / day", else the date in "Scheduled for"."""
+    if day:
+        return {'plannedDate': day}, None
     week_day = (row.get('Week / day') or '').strip()
     week, day = gallery.parse_week_day(week_day)
     if week and day < 7:
@@ -569,7 +672,16 @@ def video_files(out_dir, brand, aid, platforms):
     return None, None, None
 
 
-def build_posts(rows, out_dir, only=None, brand_filter=None, only_status=None, history=None, history_only=False):
+def slot_source(row, slot, day_from):
+    """Where the slot came from, in words: 'the Engine tab's "Post date"', '"Week / day" (no date in the sheet)', ..."""
+    if 'plannedDate' in slot and day_from:
+        return day_from
+    if 'plannedWeek' in slot:
+        return '"Week / day" (no date from the sheet\'s tabs)'
+    return '"Scheduled for"' if slot else ''
+
+
+def build_posts(rows, out_dir, only=None, brand_filter=None, only_status=None, history=None, history_only=False, dates=None):
     """-> ([Post], [(key, reason)]) for the rows that were packaged. Skipped rows are returned, not hidden.
 
     `history` (read_history) says which platforms the owner already handled. A row whose platforms are all handled needs no rendered
@@ -622,9 +734,13 @@ def build_posts(rows, out_dir, only=None, brand_filter=None, only_status=None, h
             variants.append({'platform': platform, 'caption': text})
         if not variants:
             skipped.append((aid, 'no caption for any platform')); continue
-        slot, slot_note = slot_for(row)
+        day = dates.get(aid) if dates else None
+        day_from = dates.source.get(aid.lower(), '') if dates else ''
+        slot, slot_note = slot_for(row, day, day_from)
         if slot_note:
             notes.append(slot_note)
+        if dates:
+            notes.extend(dates.notes.get(aid.lower(), []))
         sent = {v['platform'] for v in variants}
         handled = {p: h for p, h in handled.items() if p in sent}
         for p in sorted(set(want) & set(((history.by_code.get(aid.lower())) if history else None) or {}) - sent, key=want.index):
@@ -674,14 +790,17 @@ def build_posts(rows, out_dir, only=None, brand_filter=None, only_status=None, h
                              'posted by hand (run package.py)')
             elif not cover:
                 notes.append('no cover image (_cover.png) next to the video, so the app picks its own cover')
-        posts.append(Post(aid, brand, title, kind, body, [v['platform'] for v in variants], images, notes, video, cover, handled))
+        posts.append(Post(aid, brand, title, kind, body, [v['platform'] for v in variants], images, notes, video, cover, handled,
+                          slot_source(row, slot, day_from)))
     return posts, skipped
 
 
-def slot_text(body):
+def slot_text(body, source=''):
     if 'plannedWeek' in body:
-        return f'week {body["plannedWeek"]}, {gallery.DAYS[body["plannedWeekday"] - 1]}'
-    return body.get('plannedDate') or 'none'
+        text = f'week {body["plannedWeek"]}, {gallery.DAYS[body["plannedWeekday"] - 1]}'
+    else:
+        text = body.get('plannedDate') or 'none'
+    return f'{text} (from {source})' if source else text
 
 
 def fingerprint(post, images, video=None):
@@ -747,8 +866,8 @@ def problems_in(use, who):
     for brand, platforms in sorted(use.items()):
         hits = match_brand(brand, who)
         if not hits:
-            out.append(f'brand {brand!r}: no brand or single-brand workspace with that name in the app (its posts will be refused)')
-        elif len(hits) > 1:
+            continue                                     # skipped, not a problem: see unknown_brands
+        if len(hits) > 1:
             out.append(f'brand {brand!r}: matches {len(hits)} brands in the app ({", ".join(b["name"] for _, b in hits)}); rename one')
         else:
             for platform in PLATFORMS:
@@ -762,6 +881,42 @@ def problems_in(use, who):
                     out.append(f'brand {brand!r}: {len(accounts)} {platform} accounts ({names}); the app will not guess, '
                                'so these posts will be refused until the brand has one')
     return out
+
+
+def today_in_uk():
+    return datetime.datetime.now(LONDON).date().isoformat()
+
+
+def wanted_rows(rows, only=None, brand=None, only_status=None):
+    """The rows a run looks at: not empty, and inside --only, --brand and --only-status."""
+    out = []
+    for row in rows:
+        b, aid = (row.get('Brand') or '').strip(), (row.get('Asset ID') or '').strip()
+        if not kind_of(row.get('Format')) and not aid:
+            continue
+        if only and aid not in only:
+            continue
+        if only_status and (row.get('Status') or '').strip().lower() not in only_status:
+            continue
+        if brand and b.lower() != brand.lower():
+            continue
+        out.append(row)
+    return out
+
+
+def unknown_brands(rows, who):
+    """{sheet brand: number of rows} for brands the app has no brand or single-brand workspace for. Those rows are left out
+    (the owner sets such accounts up by hand); they are not an error."""
+    counts = {}
+    for row in rows:
+        b = (row.get('Brand') or '').strip()
+        if b and not match_brand(b, who):
+            counts[b] = counts.get(b, 0) + 1
+    return counts
+
+
+def skipped_brand_line(brand, n, verb='Skipped'):
+    return f'{verb} {n} row{"s" if n != 1 else ""} for brand {brand!r}: no brand with that name in the app.'
 
 
 def handled_text(post):
@@ -794,11 +949,40 @@ def describe_error(e):
     return lines
 
 
-def show_check(who, use, say):
+def dates_summary(rows, dates):
+    """One line on where the planned dates come from, counted over the rows."""
+    counts = {}
+    for row in rows:
+        aid = (row.get('Asset ID') or '').strip()
+        source = (dates.source.get(aid.lower()) if dates and dates.get(aid) else None)
+        if source is None:
+            slot, _ = slot_for(row)
+            source = slot_source(row, slot, '') or 'nowhere (no date in the sheet\'s tabs, no Week / day, no Scheduled for)'
+        counts[source] = counts.get(source, 0) + 1
+    order = [ENGINE_WORDS, POST_TAB_WORDS]
+    parts = [f'{counts[k]} from {k}' for k in sorted(counts, key=lambda k: (order.index(k) if k in order else 9, k))]
+    return f'Planned dates for {len(rows)} row{"s" if len(rows) != 1 else ""}: ' + '; '.join(parts) if parts else 'Planned dates: no rows.'
+
+
+def workspace_dates_note(w, dates):
+    """What the app will do with times and dates for one workspace, in words."""
+    if dates and dates.by_code:
+        where = f'planned dates come from the sheet ({ENGINE_WORDS}' + (f', else {POST_TAB_WORDS})' if dates.engine else ')') \
+            if dates.engine else f'planned dates come from the sheet ({POST_TAB_WORDS}; no Engine tab found)'
+        times = 'times from its saved posting times' if w.get('scheduleSettingsSaved') else \
+            'times from the app\'s default posting times'
+        return f'   ({"schedule settings saved" if w.get("scheduleSettingsSaved") else "no schedule settings saved"}: {where}; {times})'
+    if w.get('scheduleSettingsSaved'):
+        return ('   (schedule settings saved: no dates read from the sheet (pass --post-tabs DIR with Engine.csv), so rows with a '
+                'Week / day use its week 1)')
+    return ('   (no schedule settings saved: no dates read from the sheet (pass --post-tabs DIR with Engine.csv), so rows with '
+            'only a Week / day would get no planned times)')
+
+
+def show_check(who, use, say, skipped=None, dates=None, rows=None):
     say(f'Organisation: {who.get("organisation", {}).get("name", "?")}')
     for w in who.get('workspaces', []):
-        saved = '' if w.get('scheduleSettingsSaved') else '   (no schedule settings saved: posts get no planned times)'
-        say(f'  Workspace {w.get("name")} [{w.get("timezone", "?")}]{saved}')
+        say(f'  Workspace {w.get("name")} [{w.get("timezone", "?")}]{workspace_dates_note(w, dates)}')
         for b in w.get('brands', []):
             accounts = ', '.join(f'{a.get("platformLabel") or a.get("platform")} {a.get("displayName") or a.get("name")}'
                                  for a in b.get('accounts', [])) or 'no accounts'
@@ -816,11 +1000,17 @@ def show_check(who, use, say):
                                                     else 'NO ACCOUNT' if not found else f'{len(found)} ACCOUNTS'))
             say(f'  {brand} -> workspace {w["name"]} / brand {b["name"]} ({"; ".join(cells)})')
         else:
-            say(f'  {brand} -> NO MATCH' if not hits else f'  {brand} -> AMBIGUOUS ({len(hits)} matches)')
+            say(f'  {brand} -> NO MATCH (skipped)' if not hits else f'  {brand} -> AMBIGUOUS ({len(hits)} matches)')
+    if rows is not None:
+        say(dates_summary(rows, dates))
     found = problems_in(use, who)
     say('Everything in the sheet has a match.' if not found else f'{len(found)} thing(s) to fix before sending:')
     for p in found:
         say(f'  - {p}')
+    if skipped:
+        say('Skipped (left out of every send, not an error):')
+        for b, n in sorted(skipped.items()):
+            say(f'  - {skipped_brand_line(b, n, "Skips")}')
     return found
 
 
@@ -854,7 +1044,11 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
         except (Unreachable, RateLimited, ApiError) as e:
             say(f'Could not ask the app who this key is: {e if not isinstance(e, ApiError) else e.message}')
             return 1
-        return 1 if show_check(who, use, say) else 0
+        wanted = wanted_rows(rows, only, brand, only_status)
+        skipped_brands = unknown_brands(wanted, who)
+        dates = read_dates(tab_reader) if tab_reader is not None else None
+        kept = [r for r in wanted if (r.get('Brand') or '').strip() not in skipped_brands]
+        return 1 if show_check(who, use, say, skipped_brands, dates, kept) else 0
 
     history = None
     if history_only and tab_reader is None:
@@ -873,9 +1067,32 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
                 first = next(iter(found.values()))
                 say(f'warning: {code} says Yes in "{first.tab}" (row {first.row}) but there is no post with that code in the Social posts '
                     'tab, so nothing was sent for it')
-    posts, skipped = build_posts(rows, out_dir, only, brand, only_status, history, history_only)
+    dates = read_dates(tab_reader) if tab_reader is not None else None
+    who, skipped_brands = None, {}
+    if not dry_run:
+        client = Client(url, key, transport, sleep)
+        try:
+            who = client.whoami()
+        except Unauthorized:
+            say('The import key was refused (401): it is wrong or revoked. Make a new one in the app under System > Import keys.')
+            return 1
+        except Unreachable as e:
+            say(f'Could not reach {url} ({e}). Nothing was sent.')
+            return 1
+        except RateLimited as e:
+            say(f'Stopped: {e}. Try again later.')
+            return 1
+        except ApiError as e:
+            say('Could not check the key: ' + '; '.join(describe_error(e)))
+            return 1
+        # Rows for a brand the app does not have are left out, with one line per brand, and do not change the exit code.
+        skipped_brands = unknown_brands(wanted_rows(rows, only, brand, only_status), who)
+        rows = [r for r in rows if (r.get('Brand') or '').strip() not in skipped_brands]
+    posts, skipped = build_posts(rows, out_dir, only, brand, only_status, history, history_only, dates)
     if history is not None:
         say(history_totals(posts, history))
+    if dates is not None:
+        say(dates_summary(wanted_rows(rows, only, brand, only_status), dates))
     if dry_run:
         state = load_state(out_dir, url)
         say(f'Dry run: {len(posts)} post(s) would be sent to {url or "(PUBLISHER_URL not set)"}. Nothing is sent.')
@@ -888,7 +1105,11 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
             else:
                 data = [f.read_bytes() for f in p.images if f.is_file()]
                 same = len(data) == len(p.images) and state['posts'].get(p.key, {}).get('hash') == fingerprint(p, data)
-            say(f'{p.key}  brand={p.brand}  campaign={p.body.get("campaign", "-")}  format={p.kind}  slot={slot_text(p.body)}')
+            say(f'{p.key}  brand={p.brand}  campaign={p.body.get("campaign", "-")}  format={p.kind}  '
+                f'slot={slot_text(p.body, p.slot_from)}')
+            if p.body.get('plannedDate') and p.body['plannedDate'] < today_in_uk():
+                say('    note: the planned date is in the past: the app keeps it and works out no time (the owner chooses one '
+                    'when approving)')
             say(f'    platforms: {sizes}')
             if history is not None:
                 say(f'    handled outside the app: {handled_text(p)}')
@@ -918,21 +1139,8 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
             say(f'{k}  skipped: {reason}')
         return 0
 
-    client = Client(url, key, transport, sleep)
-    try:
-        who = client.whoami()
-    except Unauthorized:
-        say('The import key was refused (401): it is wrong or revoked. Make a new one in the app under System > Import keys.')
-        return 1
-    except Unreachable as e:
-        say(f'Could not reach {url} ({e}). Nothing was sent.')
-        return 1
-    except RateLimited as e:
-        say(f'Stopped: {e}. Try again later.')
-        return 1
-    except ApiError as e:
-        say('Could not check the key: ' + '; '.join(describe_error(e)))
-        return 1
+    for b, n in sorted(skipped_brands.items()):
+        say(skipped_brand_line(b, n))
     for p in problems_in(sheet_usage(posts), who):
         say(f'warning: {p}')
 
@@ -1080,6 +1288,8 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
                      + (f'; {videos_stored} already in the app, not uploaded' if videos_stored else '') + ')')
     if images_sent:
         shown.append(f'{images_sent} image{"s" if images_sent != 1 else ""} sent')
+    if skipped_brands:
+        shown.append(f'{sum(skipped_brands.values())} rows left out for brands the app does not have')
     say(f'\nSent to {url}: ' + ', '.join(shown) if shown else '\nNothing to send.')
     return 1 if refused or aborted else 0
 
@@ -1124,14 +1334,22 @@ def main(argv=None, env=None, transport=urllib_transport, sleep=time.sleep):
         if problem:
             print(f'error: {problem}', file=sys.stderr); return 2
     reader = None
+    if a.check and a.post_tabs:
+        reader = tab_reader_for(env, a.post_tabs)                   # only for where the dates come from; nothing is required
     if not a.check and not a.no_history:
         try:
             reader = tab_reader_for(env, a.post_tabs or None)
         except Exception as e:                                    # noqa: BLE001 - a bad key file, a missing package
             print(f'error: could not set up reading the Post tabs ({type(e).__name__}: {e})', file=sys.stderr); return 2
         if reader is None and not a.history_only:
-            print('warning: the Post tabs were not read (set SHEET_ID and GOOGLE_CREDENTIALS, or pass --post-tabs DIR), so posts you '
-                  'already scheduled or posted by hand are sent as ordinary posts, and the app could post them again. '
+            if not a.dry_run:
+                print('error: the Post tabs could not be read (set SHEET_ID and GOOGLE_CREDENTIALS, or pass --post-tabs DIR). '
+                      'Without them, posts you already scheduled or posted by hand would be sent as ordinary posts, and the app '
+                      'could post them again. Nothing was sent. To send without them on purpose, add --no-history.', file=sys.stderr)
+                return 2
+            print('warning: the Post tabs were not read (set SHEET_ID and GOOGLE_CREDENTIALS, or pass --post-tabs DIR), so this dry '
+                  'run shows posts you already scheduled or posted by hand as ordinary posts, and no dates from the sheet. A real '
+                  'run will refuse to send without them (or add --no-history to send without them on purpose). '
                   'See docs/publisher.md.', file=sys.stderr)
     try:
         return run(a.csv, a.out, url.rstrip('/'), key, only, a.brand or None, a.force, a.dry_run, a.check, transport, sleep, Say(key), None,
