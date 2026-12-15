@@ -1,6 +1,7 @@
 """Tests for publisher_push.py: rows to posts, what is sent, and every answer the app can give. No network: a fake app
 runs on 127.0.0.1 and the real urllib code talks to it."""
-import contextlib, csv, hashlib, io, json, os, sys, tempfile, threading, unittest
+import contextlib, csv, hashlib, io, json, math, os, sys, tempfile, threading, unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -35,6 +36,7 @@ class FakeApp:
     """Scripted answers first (`force`), then a small honest imitation of the import API."""
     def __init__(self):
         self.requests, self.forced, self.posts, self.who = [], [], {}, WHO
+        self.part_size, self.videos, self.uploads, self.video_warnings, self.fast_start = 1000, {}, {}, [], True
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), self._handler())
         self.url = f'http://127.0.0.1:{self.server.server_address[1]}'
         threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
@@ -52,6 +54,8 @@ class FakeApp:
                 f[5] -= 1
                 return (None if f[6] else (f[2], f[4], f[3]))
         if path == '/api/v1/import/whoami': return 200, {}, self.who
+        if path.startswith('/api/v1/import/media/video'):
+            return self.video(method, path, headers, body)
         if path.startswith('/api/v1/import/media'):
             return 201, {}, {'mediaAssetId': 'media-' + hashlib.sha256(body).hexdigest()[:8], 'reused': False}
         if path.startswith('/api/v1/import/posts/') and method == 'PUT':
@@ -65,6 +69,45 @@ class FakeApp:
                 'variants': [{'platform': v['platform'].lower(), 'status': 'imported', 'skipReason': None, 'warnings': []} for v in data['variants']],
                 'warnings': []}
         return 404, {}, {'error': {'code': 'not_found', 'message': 'No such route.'}}
+
+    def video(self, method, path, headers, body):
+        """An imitation of IMPORT-API.md section 12: start, parts, status, complete, cancel, with a small part size."""
+        rest = path.split('?')[0][len('/api/v1/import/media/video'):].strip('/').split('/')
+        gone = (404, {}, error(404, 'not_found', 'No such upload.'))
+        def view(uid, up):
+            return {'uploadId': uid, 'state': up['state'], 'fileSize': up['size'], 'partSize': self.part_size,
+                    'totalParts': up['total'], 'parts': [{'partNumber': n, 'size': len(b)} for n, b in sorted(up['parts'].items())],
+                    'mediaAssetId': up.get('asset'), 'reused': False}
+        if rest == ['start'] and method == 'POST':
+            d = json.loads(body)
+            if not d.get('sha256'): return 400, {}, error(400, 'validation_failed', 'sha256 is required.')
+            if d['sha256'] in self.videos:
+                return 200, {}, {'uploadId': None, 'state': 'completed', 'fileSize': d['fileSize'], 'mediaAssetId': self.videos[d['sha256']],
+                                 'reused': True, 'warnings': list(self.video_warnings), 'fastStart': self.fast_start}
+            uid = f'up-{len(self.uploads) + 1}'
+            self.uploads[uid] = {'size': d['fileSize'], 'sha': d['sha256'], 'total': math.ceil(d['fileSize'] / self.part_size),
+                                 'parts': {}, 'state': 'uploading', 'start': d}
+            return 201, {}, view(uid, self.uploads[uid])
+        up = self.uploads.get(rest[0]) if rest and rest[0] != 'start' else None
+        if up is None: return gone
+        if len(rest) == 1 and method == 'GET': return 200, {}, view(rest[0], up)
+        if len(rest) == 1 and method == 'DELETE': del self.uploads[rest[0]]; return 200, {}, {}
+        if len(rest) == 3 and rest[1] == 'parts' and method == 'PUT':
+            n = int(rest[2])
+            want = self.part_size if n < up['total'] else up['size'] - self.part_size * (up['total'] - 1)
+            if not 1 <= n <= up['total'] or len(body) != want: return 400, {}, error(400, 'validation_failed', 'That part has the wrong length.')
+            up['parts'][n] = body
+            return 200, {}, {'partNumber': n, 'size': len(body)}
+        if len(rest) == 2 and rest[1] == 'complete' and method == 'POST':
+            missing = [n for n in range(1, up['total'] + 1) if n not in up['parts']]
+            if missing: return 409, {}, error(409, 'conflict', f'Parts missing: {missing}.')
+            whole = b''.join(up['parts'][n] for n in sorted(up['parts']))
+            if hashlib.sha256(whole).hexdigest() != up['sha']: return 422, {}, error(422, 'validation_failed', 'The SHA-256 does not match.')
+            up['state'], up['asset'], up['whole'] = 'completed', 'video-' + up['sha'][:8], whole
+            self.videos[up['sha']] = up['asset']
+            return 201, {}, {'mediaAssetId': up['asset'], 'fileSize': up['size'], 'fastStart': self.fast_start,
+                             'warnings': list(self.video_warnings), 'coverMediaAssetId': None, 'reused': False}
+        return 404, {}, error(404, 'not_found', 'No such route.')
 
     def _handler(app):
         class H(BaseHTTPRequestHandler):
@@ -715,6 +758,421 @@ class Settings(Base):
         self.sheet(CARD, CAROUSEL); self.pack_all()
         self.app.force('PUT', '/api/v1/import/posts/ISQ-C01', 500, error(500, 'internal_error', 'Something went wrong.'), times=9)
         self.go(); self.go('--force'); self.go('--dry-run'); self.go('--check')       # go() asserts the key never appears
+
+
+class Videos(Base):
+    """The packaged mp4 and cover are uploaded in parts and the post is sent with videoAssetId (IMPORT-API.md section 12)."""
+    VID = ['Week 4 · Sun', 'ideaSquared', '', 'Instagram', 'TikTok', 'Text-on-screen video', 'ISQ-V01', 'Demo', 'A video',
+           'Hook: hi\n\nCaption: Watch this.', '', '', '']
+    PART = '/api/v1/import/media/video/'
+
+    def setUp(self):
+        super().setUp()
+        self.data = bytes((i * 7 + 3) % 251 for i in range(2500))          # three parts of 1000, 1000 and 500 bytes
+
+    def pack_video(self, data=None, platforms=('Instagram', 'TikTok'), cover=True, aid='ISQ-V01', brand='ideaSquared'):
+        for platform in platforms:
+            d = self.pack(brand, platform, aid, png=False)
+            (d / f'{aid}_{platform}.mp4').write_bytes(self.data if data is None else data)
+            if cover:
+                Image.new('RGB', (8, 8), (1, 200, 1)).save(d / f'{aid}_{platform}_cover.png')
+
+    def puts(self): return {r['path'].rsplit('/', 1)[1]: json.loads(r['body']) for r in self.app.of('PUT', '/api/v1/import/posts/')}
+    def part_puts(self): return self.app.of('PUT', self.PART)
+    def state(self): return json.loads((self.out / '.publisher.json').read_text())
+    def send(self, *rows, args=()):
+        self.sheet(*rows); return self.go(*args)
+
+    # ---- which files
+    def test_the_instagram_folder_is_preferred_and_the_cover_comes_from_the_same_folder(self):
+        self.pack_video(platforms=('TikTok',), data=b'tiktok bytes')
+        self.pack_video(platforms=('Instagram',), data=b'instagram bytes')
+        self.sheet(self.VID)
+        with open(self.csv, newline='', encoding='utf-8') as f:
+            (post,), _ = pp.build_posts(list(csv.DictReader(f)), self.out)
+        self.assertEqual(post.video.name, 'ISQ-V01_Instagram.mp4'); self.assertEqual(post.cover.name, 'ISQ-V01_Instagram_cover.png')
+        self.assertEqual(post.images, []); self.assertNotIn('mediaAssetId', post.body)
+
+    def test_without_an_instagram_mp4_the_first_platform_folder_that_has_one_is_used(self):
+        self.pack('ideaSquared', 'Instagram', 'ISQ-V01', png=False)               # a folder with no mp4
+        self.pack_video(platforms=('TikTok',))
+        self.sheet(self.VID)
+        with open(self.csv, newline='', encoding='utf-8') as f:
+            (post,), _ = pp.build_posts(list(csv.DictReader(f)), self.out)
+        self.assertEqual(post.video.name, 'ISQ-V01_TikTok.mp4')
+
+    def test_a_video_without_a_cover_has_none_and_says_so(self):
+        self.pack_video(cover=False); self.sheet(self.VID)
+        with open(self.csv, newline='', encoding='utf-8') as f:
+            (post,), _ = pp.build_posts(list(csv.DictReader(f)), self.out)
+        self.assertIsNone(post.cover); self.assertTrue(any('no cover' in n for n in post.notes))
+
+    def test_package_py_copies_one_video_to_every_platform_so_the_files_are_identical(self):
+        import package
+        src = inspect_source(package.package_asset)
+        self.assertIn("shutil.copyfile(src / 'video.mp4', dest / f'{stem}.mp4')", src)
+
+    # ---- happy path
+    def test_a_video_is_uploaded_in_parts_and_the_post_is_sent_with_the_video_and_cover_ids(self):
+        self.pack_video()
+        code, text = self.send(self.VID)
+        self.assertEqual(code, 0, text)
+        order = [(r['method'], r['path'].split('?')[0]) for r in self.app.requests]
+        base = '/api/v1/import'
+        self.assertEqual(order, [('GET', base + '/whoami'), ('POST', base + '/media'), ('POST', base + '/media/video/start'),
+                                 ('PUT', base + '/media/video/up-1/parts/1'), ('PUT', base + '/media/video/up-1/parts/2'),
+                                 ('PUT', base + '/media/video/up-1/parts/3'), ('POST', base + '/media/video/up-1/complete'),
+                                 ('PUT', base + '/posts/ISQ-V01')])
+        cover = self.app.of('POST', '/api/v1/import/media?')[0]
+        self.assertEqual(cover['headers']['x-filename'], 'ISQ-V01_Instagram_cover.png'); self.assertEqual(cover['path'], base + '/media?brand=ideaSquared')
+        start = self.app.uploads['up-1']['start']
+        self.assertEqual(start, {'filename': 'ISQ-V01_Instagram.mp4', 'fileSize': 2500, 'mimeType': 'video/mp4',
+                                 'sha256': hashlib.sha256(self.data).hexdigest(), 'coverMediaAssetId': 'media-' + hashlib.sha256(cover['body']).hexdigest()[:8]})
+        self.assertEqual([len(r['body']) for r in self.part_puts()], [1000, 1000, 500])
+        for r in self.part_puts():
+            self.assertEqual(r['headers']['content-type'], 'application/octet-stream'); self.assertEqual(r['headers']['content-length'], str(len(r['body'])))
+            self.assertNotIn('transfer-encoding', r['headers']); self.assertEqual(r['headers']['authorization'], f'Bearer {KEY}')
+        self.assertEqual(self.app.uploads['up-1']['whole'], self.data)
+        put = self.puts()['ISQ-V01']
+        self.assertEqual(put['videoAssetId'], 'video-' + hashlib.sha256(self.data).hexdigest()[:8])
+        self.assertEqual(put['coverMediaAssetId'], start['coverMediaAssetId']); self.assertEqual(put['format'], 'video')
+        for name in ('mediaAssetId', 'mediaAssetIds'): self.assertNotIn(name, put)
+        self.assertIn('1 created', text); self.assertIn('video sent (2 KB)', text); self.assertIn('cover image sent', text)
+        self.assertIn('1 video sent (2 KB)', text); self.assertIn('1 image sent', text)
+
+    def test_the_part_size_is_the_one_the_app_answers(self):
+        self.app.part_size = 1200; self.pack_video()
+        code, text = self.send(self.VID); self.assertEqual(code, 0, text)
+        self.assertEqual([len(r['body']) for r in self.part_puts()], [1200, 1200, 100])
+
+    def test_progress_is_plain_and_does_not_flood_a_big_file(self):
+        self.app.part_size = 10; self.data = bytes(range(250)) * 2; self.pack_video()          # 50 parts
+        code, text = self.send(self.VID); self.assertEqual(code, 0, text)
+        lines = [l for l in text.splitlines() if 'sending part' in l]
+        self.assertEqual(len(self.part_puts()), 50); self.assertIn('ISQ-V01  sending part 1 of 50', lines[0]); self.assertIn('part 50 of 50', lines[-1])
+        self.assertLessEqual(len(lines), 12)
+
+    def test_no_mp4_sends_no_file_and_says_so(self):
+        self.pack('ideaSquared', 'Instagram', 'ISQ-V01', png=False)
+        code, text = self.send(self.VID); self.assertEqual(code, 0, text)
+        put = self.puts()['ISQ-V01']
+        for name in ('videoAssetId', 'coverMediaAssetId', 'mediaAssetId', 'mediaAssetIds'): self.assertNotIn(name, put)
+        self.assertEqual(self.app.of('POST'), []); self.assertIn('no packaged video', text); self.assertNotIn('video sent', text)
+
+    def test_a_video_without_a_cover_sends_a_null_cover_and_no_image_upload(self):
+        self.pack_video(cover=False)
+        code, text = self.send(self.VID); self.assertEqual(code, 0, text)
+        self.assertEqual(self.app.of('POST', '/api/v1/import/media?'), [])
+        put = self.puts()['ISQ-V01']; self.assertIn('coverMediaAssetId', put); self.assertIsNone(put['coverMediaAssetId'])
+        self.assertNotIn('coverMediaAssetId', self.app.uploads['up-1']['start'])
+
+    def test_other_formats_are_unchanged(self):
+        self.pack_video(); self.pack_all()
+        self.sheet(CARD, CAROUSEL, TEXT); code, text = self.go()
+        self.assertEqual(code, 0, text); self.assertEqual(self.part_puts(), [])
+        for name, put in self.puts().items(): self.assertNotIn('videoAssetId', put)
+
+    # ---- reused
+    def test_identical_bytes_are_reused_and_no_part_is_sent(self):
+        self.pack_video(); self.send(self.VID)
+        (self.out / '.publisher.json').unlink(); sent = len(self.part_puts())
+        code, text = self.go()
+        self.assertEqual(code, 0, text); self.assertEqual(len(self.part_puts()), sent)
+        self.assertEqual(len(self.app.of('POST', '/api/v1/import/media/video/start')), 2)
+        self.assertEqual(self.puts()['ISQ-V01']['videoAssetId'], 'video-' + hashlib.sha256(self.data).hexdigest()[:8])
+        self.assertIn('already had these exact bytes, nothing was uploaded', text); self.assertIn('already in the app, not uploaded', text)
+        self.assertEqual(self.state().get('uploads'), {})
+
+    # ---- resume
+    def test_an_interrupted_upload_is_remembered_and_only_the_missing_parts_are_sent_next_time(self):
+        self.pack_video()
+        self.app.force('PUT', self.PART + 'up-1/parts/2', 0, drop=True, times=99)
+        code, text = self.send(self.VID)
+        self.assertEqual(code, 1, text); self.assertIn('lost contact', text); self.assertIn('1 not sent', text)
+        rec, = self.state()['uploads'].values()
+        self.assertEqual(rec['uploadId'], 'up-1'); self.assertNotIn(KEY, (self.out / '.publisher.json').read_text())
+        self.assertEqual(self.state()['posts'], {})
+        self.app.forced.clear(); before = len(self.app.requests)
+        code, text = self.go()
+        self.assertEqual(code, 0, text)
+        later = self.app.requests[before:]
+        self.assertEqual([(r['method'], r['path'].split('/')[-1]) for r in later if '/media/video/' in r['path']],
+                         [('GET', 'up-1'), ('PUT', '2'), ('PUT', '3'), ('POST', 'complete')])
+        self.assertEqual(len(self.app.of('POST', '/api/v1/import/media/video/start')), 1)       # no second upload
+        self.assertEqual(self.app.uploads['up-1']['whole'], self.data)
+        self.assertIn('1 of 3 parts are already in the app, sending the other 2', text)
+        self.assertIn('carried on from an earlier upload (1 of 3 parts were already there)', text)
+        self.assertEqual(self.state()['uploads'], {}); self.assertIn('ISQ-V01', self.state()['posts'])
+
+    def test_a_part_the_app_holds_with_the_wrong_size_is_sent_again(self):
+        self.pack_video()
+        self.app.force('PUT', self.PART + 'up-1/parts/2', 0, drop=True, times=99); self.send(self.VID)
+        self.app.uploads['up-1']['parts'][1] = b'short'; self.app.forced.clear()
+        code, text = self.go(); self.assertEqual(code, 0, text)
+        self.assertEqual(self.app.uploads['up-1']['whole'], self.data)
+
+    def test_when_the_app_forgot_the_upload_it_starts_again(self):
+        self.pack_video()
+        self.app.force('PUT', self.PART + 'up-1/parts/2', 0, drop=True, times=99); self.send(self.VID)
+        self.app.forced.clear(); self.app.uploads.clear()                          # aborted after 24 hours
+        code, text = self.go()
+        self.assertEqual(code, 0, text); self.assertIn('no longer has the earlier upload', text)
+        self.assertEqual(len(self.app.of('POST', '/api/v1/import/media/video/start')), 2)
+        self.assertEqual(self.app.uploads['up-1']['whole'], self.data); self.assertEqual(self.state()['uploads'], {})
+
+    def test_when_a_part_says_the_upload_is_unknown_it_starts_again_once(self):
+        self.pack_video()
+        self.app.force('PUT', self.PART + 'up-1/parts/2', 404, error(404, 'not_found', 'No such upload.'))
+        code, text = self.send(self.VID)
+        self.assertEqual(code, 0, text); self.assertIn('does not know this upload any more', text)
+        self.assertEqual(self.app.uploads['up-2']['whole'], self.data)
+
+    def test_an_app_that_keeps_forgetting_refuses_the_post_instead_of_looping(self):
+        self.pack_video(); self.app.force('PUT', self.PART, 404, error(404, 'not_found', 'No such upload.'), times=99)
+        code, text = self.send(self.VID)
+        self.assertEqual(code, 1); self.assertIn('ISQ-V01  refused', text); self.assertIn('ISQ-V01_Instagram.mp4: No such upload.', text)
+        self.assertEqual(len(self.app.of('POST', '/api/v1/import/media/video/start')), 3)
+
+    def test_a_409_on_complete_looks_at_the_status_again_and_carries_on(self):
+        self.pack_video(); self.app.force('POST', self.PART + 'up-1/complete', 409, error(409, 'conflict', 'Parts missing: [2].'))
+        code, text = self.send(self.VID); self.assertEqual(code, 0, text)
+        self.assertEqual(len(self.app.of('GET', self.PART)), 1)
+
+    def test_a_status_that_says_completed_uses_that_video(self):
+        self.pack_video(); sha = hashlib.sha256(self.data).hexdigest()
+        self.app.force('PUT', self.PART + 'up-1/parts/3', 0, drop=True, times=99); self.send(self.VID)
+        self.app.uploads['up-1'].update(state='completed', asset='video-done'); self.app.forced.clear()
+        code, text = self.go(); self.assertEqual(code, 0, text)
+        self.assertEqual(self.puts()['ISQ-V01']['videoAssetId'], 'video-done')
+
+    # ---- retries
+    def test_a_part_that_gets_a_5xx_is_retried_with_backoff_then_goes_through(self):
+        self.pack_video()
+        self.app.force('PUT', self.PART + 'up-1/parts/2', 503, error(503, 'unavailable', 'The video store did not answer.'), times=2)
+        code, text = self.send(self.VID)
+        self.assertEqual(code, 0, text); self.assertEqual(self.sleeps, [2, 4])
+        self.assertEqual([r['path'][-1] for r in self.part_puts()], ['1', '2', '2', '2', '3'])
+        self.assertEqual(self.app.uploads['up-1']['whole'], self.data)
+
+    def test_a_part_that_loses_the_connection_is_retried_then_goes_through(self):
+        self.pack_video(); self.app.force('PUT', self.PART + 'up-1/parts/1', 0, drop=True, times=1)
+        code, text = self.send(self.VID); self.assertEqual(code, 0, text); self.assertEqual(self.sleeps, [2])
+
+    def test_a_part_that_keeps_failing_with_5xx_errors_that_post_only_and_keeps_the_upload_id(self):
+        self.pack_video(); self.pack_all()
+        self.app.force('PUT', self.PART + 'up-1/parts/2', 503, error(503, 'unavailable', 'The video store did not answer.'), times=99)
+        code, text = self.send(self.VID, CARD)
+        self.assertEqual(code, 1); self.assertIn('ISQ-V01  errored', text); self.assertIn('ISQ-S01  created', text)
+        self.assertEqual(len(self.app.of('PUT', self.PART + 'up-1/parts/2')), 3)
+        self.assertEqual(list(self.state()['uploads'].values())[0]['uploadId'], 'up-1')
+
+    # ---- errors
+    def refused(self, method, prefix, status, code_name, message):
+        self.pack_video(); self.pack_all()
+        self.app.force(method, prefix, status, error(status, code_name, message))
+        code, text = self.send(self.VID, CARD)
+        self.assertEqual(code, 1, text); self.assertIn('ISQ-V01  refused', text); self.assertIn(f'ISQ-V01_Instagram.mp4: {message} (HTTP {status})', text)
+        self.assertIn('ISQ-S01  created', text); self.assertNotIn('ISQ-V01', self.state()['posts']); self.assertIn('1 refused', text)
+        self.assertNotIn('ISQ-V01', self.puts()); self.assertNotIn('not sent', text)
+        return text
+
+    def test_413_at_start_refuses_that_post_with_the_apis_message_and_file_name(self):
+        self.refused('POST', self.PART + 'start', 413, 'payload_too_large', 'The video is over 500 MiB.')
+
+    def test_422_at_start_refuses_that_post(self):
+        self.refused('POST', self.PART + 'start', 422, 'validation_failed', 'The cover is not an image in the workspace.')
+
+    def test_415_when_completing_refuses_that_post_and_forgets_the_upload(self):
+        self.refused('POST', self.PART + 'up-1/complete', 415, 'unsupported_media', 'That file is not an MP4 or MOV video.')
+        self.assertEqual(self.state()['uploads'], {})
+
+    def test_422_when_completing_refuses_that_post_and_forgets_the_upload(self):
+        self.refused('POST', self.PART + 'up-1/complete', 422, 'validation_failed', 'The SHA-256 does not match.')
+        self.assertEqual(self.state()['uploads'], {})
+
+    def test_a_400_for_a_part_cancels_the_upload_and_refuses(self):
+        self.refused('PUT', self.PART + 'up-1/parts/1', 400, 'validation_failed', 'That part has the wrong length.')
+        self.assertEqual(self.app.uploads, {}); self.assertEqual(self.state()['uploads'], {})
+
+    def test_409_at_start_because_of_too_many_unfinished_uploads_refuses_that_post(self):
+        self.refused('POST', self.PART + 'start', 409, 'conflict', 'There are already 10 unfinished uploads in this workspace.')
+
+    def test_a_bad_key_while_sending_stops_the_run(self):
+        self.pack_video(); self.pack_all()
+        self.app.force('POST', self.PART + 'start', 401, error(401, 'unauthenticated', 'A valid import key is needed.'))
+        code, text = self.send(self.VID, CARD)
+        self.assertEqual(code, 1); self.assertIn('key was refused (401)', text); self.assertIn('2 not sent', text); self.assertEqual(self.puts(), {})
+
+    def test_429_that_keeps_coming_on_a_part_stops_the_run_and_keeps_the_upload_id(self):
+        self.pack_video(); self.pack_all()
+        self.app.force('PUT', self.PART + 'up-1/parts/1', 429, error(429, 'too_many_attempts', 'Slow down.'), {'Retry-After': '1'}, times=99)
+        code, text = self.send(self.VID, CARD)
+        self.assertEqual(code, 1); self.assertIn('Stopped', text); self.assertEqual(self.sleeps, [1, 1]); self.assertIn('2 not sent', text)
+        self.assertIn('up-1', json.dumps(self.state()['uploads']))
+
+    def test_a_refused_cover_refuses_the_post_and_names_the_cover(self):
+        self.pack_video(); self.app.force('POST', '/api/v1/import/media?', 415, error(415, 'unsupported_media', 'Interlaced PNGs are not supported.'))
+        code, text = self.send(self.VID)
+        self.assertEqual(code, 1); self.assertIn('ISQ-V01_Instagram_cover.png: Interlaced PNGs are not supported.', text)
+        self.assertEqual(self.app.of('POST', self.PART), [])                        # the video was not started
+
+    def test_a_video_over_the_limit_or_empty_is_refused_before_anything_is_sent(self):
+        self.pack_video()
+        with mock.patch.object(pp, 'MAX_VIDEO', 2000):
+            code, text = self.send(self.VID)
+        self.assertEqual(code, 1); self.assertIn('ISQ-V01_Instagram.mp4 is 2 KB, over the app\'s limit of 500 MiB', text)
+        self.assertEqual(self.app.of('POST'), [])
+        self.pack_video(data=b''); code, text = self.go()
+        self.assertIn('ISQ-V01_Instagram.mp4 is empty', text); self.assertEqual(self.app.of('POST'), [])
+
+    def test_an_upload_description_that_does_not_fit_the_file_is_refused(self):
+        self.pack_video()
+        self.app.force('POST', self.PART + 'start', 201, {'uploadId': 'u', 'state': 'uploading', 'partSize': 1000, 'totalParts': 9, 'parts': []})
+        code, text = self.send(self.VID)
+        self.assertEqual(code, 1); self.assertIn('does not fit the file', text); self.assertEqual(self.part_puts(), [])
+
+    def test_the_key_is_hidden_even_if_a_video_error_echoes_it(self):
+        self.pack_video(); self.app.force('POST', self.PART + 'start', 422, error(422, 'validation_failed', f'bad {KEY}'))
+        code, text = self.send(self.VID); self.assertEqual(code, 1); self.assertIn('[key]', text)
+
+    # ---- warnings
+    def test_warnings_for_the_video_are_printed_with_the_post(self):
+        self.app.video_warnings = ['The index is at the end of the file. Instagram needs it at the start: export with fast start.']
+        self.app.fast_start = False; self.pack_video()
+        code, text = self.send(self.VID); self.assertEqual(code, 0, text)
+        self.assertIn('video warning: The index is at the end of the file.', text)
+
+    def test_a_missing_fast_start_is_explained_even_without_a_warning_text(self):
+        self.app.fast_start = False; self.pack_video()
+        code, text = self.send(self.VID); self.assertIn('video warning: the video is not exported with fast start', text)
+
+    def test_warnings_on_a_reused_answer_are_printed_too(self):
+        self.pack_video(); self.send(self.VID); (self.out / '.publisher.json').unlink()
+        self.app.video_warnings = ['Longer than 90 seconds.']
+        code, text = self.go(); self.assertIn('video warning: Longer than 90 seconds.', text)
+
+    def test_the_apis_per_variant_warnings_still_print(self):
+        self.pack_video(); orig = self.app.answer
+        def answer(method, path, headers, body):
+            got = orig(method, path, headers, body)
+            if method == 'PUT' and '/posts/' in path:
+                got[2]['variants'][0]['warnings'] = ['Instagram reels need 23 to 60 frames per second.']
+            return got
+        self.app.answer = answer
+        code, text = self.send(self.VID); self.assertIn('instagram: warning, Instagram reels need 23 to 60 frames per second.', text)
+
+    # ---- the state file
+    def test_an_unchanged_video_is_neither_uploaded_nor_sent_again(self):
+        self.pack_video(); self.send(self.VID); before = len(self.app.requests)
+        code, text = self.go()
+        self.assertEqual(code, 0); self.assertIn('1 unchanged', text); self.assertEqual(len(self.app.requests) - before, 1)      # whoami only
+        self.assertEqual(len(self.app.of('PUT', '/api/v1/import/posts/')), 1)
+
+    def test_a_re_rendered_video_sends_the_post_again(self):
+        self.pack_video(); self.send(self.VID)
+        self.data = self.data[:-1] + b'!'; self.pack_video()
+        code, text = self.go()
+        self.assertEqual(code, 0, text); self.assertIn('1 updated', text)
+        self.assertEqual(len(self.app.of('POST', self.PART + 'start')), 2); self.assertEqual(self.app.uploads['up-2']['whole'], self.data)
+        self.assertEqual(len(self.app.of('PUT', '/api/v1/import/posts/')), 2)
+
+    def test_a_new_cover_sends_the_post_again_without_uploading_the_video_again(self):
+        self.pack_video(); self.send(self.VID); parts = len(self.part_puts())
+        for platform in ('Instagram', 'TikTok'):
+            Image.new('RGB', (8, 8), (250, 1, 1)).save(self.out / 'posts/ideaSquared' / platform / 'ISQ-V01' / f'ISQ-V01_{platform}_cover.png')
+        code, text = self.go()
+        self.assertEqual(code, 0, text); self.assertIn('1 updated', text); self.assertEqual(len(self.part_puts()), parts)
+        first, second = [json.loads(r['body']) for r in self.app.of('PUT', '/api/v1/import/posts/')]
+        self.assertNotEqual(first['coverMediaAssetId'], second['coverMediaAssetId']); self.assertEqual(first['videoAssetId'], second['videoAssetId'])
+
+    def test_a_video_row_sent_before_videos_had_files_is_sent_once_more(self):
+        self.pack('ideaSquared', 'Instagram', 'ISQ-V01', png=False); self.send(self.VID)       # no mp4: sent as before
+        old = self.state()['posts']['ISQ-V01']['hash']
+        self.sheet(self.VID)
+        with open(self.csv, newline='', encoding='utf-8') as f:
+            (post,), _ = pp.build_posts(list(csv.DictReader(f)), self.out)
+        self.assertEqual(old, hashlib.sha256(json.dumps({'body': post.body, 'image': None}, sort_keys=True, ensure_ascii=False).encode()).hexdigest())
+        self.pack_video()
+        code, text = self.go(); self.assertEqual(code, 0, text); self.assertIn('1 updated', text)
+        self.assertIn('videoAssetId', self.puts()['ISQ-V01'])
+        code, text = self.go(); self.assertIn('1 unchanged', text)
+
+    def test_a_video_row_with_no_mp4_still_hashes_as_it_did_so_it_is_not_sent_again(self):
+        self.pack('ideaSquared', 'Instagram', 'ISQ-V01', png=False); self.send(self.VID)
+        code, text = self.go(); self.assertIn('1 unchanged', text)
+
+    def test_the_state_file_never_holds_the_key_or_the_video(self):
+        self.pack_video(); self.send(self.VID)
+        raw = (self.out / '.publisher.json').read_text()
+        self.assertNotIn(KEY, raw); self.assertNotIn('Watch this', raw)
+
+    def test_force_sends_the_post_again_but_still_does_not_upload_the_same_bytes_twice(self):
+        self.pack_video(); self.send(self.VID); parts = len(self.part_puts())
+        code, text = self.go('--force'); self.assertEqual(code, 0, text)
+        self.assertEqual(len(self.part_puts()), parts); self.assertEqual(len(self.app.of('PUT', '/api/v1/import/posts/')), 2)
+
+    # ---- the file is streamed
+    def test_the_video_is_never_read_whole(self):
+        self.pack_video(); reads, opened = [], []
+        real = pp.open_binary
+        class Spy:
+            def __init__(self, f): self.f = f
+            def read(self, n=-1): data = self.f.read(n); reads.append((n, len(data))); return data
+            def seek(self, *a): return self.f.seek(*a)
+            def close(self): self.f.close()
+            def __enter__(self): return self
+            def __exit__(self, *a): self.f.close()
+        def spy(path):
+            opened.append(Path(path).name); return Spy(real(path))
+        real_read_bytes = Path.read_bytes
+        def no_mp4(self_):
+            assert self_.suffix != '.mp4', 'the video was read with read_bytes'
+            return real_read_bytes(self_)
+        with mock.patch.object(pp, 'CHUNK', 300), mock.patch.object(pp, 'open_binary', spy), mock.patch.object(Path, 'read_bytes', no_mp4):
+            code, text = self.send(self.VID)
+        self.assertEqual(code, 0, text)
+        sizes = [got for _, got in reads]
+        self.assertTrue(sizes and max(sizes) <= 300 < 1000 < len(self.data), (max(sizes), len(self.data)))
+        self.assertTrue(all(n != -1 for n, _ in reads)); self.assertEqual(set(opened), {'ISQ-V01_Instagram.mp4'})
+        self.assertEqual(self.app.uploads['up-1']['whole'], self.data)
+        self.assertGreaterEqual(opened.count('ISQ-V01_Instagram.mp4'), 1 + 3)          # one pass to hash, one open for each part
+
+    def test_the_hash_is_the_files_sha256_in_a_streaming_pass(self):
+        f = self.dir / 'x.mp4'; f.write_bytes(self.data)
+        with mock.patch.object(pp, 'CHUNK', 64):
+            self.assertEqual(pp.hash_file(f), (hashlib.sha256(self.data).hexdigest(), 2500))
+        part = pp.FilePart(f, 1000, 1000)
+        with mock.patch.object(pp, 'CHUNK', 64):
+            got = b''.join(iter(lambda: part.read(8192), b''))
+        part.close(); self.assertEqual(got, self.data[1000:2000])
+
+    # ---- dry run
+    def test_dry_run_shows_the_video_its_size_and_the_cover_and_calls_nothing(self):
+        self.pack_video(); self.sheet(self.VID)
+        code, text = self.go('--dry-run')
+        self.assertEqual(code, 0, text); self.assertEqual(self.app.requests, [])
+        self.assertIn('video: ', text); self.assertIn('ISQ-V01_Instagram.mp4', text); self.assertIn('(2 KB)', text)
+        self.assertIn('cover: ', text); self.assertIn('ISQ-V01_Instagram_cover.png', text); self.assertNotIn('TikTok.mp4', text)
+
+    def test_dry_run_without_a_video_file_says_none(self):
+        self.pack('ideaSquared', 'Instagram', 'ISQ-V01', png=False); self.sheet(self.VID)
+        code, text = self.go('--dry-run'); self.assertIn('video: none', text); self.assertIn('no packaged video', text)
+
+    def test_dry_run_marks_an_unchanged_video_and_a_remembered_upload(self):
+        self.pack_video(); self.send(self.VID)
+        code, text = self.go('--dry-run'); self.assertIn('unchanged since the last send', text)
+        self.data = b'new bytes' * 200; self.pack_video()
+        code, text = self.go('--dry-run'); self.assertNotIn('unchanged since', text)
+
+    def test_dry_run_mentions_an_interrupted_upload(self):
+        self.pack_video()
+        self.app.force('PUT', self.PART + 'up-1/parts/2', 0, drop=True, times=99); self.send(self.VID)
+        code, text = self.go('--dry-run'); self.assertIn('interrupted upload of this video is remembered', text)
+
+
+def inspect_source(fn):
+    import inspect
+    return inspect.getsource(fn)
 
 
 class Wiring(unittest.TestCase):

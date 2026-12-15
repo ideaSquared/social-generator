@@ -29,7 +29,7 @@ It is optional. Without the two settings below, `week.py` and `automate.py` skip
 | Card | The packaged card image from the Instagram folder, or from the first platform's folder if there is no Instagram one. The app turns the PNG into a JPEG |
 | Text post | The product shot named in **Check before posting** (`Post with the image <file>`), if the file is in `out/product-shots`. Otherwise none |
 | Carousel | Every slide image, in slide order, up to 10 (the first is the cover). The app posts it itself to Instagram, to a linked Facebook Page and to a Discord channel with a webhook; every other account is posted by hand. See "Carousel slides" below |
-| Video | None. The app does not store video files yet, so the owner posts these by hand. The text and the planned slot are the reminder |
+| Video | The packaged `.mp4` (uploaded in parts) and its `_cover.png` (uploaded as an image, sent as the cover). The app posts it as a reel to Instagram and to a linked Facebook Page; every other account is posted by hand. See "Videos" below. With no `.mp4`: none, and the app treats the post as by hand |
 
 ### Carousel slides
 
@@ -46,6 +46,42 @@ comes before `_10`), uploaded one at a time in that order, and sent together wit
 - A carousel that was sent earlier, before slides were sent, counts as changed. It is sent again once, and the owner sees it as
   an update (or, if already approved, it goes back to waiting for approval). After that it is `unchanged` until a slide, the
   order, or the text changes.
+
+### Videos
+
+The files are the ones `package.py` writes: `out/posts/<Brand>/<Platform>/<AssetID>/<AssetID>_<Platform>.mp4` and
+`<AssetID>_<Platform>_cover.png`. `package.py` copies the same `video.mp4` and `cover.png` into every platform folder, so the files
+in the folders are identical, byte for byte. The step uses the **Instagram** folder's `.mp4` if it has one, otherwise the first platform folder
+that has one, and takes the cover from that same folder. If the folders ever did differ, the Instagram one is the one sent,
+because Instagram is the strictest platform and the app's own reel rules are checked against it.
+
+Order for one post (the app's import API, section 12): the cover goes through the image upload; the video is declared
+(file name, size, type, SHA-256) and, if the app already has exactly these bytes, nothing is sent ("already had these exact
+bytes"); otherwise it is sent in fixed-size parts (the size comes from the app, 8 MiB at the moment) and finished; then the post is sent
+with the video and the cover. A post has a video or images, never both.
+
+- The file is never read whole. The SHA-256 is worked out in a first pass, a megabyte at a time, and each part is streamed
+  from the disk while it is sent. A file is at most 500 MiB; a bigger or empty one is refused before anything is sent.
+- Progress for a big file is plain: `ISQ-V01  sending part 3 of 12`, about ten lines for any file. The post's line says
+  `video sent (27.4 MB)` and the summary says how many videos were sent and their size.
+- **Resuming.** As soon as the app starts an upload, its id is written to `out/.publisher.json` (under `uploads`, for the brand
+  and the file's SHA-256). If the run stops half way (network, rate limit, power), the next run asks the app which parts it
+  holds and sends only the missing ones, then finishes. If the app no longer knows the upload (it forgets one that nobody touched
+  for 24 hours), the step starts that file again. The id is forgotten once the video is stored. If the app refuses the file at the
+  end, the id is forgotten too and the next run starts again.
+- Each part is tried up to three times (waiting 2 then 4 seconds) after a network error or a 5xx. If that fails the post is `errored`
+  (or the run stops, if the app cannot be reached) and the upload stays resumable.
+- **Errors.** 413 (too big), 415 (not a readable MP4 or MOV) and 422 (the SHA-256 or size does not match, the cover is not
+  an image) refuse that post with the app's message and the file's name; the run carries on. 401 and a 429 that keeps coming
+  stop the run, as for images.
+- **Warnings.** What the app says about the video (for example that the index is at the end of the file, so Instagram would refuse it, or a
+  length, size or frame rate a platform does not allow) is printed under the post as `video warning:`. Videos from this generator
+  are exported with fast start already. Warnings do not stop the import; the owner sees them when approving.
+- **Changes.** The video's SHA-256 and the cover's bytes are part of the post's hash. A re-rendered video or a new cover sends the post
+  again (a new cover alone does not upload the video again). An unchanged video is neither uploaded nor sent again. A video row that was sent
+  before videos had files counts as changed and is sent once more.
+- With no `.mp4` for the row, no file is sent and the step says so; the app treats the post as by hand, as before. With no
+  cover, the app picks its own.
 
 ## Set up (once)
 
@@ -84,7 +120,7 @@ comes before `_10`), uploaded one at a time in that order, and sent together wit
    python publisher_push.py posts.csv --out out --dry-run
    ```
 
-   Each post shows its key, brand, campaign, format, slot, the length of each caption and the image or images it would upload (a carousel lists each slide file, in order). A
+   Each post shows its key, brand, campaign, format, slot, the length of each caption and the image or images it would upload (a carousel lists each slide file, in order; a video shows the video file with its size, and the cover). A
    post marked `would not be sent again` is the same as last time.
 
 3. Send them.
@@ -104,7 +140,7 @@ every post again, even if it is the same as last time.
 |---|---|
 | `created` | New in the app. It is waiting for approval |
 | `updated` | The post was waiting for approval (or was rejected) and now has the new content |
-| `unchanged` | Same content as last time (every image and its order included). Nothing was done. Either this tool remembered it, or the app compared it and found no change |
+| `unchanged` | Same content as last time (every image and its order, or the video and its cover, included). Nothing was done. Either this tool remembered it, or the app compared it and found no change |
 | `reopened for approval` | The post was approved but not yet published. The new content replaced the old, the approval was cleared, any schedule was removed, and the owner has to approve it again |
 | `refused` | The app said no. The reason is printed under the post. Nothing was changed there |
 | `errored` | The app failed (a 5xx) three times in a row. Run it again later |
@@ -120,6 +156,7 @@ the import. The step exits with `1` if any post was `refused` or `errored` or th
 | 401 | The key is wrong or revoked. Make a new one and set `PUBLISHER_IMPORT_KEY`. The run stops |
 | 409 | The post cannot change in its state (see below), or a post made in the app has the same code. Not retried. Change it in the app |
 | 422 | The app cannot place the post. The lines under it say which field: usually a brand or account name. Run `--check` |
+| 413, 415, 422 on a video | That post is refused with the app's message and the file name; the run carries on |
 | 429 | Too many failed attempts from this address. The step waits for the time the app gives (up to 60 seconds, twice), then stops |
 | Network error, timeout, 5xx | Tried three times, waiting 2 then 4 seconds. If the app cannot be reached the run stops |
 
@@ -137,14 +174,14 @@ A post made in the app's composer is never touched, even if its code is the same
 
 ## Where it keeps its notes
 
-`out/.publisher.json` holds, for each post key, a hash of what was sent (the text, and the bytes of every image in order) and the outcome. It never holds the key or any
+`out/.publisher.json` holds, for each post key, a hash of what was sent (the text, the bytes of every image in order, or the video's SHA-256 and the cover's bytes) and the outcome. It also holds the id of any video upload that is in progress, so a stopped run can resume. It never holds the key or any
 text from the sheet. A post whose hash matches is not sent again, which keeps `week.py` and `automate.py` quick. If you
 delete a post in the app and want it back, run with `--force` or delete the file. Changing `PUBLISHER_URL` starts again.
 
 ## What is not sent yet
 
-1. The carousel PDF (LinkedIn) and video files. Those posts arrive as reminders with the text and the planned slot, and the
-   owner posts them by hand. Carousel slides beyond the tenth are not sent.
+1. The carousel PDF (LinkedIn). Those posts arrive as reminders with the text and the planned slot, and the
+   owner posts them by hand. Carousel slides beyond the tenth are not sent. A video row with no `.mp4` is the same kind of reminder.
 2. A choice of account when a brand has two accounts on one platform. Those posts are refused until the app has one.
 3. Removing a post from the app when its row leaves the sheet. Do that in the app.
 4. The sheet's **Status**, **Tags** and **Music** columns.

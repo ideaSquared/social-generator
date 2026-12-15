@@ -8,7 +8,7 @@
 Run it after package.py. It reads the sheet CSV and out/posts/, and for each row that was packaged it makes one post with
 one variant per platform folder (the caption is the same text package.py wrote, from captions.caption_for). Cards send their
 image; text posts send the product shot named in "Check before posting"; carousels send every slide image, in slide order
-(up to 10, the app's limit); videos send no file yet.
+(up to 10, the app's limit); videos send the packaged .mp4 (in parts, streamed from disk, resumable) and its _cover.png.
 
 Settings come from the environment:
 
@@ -19,7 +19,7 @@ Sending the same content again changes nothing: the app's PUT is an upsert, and 
 an unchanged post is not sent at all (use --force to send it anyway). Nothing is published from here: every post waits for
 approval in the app. Exit code: 0 if nothing was refused or failed, 1 if something was, 2 for missing settings or files.
 """
-import argparse, csv, datetime, hashlib, http.client, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import argparse, csv, datetime, hashlib, http.client, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -31,6 +31,9 @@ API = '/api/v1/import'
 STATE_NAME = '.publisher.json'
 MAX_IMAGE = 8 * 1024 * 1024         # the app's limit for an upload
 MAX_SLIDES = 10                     # the app's limit for images in one post
+MAX_VIDEO = 524_288_000             # the app's limit for a video file (500 MiB)
+CHUNK = 1024 * 1024                 # the most that is ever read from a video in one go (hashing and sending)
+VIDEO_MIME = {'.mp4': 'video/mp4', '.mov': 'video/quicktime'}
 RETRY_CAP = 60                      # the longest Retry-After (seconds) worth waiting for
 TIMEOUT = 60
 TRIES = 3                           # for a network error or a 5xx: first try plus two retries
@@ -99,13 +102,17 @@ class Client:
         headers.update(extra or {})
         tries = waits = 0
         while True:
+            payload = body() if callable(body) else body        # a callable makes a fresh stream for every try
             try:
-                status, rh, raw = self.transport(method, self.base + API + path, headers, body, TIMEOUT)
+                status, rh, raw = self.transport(method, self.base + API + path, headers, payload, TIMEOUT)
             except Unreachable:
                 tries += 1
                 if tries >= TRIES:
                     raise
                 self.sleep(2 ** tries); continue
+            finally:
+                if callable(body) and hasattr(payload, 'close'):
+                    payload.close()
             if status == 429:
                 wait = retry_after(rh)
                 if wait > RETRY_CAP or waits >= 2:
@@ -136,6 +143,24 @@ class Client:
         extra = {'X-Filename': filename} if filename.isascii() else None
         return self._call('POST', '/media?brand=' + urllib.parse.quote(brand, safe=''), data, mime, extra)
 
+    def video_start(self, brand, meta):
+        return self._call('POST', '/media/video/start?brand=' + urllib.parse.quote(brand, safe=''),
+                          json.dumps(meta, ensure_ascii=False).encode('utf-8'), 'application/json')
+
+    def video_status(self, upload_id):
+        return self._call('GET', '/media/video/' + urllib.parse.quote(upload_id, safe=''))
+
+    def video_part(self, upload_id, n, path, offset, length):
+        """One part, streamed from the file: the body is a fresh FilePart for every try, with Content-Length set."""
+        return self._call('PUT', f'/media/video/{urllib.parse.quote(upload_id, safe="")}/parts/{n}',
+                          lambda: FilePart(path, offset, length), 'application/octet-stream', {'Content-Length': str(length)})
+
+    def video_complete(self, upload_id):
+        return self._call('POST', f'/media/video/{urllib.parse.quote(upload_id, safe="")}/complete')
+
+    def video_cancel(self, upload_id):
+        return self._call('DELETE', '/media/video/' + urllib.parse.quote(upload_id, safe=''))
+
     def put_post(self, key, body):
         return self._call('PUT', '/posts/' + urllib.parse.quote(key, safe=''), json.dumps(body, ensure_ascii=False).encode('utf-8'),
                           'application/json')
@@ -145,6 +170,122 @@ class Client:
 
     def delete_post(self, key):
         return self._call('DELETE', '/posts/' + urllib.parse.quote(key, safe=''))
+
+
+# ---------------------------------------------------------------- video files, never read whole
+def open_binary(path):
+    return open(path, 'rb')
+
+
+def hash_file(path):
+    """-> (sha256 hex, size in bytes), reading CHUNK bytes at a time."""
+    h, size = hashlib.sha256(), 0
+    with open_binary(path) as f:
+        while block := f.read(CHUNK):
+            h.update(block); size += len(block)
+    return h.hexdigest(), size
+
+
+class FilePart:
+    """The bytes offset .. offset+length of a file, as a stream. A read returns at most CHUNK bytes, so the part is never held in memory."""
+    def __init__(self, path, offset, length):
+        self.f, self.left = open_binary(path), length
+        self.f.seek(offset)
+
+    def read(self, n=-1):
+        n = self.left if n is None or n < 0 else min(n, self.left)
+        data = self.f.read(min(n, CHUNK)) if n else b''
+        self.left -= len(data)
+        return data
+
+    def close(self):
+        self.f.close()
+
+
+def human(n):
+    return f'{n} bytes' if n < 1024 else f'{n / 1024:.0f} KB' if n < 1024 ** 2 else f'{n / 1024 ** 2:.1f} MB'
+
+
+def part_size_of(n, size, part, total):
+    return part if n < total else size - part * (total - 1)
+
+
+def send_video(client, brand, path, sha, size, cover_id, uploads, save, progress):
+    """Upload one video as the import API describes (section 12) and -> the answer that carries mediaAssetId, plus
+    'uploaded' (parts sent now), 'resumed' (parts the app already held) and 'reused'.
+
+    uploads is the state file's {brand|sha256: {uploadId, ...}}: the upload id is written down the moment start answers, so a run
+    that stops half way carries on with GET /media/video/<id> and sends only the missing parts. If the app no longer knows the
+    upload (404) it starts again; a 409 makes it look at the status again."""
+    ukey = f'{brand}|{sha}'
+
+    def forget(cancel=None):
+        rec = uploads.pop(ukey, None)
+        if rec:
+            save()
+            if cancel:
+                try:
+                    client.video_cancel(rec['uploadId'])      # tidy up; the app drops it after 24 hours anyway
+                except (ApiError, Unreachable):
+                    pass
+
+    for attempt in range(3):
+        info = None
+        if ukey in uploads:
+            try:
+                info = client.video_status(uploads[ukey]['uploadId'])
+            except ApiError as e:
+                if e.status != 404 or isinstance(e, Unauthorized):
+                    raise
+                progress('the app no longer has the earlier upload of this file, starting it again')
+                forget()
+        if info is None:
+            meta = {'filename': path.name, 'fileSize': size, 'mimeType': VIDEO_MIME.get(path.suffix.lower(), 'video/mp4'), 'sha256': sha}
+            if cover_id:
+                meta['coverMediaAssetId'] = cover_id
+            info = client.video_start(brand, meta)
+            if info.get('reused') and info.get('mediaAssetId'):
+                return dict(info, uploaded=0, resumed=0, reused=True)
+            if not info.get('uploadId'):
+                raise ApiError(0, 'bad_response', 'the app did not give an upload id for the video')
+            uploads[ukey] = {'uploadId': info['uploadId'], 'file': path.name, 'size': size, 'totalParts': info.get('totalParts'),
+                             'at': datetime.datetime.now().astimezone().isoformat(timespec='seconds')}
+            save()
+        elif attempt == 0:
+            progress('carrying on with the earlier upload of this file')
+        if info.get('state') == 'completed' and info.get('mediaAssetId'):
+            forget()
+            return dict(info, uploaded=0, resumed=0, reused=True)
+        uid, part, total = info.get('uploadId') or uploads[ukey]['uploadId'], info.get('partSize'), info.get('totalParts')
+        if not (isinstance(part, int) and isinstance(total, int) and part > 0 and total == math.ceil(size / part)):
+            forget(cancel=True)
+            raise ApiError(0, 'bad_response', 'the app described the upload in a way that does not fit the file (part size or number of parts)')
+        have = {x.get('partNumber'): x.get('size') for x in info.get('parts') or [] if isinstance(x, dict)}
+        todo = [n for n in range(1, total + 1) if have.get(n) != part_size_of(n, size, part, total)]
+        if len(todo) < total:
+            progress(f'{total - len(todo)} of {total} parts are already in the app, sending the other {len(todo)}')
+        step = max(1, math.ceil(len(todo) / 10))               # about ten progress lines for any file
+        try:
+            for i, n in enumerate(todo):
+                if i % step == 0 or i == len(todo) - 1:
+                    progress(f'sending part {n} of {total}')
+                client.video_part(uid, n, path, (n - 1) * part, part_size_of(n, size, part, total))
+            done = client.video_complete(uid)
+        except ApiError as e:
+            if isinstance(e, Unauthorized):
+                raise
+            if e.status == 404 and attempt < 2:
+                progress('the app does not know this upload any more, starting it again')
+                forget(); continue
+            if e.status == 409 and attempt < 2:
+                progress('the app asked for the upload to be checked again')
+                continue
+            if e.status in (400, 413, 415, 422):
+                forget(cancel=e.status != 415 and e.status != 422)    # for 415 and 422 the app has already deleted the file
+            raise
+        forget()
+        return dict(done, uploaded=len(todo), resumed=total - len(todo), reused=bool(done.get('reused')))
+    raise ApiError(409, 'conflict', 'the app would not finish the upload')
 
 
 # ---------------------------------------------------------------- the sheet to posts
@@ -158,6 +299,8 @@ class Post:
     platforms: list
     images: list = field(default_factory=list)   # files to upload, in the order the app shows them (first is the cover)
     notes: list = field(default_factory=list)    # things to tell the owner of the script, not sent
+    video: object = None                         # the packaged .mp4 for a video row, or None
+    cover: object = None                         # its packaged _cover.png, or None
 
     @property
     def image(self):
@@ -244,6 +387,20 @@ def slide_images(out_dir, brand, aid, platforms):
     return [], None
 
 
+def video_files(out_dir, brand, aid, platforms):
+    """-> (mp4, cover or None, platform folder) or (None, None, None). package.py copies the same video.mp4 into every platform
+    folder (<AssetID>_<Platform>.mp4, and <AssetID>_<Platform>_cover.png when there is a cover), so the files are byte for byte the
+    same. The Instagram folder's is used if it has an mp4, else the first platform folder that has one; the cover comes from the
+    same folder."""
+    for platform in sorted(platforms, key=lambda p: p != 'Instagram'):
+        folder = Path(out_dir) / 'posts' / brand / platform / aid
+        mp4 = folder / f'{aid}_{platform}.mp4'
+        if mp4.is_file():
+            cover = folder / f'{aid}_{platform}_cover.png'
+            return mp4, (cover if cover.is_file() else None), platform
+    return None, None, None
+
+
 def build_posts(rows, out_dir, only=None, brand_filter=None):
     """-> ([Post], [(key, reason)]) for the rows that were packaged. Skipped rows are returned, not hidden."""
     posts, skipped, seen = [], [], set()
@@ -317,7 +474,15 @@ def build_posts(rows, out_dir, only=None, brand_filter=None):
                 notes.append(f'{len(images)} slides, but the app keeps at most {MAX_SLIDES} images in a post: sent the first '
                              f'{MAX_SLIDES}, not sent: {", ".join(i.name for i in images[MAX_SLIDES:])}')
                 images = images[:MAX_SLIDES]
-        posts.append(Post(aid, brand, title, kind, body, [v['platform'] for v in variants], images, notes))
+        video = cover = None
+        if kind == 'video':
+            video, cover, _ = video_files(out_dir, brand, aid, found)
+            if not video:
+                notes.append('no packaged video (.mp4) found under posts/, so no file was sent and the app will treat the post as '
+                             'posted by hand (run package.py)')
+            elif not cover:
+                notes.append('no cover image (_cover.png) next to the video, so the app picks its own cover')
+        posts.append(Post(aid, brand, title, kind, body, [v['platform'] for v in variants], images, notes, video, cover))
     return posts, skipped
 
 
@@ -327,11 +492,14 @@ def slot_text(body):
     return body.get('plannedDate') or 'none'
 
 
-def fingerprint(post, images):
+def fingerprint(post, images, video=None):
     """Hash of the body and of every image's bytes in order. No image or one image keeps the original layout, so posts sent
-    before carousels had images stay as they were, except carousels, which now get slides and so change."""
+    before carousels had images stay as they were, except carousels, which now get slides and so change. A post with a video
+    adds the video's SHA-256 (the images are then just its cover), so a video row sent earlier without a file counts as changed."""
     digests = [hashlib.sha256(b).hexdigest() for b in images]
-    if len(digests) <= 1:
+    if video:
+        data = {'body': post.body, 'video': video, 'image': digests[0] if digests else None}
+    elif len(digests) <= 1:
         data = {'body': post.body, 'image': digests[0] if digests else None}
     else:
         data = {'body': post.body, 'images': digests}
@@ -481,12 +649,27 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
         say(f'Dry run: {len(posts)} post(s) would be sent to {url or "(PUBLISHER_URL not set)"}. Nothing is sent.')
         for p in posts:
             sizes = ', '.join(f'{v["platform"]} {len(v["caption"])} chars' for v in p.body['variants'])
-            data = [f.read_bytes() for f in p.images if f.is_file()]
-            same = len(data) == len(p.images) and state['posts'].get(p.key, {}).get('hash') == fingerprint(p, data)
+            if p.video:
+                vsha, vsize = hash_file(p.video)
+                data = [p.cover.read_bytes()] if p.cover else []
+                same = state['posts'].get(p.key, {}).get('hash') == fingerprint(p, data, vsha)
+            else:
+                data = [f.read_bytes() for f in p.images if f.is_file()]
+                same = len(data) == len(p.images) and state['posts'].get(p.key, {}).get('hash') == fingerprint(p, data)
             say(f'{p.key}  brand={p.brand}  campaign={p.body.get("campaign", "-")}  format={p.kind}  slot={slot_text(p.body)}')
             say(f'    platforms: {sizes}')
             unchanged = '   (unchanged since the last send: would not be sent again)' if same and not force else ''
-            if len(p.images) <= 1:
+            if p.kind == 'video':
+                if p.video:
+                    say(f'    video: {p.video.as_posix()}  ({human(vsize)}){unchanged}')
+                    say(f'    cover: {p.cover.as_posix() if p.cover else "none"}')
+                    if f'{p.brand}|{vsha}' in state.get('uploads', {}) and not same:
+                        say('    an interrupted upload of this video is remembered: it would carry on with the missing parts')
+                    if vsize > MAX_VIDEO:
+                        say('    note: the video is over 500 MiB, the app would refuse it')
+                else:
+                    say('    video: none')
+            elif len(p.images) <= 1:
                 say(f'    image: {p.images[0].as_posix() if p.images else "none"}{unchanged}')
             else:
                 say(f'    images: {len(p.images)}, in this order{unchanged}')
@@ -518,12 +701,23 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
 
     state = load_state(out_dir, url)
     counts, refused, aborted, images_sent = {}, [], None, 0
+    videos_sent = video_bytes = videos_stored = 0
+    uploads = state.setdefault('uploads', {})
+    save = lambda: save_state(out_dir, state)
     for index, p in enumerate(posts):
-        data = [f.read_bytes() for f in p.images]
-        digest = fingerprint(p, data)
-        word, detail = None, []
-        too_big = [f.name for f, b in zip(p.images, data) if len(b) > MAX_IMAGE]
-        if too_big:
+        files = p.images + ([p.cover] if p.cover else [])
+        data = [f.read_bytes() for f in files]
+        vsha = vsize = None
+        if p.video:
+            vsha, vsize = hash_file(p.video)
+        digest = fingerprint(p, data, vsha)
+        word, detail, vwarn = None, [], []
+        too_big = [f.name for f, b in zip(files, data) if len(b) > MAX_IMAGE]
+        if p.video and not vsize:
+            word, detail = 'refused', [f'video {p.video.name} is empty']
+        elif p.video and vsize > MAX_VIDEO:
+            word, detail = 'refused', [f'video {p.video.name} is {human(vsize)}, over the app\'s limit of 500 MiB']
+        elif too_big:
             word, detail = 'refused', [f'image {too_big[0]} is over 8 MB']
         elif not force and state['posts'].get(p.key, {}).get('hash') == digest:
             word, detail = 'unchanged', ['same as last time, not sent']
@@ -543,16 +737,54 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
                     body['mediaAssetId'] = ids[0]              # one image stays in the single-id form, so old pushes stay unchanged
                 elif ids:
                     body['mediaAssetIds'] = ids
+                video = None
+                if p.video:
+                    cover_id = None
+                    if p.cover:
+                        try:
+                            cover_id = client.upload(p.brand, p.cover.name, data[0])['mediaAssetId']
+                        except ApiError as e:
+                            if isinstance(e, Unauthorized):
+                                raise
+                            e.message = f'{p.cover.name}: {e.message}'
+                            raise
+                    try:
+                        video = send_video(client, p.brand, p.video, vsha, vsize, cover_id, uploads, save,
+                                           lambda text, k=p.key: say(f'{k}  {text}'))
+                    except ApiError as e:
+                        if isinstance(e, Unauthorized):
+                            raise
+                        e.message = f'{p.video.name}: {e.message}'
+                        raise
+                    vwarn = [str(w) for w in video.get('warnings') or []]
+                    if video.get('fastStart') is False and not any('fast' in w.lower() for w in vwarn):
+                        vwarn.append('the video is not exported with fast start (the index is at the end of the file), so Instagram may '
+                                     'refuse it; export it again with ffmpeg -movflags +faststart')
+                    body['videoAssetId'] = video['mediaAssetId']
+                    body['coverMediaAssetId'] = cover_id      # null when there is no cover, so an old cover cannot come back
+                    ids = [cover_id] if cover_id else []
                 result = client.put_post(p.key, body)
                 word = result.get('outcome') if result.get('outcome') in OUTCOMES else 'errored'
                 if word == 'errored':
                     detail = [f'unexpected outcome {result.get("outcome")!r}']
                 else:
                     images_sent += len(ids)
+                    if video:
+                        videos_sent += 1; video_bytes += vsize; videos_stored += 1 if video['reused'] and not video['uploaded'] else 0
                     state['posts'][p.key] = {'hash': digest, 'outcome': word, 'at': datetime.datetime.now().astimezone().isoformat(timespec='seconds')}
                     save_state(out_dir, state)
                     detail = [result.get('message') or '']
-                    if ids:
+                    if video:
+                        if video['reused'] and not video['uploaded']:
+                            detail.append(f'video sent ({human(vsize)}): the app already had these exact bytes, nothing was uploaded')
+                        else:
+                            total = video['resumed'] + video['uploaded']
+                            carried = f', carried on from an earlier upload ({video["resumed"]} of {total} parts were already there)' if video['resumed'] else ''
+                            detail.append(f'video sent ({human(vsize)}){carried}')
+                        if ids:
+                            detail.append('cover image sent')
+                        detail += [f'video warning: {w}' for w in vwarn]
+                    elif ids:
                         detail.append(f'{len(ids)} image{"s" if len(ids) != 1 else ""} sent')
                     if result.get('webPath'):
                         detail.append(url.rstrip('/') + result['webPath'])
@@ -570,7 +802,7 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
                 aborted = f'Stopped: lost contact with {url} ({e}). Run again later; what was sent is remembered.'
             except ApiError as e:
                 word = 'refused' if e.status < 500 else 'errored'
-                detail = describe_error(e)
+                detail = describe_error(e) + [f'video warning: {w}' for w in vwarn]
                 if e.status == 409:
                     detail[0] += ' (not retried; change it in the app or see docs/publisher.md)'
         if aborted:
@@ -590,6 +822,9 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
     counts['skipped'] = len(skipped)
     shown = [f'{counts[w]} {WORDS[w]}' for w in ('created', 'updated', 'unchanged', 'reopened_for_approval', 'refused', 'errored',
                                                   'not sent', 'skipped') if counts.get(w)]
+    if videos_sent:
+        shown.append(f'{videos_sent} video{"s" if videos_sent != 1 else ""} sent ({human(video_bytes)}'
+                     + (f'; {videos_stored} already in the app, not uploaded' if videos_stored else '') + ')')
     if images_sent:
         shown.append(f'{images_sent} image{"s" if images_sent != 1 else ""} sent')
     say(f'\nSent to {url}: ' + ', '.join(shown) if shown else '\nNothing to send.')
