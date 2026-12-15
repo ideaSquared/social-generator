@@ -9,9 +9,10 @@ Builds the posts drafted in **social-publisher** into finished assets:
 No AI is involved: the draft is the only input, and the same draft always gives the same asset.
 The finished post is sent back to the app, where the owner approves it. Nothing is scheduled or posted from here.
 
-Brands supported: AdoptDontShop, ideaSquared, CreatrGrid.
+Each brand needs its own templates in `render.py`. There are templates for AdoptDontShop, ideaSquared and CreatrGrid, so assets are only made for
+those brands. A draft for any other brand gets no images or video.
 
-So far it has only been run on Linux. The Windows and macOS steps below are the expected ones but are untested.
+Developed and run on Windows; earlier versions also ran on Linux. The macOS steps below are the expected ones but are untested.
 
 ## Set up (once)
 
