@@ -88,7 +88,8 @@ stopped, or if the app would not take a result, `2` for a missing or unsafe `PUB
 
 A draft is built alone, so the posting-order rotation in `music.py` (`docs/music.md`) does not apply. Instead: if the draft's **music** says `No` (or `off`, `none`, `silent`), the video is silent; if it names a track
 of the brand (file name with or without the extension), that track is used; otherwise the track is chosen from the draft key, so
-building the same draft again gives the same track. If the music names a track that does not exist, a warning says so and the choice
+building the same draft again gives the same track. The music can also name another folder of tracks in `music/`: `Muck In` picks
+from the Muck In soundtrack, and `Muck In/autumn-valley` picks that track (see `docs/music.md`). If the music names a track that does not exist, a warning says so and the choice
 from the key is used. Adding or removing tracks for a brand can change the choice.
 
 ### Where it keeps its files

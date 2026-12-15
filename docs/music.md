@@ -116,4 +116,8 @@ muted or claimed even though the licence allows it. Post one video as a test bef
 `pull.py` builds one draft at a time, so the posting-order rotation does not apply. A draft's own music is used if it names one of the
 brand's tracks (or says `No`); otherwise the track is chosen from the draft key, so the same draft always gets the same track. It does this by
 writing a **Music slot** number in the row it builds, which `music.rotation` uses as that video's place and does not count towards the
-others. The sheet has no such column, so the sheet flow is unchanged. See `docs/publisher.md`.
+others. See `docs/publisher.md`.
+
+A draft can also take its music from another folder in `music/` that is not a brand, such as `music/Muck In/` (the game's own
+soundtrack): put `Muck In` in its music to have a track chosen from there, or `Muck In/autumn-valley` for that track. `pull.py`
+writes the folder's name in the row's **Music** cell, and `music.choose` takes the track from that folder.
