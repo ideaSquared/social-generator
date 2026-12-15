@@ -119,6 +119,9 @@ The last lines tell you how it went:
 
 No internet? Type `python week.py --no-shots` to leave out the product screenshots.
 
+If `PUBLISHER_URL` and `PUBLISHER_IMPORT_KEY` are set, `python week.py` also sends the posts to social-publisher for approval
+as an extra step after the product shots (`docs/publisher.md`). If it fails, everything else is still made. Type `python week.py --no-publish` to leave it out.
+
 ### Where your files are
 
 Everything is in the `out` folder.
@@ -146,6 +149,7 @@ python gallery.py out --csv posts.csv            # 4. build the review page, out
 python package.py out --csv posts.csv            # 5. sort everything into out/posts/<brand>/<platform>/<post>/
 python posting_tabs.py posts.csv --out out       # 6. write the text for the sheet's posting tabs
 python product_shots.py shots.example.json --out out/product-shots   # 7. product screenshots
+python publisher_push.py posts.csv --out out     # 8. send the posts to social-publisher (only if it is set up)
 ```
 
 Useful `render.py` options:
@@ -158,6 +162,8 @@ Useful `render.py` options:
 ## Posting
 
 Posts are scheduled by hand, in one sitting a week, using each platform's own scheduler. Nothing in this repo posts for you.
+`publisher_push.py` can send the posts to social-publisher so the owner approves them there (`docs/publisher.md`), but
+that app does the scheduling and posting, not this repo.
 
 The sheet is the checklist. Its **START HERE** tab has the full steps; in short:
 
@@ -285,6 +291,7 @@ Each is a separate script with its own notes in `docs/`.
 | `walkthrough.py walkthroughs/adoptdontshop.json --out out/walkthroughs` | "Screen recording" videos made by a script tapping through a demo copy of the product (AdoptDontShop and CreatrGrid). Needs the demo product running on your machine. `--check` proves the steps still work without making a video | `docs/walkthroughs.md` |
 | `checks/claims_check.py posts.csv` | Flags figures with no source, banned phrases and rows that would not render | `docs/checks.md` |
 | `checks/visual_check.py out` | Flags wrong sizes, unpainted corners, text at the edge and stale videos | `docs/checks.md` |
+| `publisher_push.py posts.csv --out out` | Sends each packaged post to social-publisher, where the owner approves it. Needs `PUBLISHER_URL` and `PUBLISHER_IMPORT_KEY`. `--check` and `--dry-run` first | `docs/publisher.md` |
 | `automate.py --out out --every 60` | Does all the weekly steps on a timer, rendering only rows that changed | `docs/automate.md` |
 
 ## Run it on GitHub instead (optional)

@@ -51,9 +51,13 @@ pricing card from the live site (prices are already in the sheet), design tokens
 
 ## 5. Wider social automation (beyond asset building)
 
-1. Publishing from the sheet: not planned. Posting is done by hand with each platform's own scheduler (README, "Posting").
-   Doing it through an API needs a developer app approved by each platform, which is not worth it at this volume.
-   The unattended render and review page exist as an option (`automate.py`, `deploy/`).
+1. Publishing from the sheet: this repo still does not post to any platform. Posting by hand with each platform's own
+   scheduler remains the default (README, "Posting"), because a developer app approved by each platform is not worth it at
+   this volume. Originally not planned. Since then (built: `publisher_push.py`), the packaged posts can be sent to the
+   separate social-publisher app, which holds them for the owner's approval and does the scheduling and posting itself
+   (`docs/publisher.md`). Not sent yet: carousel and video files (the app stores one image per post), a choice between two
+   accounts on one platform, and removing a post when its row leaves the sheet. The unattended render and review page
+   still exist as an option (`automate.py`, `deploy/`).
 2. Changelog to draft posts: each public changelog entry becomes a draft row from a fixed template.
 3. Rescue lead alerts: forward new Instagram and Facebook messages to the existing alerts channel.
 4. Tracked links: tag each CreatrGrid link per post and platform from the Asset ID.

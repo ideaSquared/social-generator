@@ -1,0 +1,569 @@
+#!/usr/bin/env python3
+"""Send the packaged posts to social-publisher, where the owner approves them one by one.
+
+    python publisher_push.py posts.csv --out out [--only ISQ-C01,CG-X03] [--brand ideaSquared]
+    python publisher_push.py posts.csv --out out --check       # what the app can see, and what in the sheet has no match
+    python publisher_push.py posts.csv --out out --dry-run     # what would be sent, nothing is sent
+
+Run it after package.py. It reads the sheet CSV and out/posts/, and for each row that was packaged it makes one post with
+one variant per platform folder (the caption is the same text package.py wrote, from captions.caption_for). Cards send their
+image; text posts send the product shot named in "Check before posting"; carousels and videos send no files yet.
+
+Settings come from the environment:
+
+  PUBLISHER_URL         the app's address, for example https://social.ideasquared.co.uk
+  PUBLISHER_IMPORT_KEY  an import key from the app (System > Import keys). Never printed, never written to a file.
+
+Sending the same content again changes nothing: the app's PUT is an upsert, and out/.publisher.json remembers what was sent so
+an unchanged post is not sent at all (use --force to send it anyway). Nothing is published from here: every post waits for
+approval in the app. Exit code: 0 if nothing was refused or failed, 1 if something was, 2 for missing settings or files.
+"""
+import argparse, csv, datetime, hashlib, http.client, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import gallery
+from captions import PLATFORMS, caption_for, captions_in
+from package import SAFE_ID, kind_of, platforms_for
+
+API = '/api/v1/import'
+STATE_NAME = '.publisher.json'
+MAX_IMAGE = 8 * 1024 * 1024         # the app's limit for an upload
+RETRY_CAP = 60                      # the longest Retry-After (seconds) worth waiting for
+TIMEOUT = 60
+TRIES = 3                           # for a network error or a 5xx: first try plus two retries
+OUTCOMES = ('created', 'updated', 'unchanged', 'reopened_for_approval')
+WORDS = {'created': 'created', 'updated': 'updated', 'unchanged': 'unchanged', 'reopened_for_approval': 'reopened for approval',
+         'refused': 'refused', 'errored': 'errored', 'skipped': 'skipped', 'not sent': 'not sent'}
+SHOT_RE = re.compile(r'Post with the image\s+(\S+)', re.I)
+
+
+# ---------------------------------------------------------------- talking to the app
+class Unreachable(Exception):
+    """The app could not be reached after the allowed tries."""
+
+
+class RateLimited(Exception):
+    def __init__(self, wait):
+        super().__init__(f'the app asked to wait {wait} seconds (429)')
+        self.wait = wait
+
+
+class ApiError(Exception):
+    def __init__(self, status, code, message, fields=()):
+        super().__init__(message)
+        self.status, self.code, self.message, self.fields = status, code, message, list(fields)
+
+
+class Unauthorized(ApiError):
+    pass
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None                              # never follow a redirect: the key must only go where it was pointed
+
+
+def urllib_transport(method, url, headers, body, timeout):
+    """-> (status, {lower-case header: value}, bytes). Raises OSError-family errors as Unreachable's cause."""
+    host = urllib.parse.urlsplit(url).hostname or ''
+    handlers = [_NoRedirect()] + ([urllib.request.ProxyHandler({})] if host in ('localhost', '127.0.0.1', '::1') else [])
+    req = urllib.request.Request(url, data=body, method=method, headers=headers)
+    try:
+        with urllib.request.build_opener(*handlers).open(req, timeout=timeout) as r:   # noqa: S310 - the owner's own setting
+            return r.status, {k.lower(): v for k, v in r.headers.items()}, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, {k.lower(): v for k, v in e.headers.items()}, e.read()
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
+        raise Unreachable(type(e).__name__) from None   # only the type: the text of a URL error can hold the address
+
+
+def retry_after(headers):
+    try:
+        return max(1, int(float(headers.get('retry-after', ''))))
+    except ValueError:
+        return 30
+
+
+class Client:
+    def __init__(self, base, key, transport=urllib_transport, sleep=time.sleep):
+        self.base, self.key, self.transport, self.sleep = base.rstrip('/'), key, transport, sleep
+
+    def _call(self, method, path, body=None, content_type=None, extra=None):
+        """One idempotent call, with bounded retries. -> parsed JSON. Raises ApiError, Unauthorized, RateLimited, Unreachable."""
+        headers = {'Authorization': f'Bearer {self.key}', 'Accept': 'application/json', 'User-Agent': 'social-generator'}
+        if content_type:
+            headers['Content-Type'] = content_type
+        headers.update(extra or {})
+        tries = waits = 0
+        while True:
+            try:
+                status, rh, raw = self.transport(method, self.base + API + path, headers, body, TIMEOUT)
+            except Unreachable:
+                tries += 1
+                if tries >= TRIES:
+                    raise
+                self.sleep(2 ** tries); continue
+            if status == 429:
+                wait = retry_after(rh)
+                if wait > RETRY_CAP or waits >= 2:
+                    raise RateLimited(wait)
+                waits += 1; self.sleep(wait); continue
+            if status >= 500 and tries + 1 < TRIES:
+                tries += 1; self.sleep(2 ** tries); continue
+            try:
+                data = json.loads(raw.decode('utf-8')) if raw else {}
+            except ValueError:
+                data = None
+            if 200 <= status < 300:
+                if not isinstance(data, dict):
+                    raise ApiError(status, 'bad_response', 'the app answered with something that is not JSON')
+                return data
+            err = data.get('error') if isinstance(data, dict) and isinstance(data.get('error'), dict) else {}
+            message = err.get('message') or f'HTTP {status}'
+            if 300 <= status < 400:
+                message = f'the app redirected to another address (HTTP {status}); check PUBLISHER_URL'
+            cls = Unauthorized if status == 401 else ApiError
+            raise cls(status, err.get('code') or 'error', message, err.get('fields') or [])
+
+    def whoami(self):
+        return self._call('GET', '/whoami')
+
+    def upload(self, brand, filename, data):
+        mime = 'image/jpeg' if filename.lower().endswith(('.jpg', '.jpeg')) else 'image/png'
+        extra = {'X-Filename': filename} if filename.isascii() else None
+        return self._call('POST', '/media?brand=' + urllib.parse.quote(brand, safe=''), data, mime, extra)
+
+    def put_post(self, key, body):
+        return self._call('PUT', '/posts/' + urllib.parse.quote(key, safe=''), json.dumps(body, ensure_ascii=False).encode('utf-8'),
+                          'application/json')
+
+    def get_post(self, key):
+        return self._call('GET', '/posts/' + urllib.parse.quote(key, safe=''))
+
+    def delete_post(self, key):
+        return self._call('DELETE', '/posts/' + urllib.parse.quote(key, safe=''))
+
+
+# ---------------------------------------------------------------- the sheet to posts
+@dataclass
+class Post:
+    key: str
+    brand: str
+    title: str
+    kind: str
+    body: dict                                   # the PUT body, without mediaAssetId
+    platforms: list
+    image: Path = None
+    notes: list = field(default_factory=list)    # things to tell the owner of the script, not sent
+
+
+def parse_date(value):
+    """A date typed in "Scheduled for": 2026-12-24, 24/12/2026, 24 Dec 2026 or Dec 24, 2026 -> 'YYYY-MM-DD' or None."""
+    text = (value or '').strip()
+    months = {m: i for i, m in enumerate(['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], 1)}
+    for pattern, order in ((r'(\d{4})-(\d{1,2})-(\d{1,2})', 'ymd'), (r'(\d{1,2})/(\d{1,2})/(\d{4})', 'dmy'),
+                           (r'(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})', 'dMy'),
+                           (r'([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})', 'Mdy')):
+        m = re.search(pattern, text)
+        if not m:
+            continue
+        a, b, c = m.groups()
+        try:
+            if order == 'ymd': y, mo, d = a, b, c
+            elif order == 'dmy': d, mo, y = a, b, c
+            elif order == 'dMy': d, mo, y = a, months[b[:3].lower()], c
+            else: mo, d, y = months[a[:3].lower()], b, c
+            return datetime.date(int(y), int(mo), int(d)).isoformat()
+        except (KeyError, ValueError):
+            continue
+    return None
+
+
+def slot_for(row):
+    """-> ({slot fields for the body}, note or None). Week and day from "Week / day", else the date in "Scheduled for"."""
+    week_day = (row.get('Week / day') or '').strip()
+    week, day = gallery.parse_week_day(week_day)
+    if week and day < 7:
+        return {'plannedWeek': week, 'plannedWeekday': day + 1}, None
+    if week:
+        return {}, f'"{week_day}" has no weekday, so no planned slot was sent'
+    scheduled = (row.get('Scheduled for') or '').strip()
+    if scheduled:
+        date = parse_date(scheduled)
+        if date:
+            return {'plannedDate': date}, None
+        return {}, f'"Scheduled for" {scheduled!r} is not a date I can read (use 2026-12-24), so no planned slot was sent'
+    return {}, 'no Week / day or Scheduled for, so no planned slot was sent'
+
+
+def shot_for(check_notes, out_dir):
+    """The product shot named by "Post with the image <file>" -> (path or None, note or None)."""
+    m = SHOT_RE.search(check_notes or '')
+    if not m:
+        return None, None
+    name = m.group(1).rstrip(',;:)"\'')
+    if name.endswith('.'):
+        name = name[:-1]
+    path = Path(out_dir) / 'product-shots' / name
+    if Path(name).name != name or Path(name).suffix.lower() not in ('.png', '.jpg', '.jpeg'):
+        return None, f'the image {name!r} is not a plain .png or .jpg file name, sent without it'
+    if not path.is_file():
+        return None, f'the image {name} is not in {path.parent}, sent without it (run product_shots.py)'
+    return path, None
+
+
+def card_image(out_dir, brand, aid, platforms):
+    """The packaged card image: the Instagram folder's if there is one, else the first platform's."""
+    ordered = sorted(platforms, key=lambda p: p != 'Instagram')
+    for platform in ordered:
+        path = Path(out_dir) / 'posts' / brand / platform / aid / f'{aid}_{platform}.png'
+        if path.is_file():
+            return path
+    return None
+
+
+def build_posts(rows, out_dir, only=None, brand_filter=None):
+    """-> ([Post], [(key, reason)]) for the rows that were packaged. Skipped rows are returned, not hidden."""
+    posts, skipped, seen = [], [], set()
+    for row in rows:
+        fmt, aid = (row.get('Format') or '').strip(), (row.get('Asset ID') or '').strip()
+        kind = kind_of(fmt)
+        if not kind and not aid:
+            continue                                   # an empty line in the sheet
+        label = aid or f'(row titled {(row.get("Title") or "").strip()[:30]!r})'
+        if only and aid not in only:
+            continue
+        brand = (row.get('Brand') or '').strip()
+        if brand_filter and brand.lower() != brand_filter.lower():
+            continue
+        if not aid or aid.lower() == 'text only' or not SAFE_ID.match(aid) or len(aid) > 40:
+            skipped.append((label, 'no usable Asset ID (letters, numbers, - and _ only, up to 40)')); continue
+        if not kind:
+            skipped.append((aid, f'Format {fmt!r} is not one the generator makes')); continue
+        if aid.lower() in seen:
+            skipped.append((aid, 'Asset ID used by more than one row, later row skipped')); continue
+        seen.add(aid.lower())
+        if not brand:
+            skipped.append((aid, 'no Brand')); continue
+        found = [p for p in platforms_for(row) if (Path(out_dir) / 'posts' / brand / p / aid).is_dir()]
+        if not found:
+            skipped.append((aid, 'not packaged (no folder under posts/; run package.py)')); continue
+        title = (row.get('Title') or '').strip() or aid
+        captions = captions_in(row.get('Content') or '', kind == 'text')
+        variants, notes = [], []
+        for platform in found:
+            text, warned = caption_for(platform, captions)
+            text = text.strip()
+            notes.extend(f'{platform}: {w}' for w in warned)
+            if not text:
+                notes.append(f'{platform}: no caption, variant left out'); continue
+            variants.append({'platform': platform, 'caption': text})
+        if not variants:
+            skipped.append((aid, 'no caption for any platform')); continue
+        slot, slot_note = slot_for(row)
+        if slot_note:
+            notes.append(slot_note)
+        body = {'brand': brand, 'title': title, 'format': kind, **slot, 'variants': variants}
+        for name, value in (('campaign', row.get('Campaign')), ('pillar', row.get('Pillar')),
+                            ('checkNotes', row.get('Check before posting'))):
+            if (value or '').strip():
+                body[name] = value.strip()
+        link = (row.get('Link') or '').strip()
+        if link:
+            if link.lower().startswith('https://'):
+                body['link'] = link
+            else:
+                notes.append(f'Link {link!r} does not start with https://, left out')
+        image = None
+        if kind == 'card':
+            image = card_image(out_dir, brand, aid, [v['platform'] for v in variants])
+            if image is None:
+                skipped.append((aid, 'card image not found under posts/ (run package.py)')); continue
+        elif kind == 'text':
+            image, shot_note = shot_for(row.get('Check before posting'), out_dir)
+            if shot_note:
+                notes.append(shot_note)
+        posts.append(Post(aid, brand, title, kind, body, [v['platform'] for v in variants], image, notes))
+    return posts, skipped
+
+
+def slot_text(body):
+    if 'plannedWeek' in body:
+        return f'week {body["plannedWeek"]}, {gallery.DAYS[body["plannedWeekday"] - 1]}'
+    return body.get('plannedDate') or 'none'
+
+
+def fingerprint(post, image_bytes):
+    data = {'body': post.body, 'image': hashlib.sha256(image_bytes).hexdigest() if image_bytes is not None else None}
+    return hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
+
+
+# ---------------------------------------------------------------- the local state file
+def load_state(out_dir, url):
+    try:
+        state = json.loads((Path(out_dir) / STATE_NAME).read_text(encoding='utf-8'))
+        if state.get('url') == url and isinstance(state.get('posts'), dict):
+            return state
+    except (OSError, ValueError, AttributeError):
+        pass
+    return {'url': url, 'posts': {}}                # another address or no file: start again
+
+
+def save_state(out_dir, state):
+    Path(out_dir).mkdir(parents=True, exist_ok=True)
+    (Path(out_dir) / STATE_NAME).write_text(json.dumps(state, indent=1), encoding='utf-8')
+
+
+# ---------------------------------------------------------------- what the app can see
+def norm(name):
+    return re.sub(r'[\W_]+', '', (name or '').lower())
+
+
+def match_brand(name, who):
+    """-> [(workspace, brand)] the app would match: brand names first, then workspaces with exactly one brand."""
+    pairs = [(w, b) for w in who.get('workspaces', []) for b in w.get('brands', [])]
+    hits = [(w, b) for w, b in pairs if norm(b.get('name')) == norm(name)]
+    if not hits:
+        hits = [(w, w['brands'][0]) for w in who.get('workspaces', []) if len(w.get('brands', [])) == 1 and norm(w.get('name')) == norm(name)]
+    return hits
+
+
+def accounts_on(brand, platform):
+    want = platform.lower()
+    return [a for a in brand.get('accounts', []) if (a.get('platform') or '').lower() in (want, 'twitter' if want == 'x' else want)]
+
+
+def sheet_usage(posts):
+    """{brand: {platform, ...}} from posts or rows."""
+    use = {}
+    for p in posts:
+        use.setdefault(p.brand, set()).update(p.platforms)
+    return use
+
+
+def problems_in(use, who):
+    """Plain sentences for every sheet brand or platform the app cannot place."""
+    out = []
+    for brand, platforms in sorted(use.items()):
+        hits = match_brand(brand, who)
+        if not hits:
+            out.append(f'brand {brand!r}: no brand or single-brand workspace with that name in the app (its posts will be refused)')
+        elif len(hits) > 1:
+            out.append(f'brand {brand!r}: matches {len(hits)} brands in the app ({", ".join(b["name"] for _, b in hits)}); rename one')
+        else:
+            for platform in PLATFORMS:
+                if platform not in platforms:
+                    continue
+                accounts = accounts_on(hits[0][1], platform)
+                if not accounts:
+                    out.append(f'brand {brand!r}: no {platform} account in the app (the {platform} variants will be skipped)')
+                elif len(accounts) > 1:
+                    names = ', '.join(a['name'] for a in accounts)
+                    out.append(f'brand {brand!r}: {len(accounts)} {platform} accounts ({names}); the app will not guess, '
+                               'so these posts will be refused until the brand has one')
+    return out
+
+
+# ---------------------------------------------------------------- output
+class Say:
+    """print() that can never show the import key."""
+    def __init__(self, secret=''):
+        self.secret = secret
+
+    def __call__(self, text=''):
+        print(str(text).replace(self.secret, '[key]') if self.secret else str(text), flush=True)
+
+
+def describe_error(e):
+    lines = [f'{e.message} (HTTP {e.status})' if e.status else e.message]
+    lines += [f'    {f.get("path") or "(post)"}: {f.get("message")}' for f in e.fields if isinstance(f, dict)]
+    return lines
+
+
+def show_check(who, use, say):
+    say(f'Organisation: {who.get("organisation", {}).get("name", "?")}')
+    for w in who.get('workspaces', []):
+        saved = '' if w.get('scheduleSettingsSaved') else '   (no schedule settings saved: posts get no planned times)'
+        say(f'  Workspace {w.get("name")} [{w.get("timezone", "?")}]{saved}')
+        for b in w.get('brands', []):
+            accounts = ', '.join(f'{a.get("platformLabel") or a.get("platform")} {a.get("displayName") or a.get("name")}'
+                                 for a in b.get('accounts', [])) or 'no accounts'
+            say(f'    Brand {b.get("name")}: {accounts}')
+    say('Sheet brand -> app:')
+    for brand, platforms in sorted(use.items()):
+        hits = match_brand(brand, who)
+        if len(hits) == 1:
+            w, b = hits[0]
+            cells = []
+            for platform in PLATFORMS:
+                if platform in platforms:
+                    found = accounts_on(b, platform)
+                    cells.append(f'{platform}: ' + (found[0].get('displayName') or found[0]['name'] if len(found) == 1
+                                                    else 'NO ACCOUNT' if not found else f'{len(found)} ACCOUNTS'))
+            say(f'  {brand} -> workspace {w["name"]} / brand {b["name"]} ({"; ".join(cells)})')
+        else:
+            say(f'  {brand} -> NO MATCH' if not hits else f'  {brand} -> AMBIGUOUS ({len(hits)} matches)')
+    found = problems_in(use, who)
+    say('Everything in the sheet has a match.' if not found else f'{len(found)} thing(s) to fix before sending:')
+    for p in found:
+        say(f'  - {p}')
+    return found
+
+
+# ---------------------------------------------------------------- the run
+def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run=False, check=False,
+        transport=urllib_transport, sleep=time.sleep, say=None):
+    """Returns the exit code: 0 all good, 1 something was refused or failed."""
+    say = say or Say(key or '')
+    with open(csv_path, newline='', encoding='utf-8-sig') as f:
+        rows = list(csv.DictReader(f))
+    if check:
+        # --check is about the names in the sheet, whether or not packaging has happened yet.
+        use = {}
+        for row in rows:
+            b, aid = (row.get('Brand') or '').strip(), (row.get('Asset ID') or '').strip()
+            if b and kind_of(row.get('Format')) and aid and aid.lower() != 'text only' and (not only or aid in only) \
+                    and (not brand or b.lower() == brand.lower()):
+                use.setdefault(b, set()).update(platforms_for(row))
+        try:
+            who = Client(url, key, transport, sleep).whoami()
+        except Unauthorized:
+            say('The import key was refused (401): it is wrong or revoked. Make a new one in the app under System > Import keys.')
+            return 1
+        except (Unreachable, RateLimited, ApiError) as e:
+            say(f'Could not ask the app who this key is: {e if not isinstance(e, ApiError) else e.message}')
+            return 1
+        return 1 if show_check(who, use, say) else 0
+
+    posts, skipped = build_posts(rows, out_dir, only, brand)
+    if dry_run:
+        state = load_state(out_dir, url)
+        say(f'Dry run: {len(posts)} post(s) would be sent to {url or "(PUBLISHER_URL not set)"}. Nothing is sent.')
+        for p in posts:
+            image = Path(p.image).as_posix() if p.image else 'none'
+            sizes = ', '.join(f'{v["platform"]} {len(v["caption"])} chars' for v in p.body['variants'])
+            data = p.image.read_bytes() if p.image and p.image.is_file() else None
+            same = state['posts'].get(p.key, {}).get('hash') == fingerprint(p, data)
+            say(f'{p.key}  brand={p.brand}  campaign={p.body.get("campaign", "-")}  format={p.kind}  slot={slot_text(p.body)}')
+            say(f'    platforms: {sizes}')
+            say(f'    image: {image}' + ('   (unchanged since the last send: would not be sent again)' if same and not force else ''))
+            for n in p.notes:
+                say(f'    note: {n}')
+        for k, reason in skipped:
+            say(f'{k}  skipped: {reason}')
+        return 0
+
+    client = Client(url, key, transport, sleep)
+    try:
+        who = client.whoami()
+    except Unauthorized:
+        say('The import key was refused (401): it is wrong or revoked. Make a new one in the app under System > Import keys.')
+        return 1
+    except Unreachable as e:
+        say(f'Could not reach {url} ({e}). Nothing was sent.')
+        return 1
+    except RateLimited as e:
+        say(f'Stopped: {e}. Try again later.')
+        return 1
+    except ApiError as e:
+        say('Could not check the key: ' + '; '.join(describe_error(e)))
+        return 1
+    for p in problems_in(sheet_usage(posts), who):
+        say(f'warning: {p}')
+
+    state = load_state(out_dir, url)
+    counts, refused, aborted = {}, [], None
+    for index, p in enumerate(posts):
+        data = p.image.read_bytes() if p.image else None
+        digest = fingerprint(p, data)
+        word, detail = None, []
+        if data is not None and len(data) > MAX_IMAGE:
+            word, detail = 'refused', [f'image {p.image.name} is over 8 MB']
+        elif not force and state['posts'].get(p.key, {}).get('hash') == digest:
+            word, detail = 'unchanged', ['same as last time, not sent']
+        else:
+            try:
+                body = dict(p.body)
+                if data is not None:
+                    body['mediaAssetId'] = client.upload(p.brand, p.image.name, data)['mediaAssetId']
+                result = client.put_post(p.key, body)
+                word = result.get('outcome') if result.get('outcome') in OUTCOMES else 'errored'
+                if word == 'errored':
+                    detail = [f'unexpected outcome {result.get("outcome")!r}']
+                else:
+                    state['posts'][p.key] = {'hash': digest, 'outcome': word, 'at': datetime.datetime.now().astimezone().isoformat(timespec='seconds')}
+                    save_state(out_dir, state)
+                    detail = [result.get('message') or '']
+                    if result.get('webPath'):
+                        detail.append(url.rstrip('/') + result['webPath'])
+                    for v in result.get('variants', []):
+                        if v.get('status') == 'skipped':
+                            detail.append(f'{v.get("platform")}: skipped, {v.get("skipReason")}')
+                        for w in v.get('warnings') or []:
+                            detail.append(f'{v.get("platform")}: warning, {w}')
+                    detail += [f'warning: {w}' for w in result.get('warnings') or []]
+            except Unauthorized:
+                aborted = 'The import key was refused (401): it is wrong or revoked. Stopped.'
+            except RateLimited as e:
+                aborted = f'Stopped: {e}. Run again later; what was sent is remembered.'
+            except Unreachable as e:
+                aborted = f'Stopped: lost contact with {url} ({e}). Run again later; what was sent is remembered.'
+            except ApiError as e:
+                word = 'refused' if e.status < 500 else 'errored'
+                detail = describe_error(e)
+                if e.status == 409:
+                    detail[0] += ' (not retried; change it in the app or see docs/publisher.md)'
+        if aborted:
+            counts['not sent'] = len(posts) - index
+            say(f'{p.key}  not sent')
+            break
+        counts[word] = counts.get(word, 0) + 1
+        say(f'{p.key}  {WORDS[word]}  ({", ".join(p.platforms)})')
+        for line in [d for d in detail if d] + [f'note: {n}' for n in p.notes]:
+            say(f'    {line}')
+        if word in ('refused', 'errored'):
+            refused.append(p.key)
+    if aborted:
+        say(aborted)
+    for k, reason in skipped:
+        say(f'{k}  skipped: {reason}')
+    counts['skipped'] = len(skipped)
+    shown = [f'{counts[w]} {WORDS[w]}' for w in ('created', 'updated', 'unchanged', 'reopened_for_approval', 'refused', 'errored',
+                                                  'not sent', 'skipped') if counts.get(w)]
+    say(f'\nSent to {url}: ' + ', '.join(shown) if shown else '\nNothing to send.')
+    return 1 if refused or aborted else 0
+
+
+def main(argv=None, env=None, transport=urllib_transport, sleep=time.sleep):
+    env = os.environ if env is None else env
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('csv', help='sheet CSV export of the Social posts tab')
+    ap.add_argument('--out', default='out', help='output folder that holds posts/ (default: out)')
+    ap.add_argument('--only', default='', help='comma-separated Asset IDs')
+    ap.add_argument('--brand', default='', help='only this brand')
+    ap.add_argument('--check', action='store_true', help='ask the app what it can see and flag sheet names it cannot match')
+    ap.add_argument('--dry-run', action='store_true', help='show what would be sent; call nothing')
+    ap.add_argument('--force', action='store_true', help='send every post again, even if it is unchanged since last time')
+    a = ap.parse_args(argv)
+    only = {s.strip() for s in a.only.split(',') if s.strip()} or None
+    if not Path(a.csv).is_file():
+        print(f'error: {a.csv} not found', file=sys.stderr); return 2
+    url, key = (env.get('PUBLISHER_URL') or '').strip(), (env.get('PUBLISHER_IMPORT_KEY') or '').strip()
+    if not a.dry_run:
+        missing = [n for n, v in (('PUBLISHER_URL', url), ('PUBLISHER_IMPORT_KEY', key)) if not v]
+        if missing:
+            print(f'error: set {" and ".join(missing)} (see docs/publisher.md)', file=sys.stderr); return 2
+        parts = urllib.parse.urlsplit(url)
+        if parts.scheme != 'https' and not (parts.scheme == 'http' and parts.hostname in ('localhost', '127.0.0.1', '::1')):
+            print('error: PUBLISHER_URL must start with https:// (the key is sent with every request)', file=sys.stderr); return 2
+        if not parts.hostname or parts.path.strip('/') or parts.query:
+            print('error: PUBLISHER_URL should be just the address, for example https://social.ideasquared.co.uk', file=sys.stderr); return 2
+    try:
+        return run(a.csv, a.out, url.rstrip('/'), key, only, a.brand or None, a.force, a.dry_run, a.check, transport, sleep, Say(key))
+    except OSError as e:
+        print(f'error: {type(e).__name__} while reading files: {e.filename or ""}', file=sys.stderr); return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
