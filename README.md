@@ -10,7 +10,7 @@ No AI is involved: the draft is the only input, and the same draft always gives 
 The finished post is sent back to the app, where the owner approves it. Nothing is scheduled or posted from here.
 
 Each brand needs its own templates in `render.py`. There are templates for AdoptDontShop, ideaSquared and CreatrGrid, so assets are only made for
-those brands. A draft for any other brand gets no images or video.
+those brands. Wellyboot Games has no templates yet, so its drafts (and those of any other brand) get no images or video.
 
 Developed and run on Windows; earlier versions also ran on Linux. The macOS steps below are the expected ones but are untested.
 
