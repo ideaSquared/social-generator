@@ -131,8 +131,66 @@ with the video and the cover. A post has a video or images, never both.
 
    `python week.py` and `automate.py` do this for you when both settings are set. `python week.py --no-publish` skips it.
 
-Options: `--only ISQ-C01,CG-X03` sends just those posts. `--only-status Draft` (or `Draft,Approved`) sends just the rows whose **Status** column has one of those words, in any case; a row with no Status is left out when it is used. `--brand ideaSquared` sends just that brand. `--force` sends
+Options: `--history-only` sends only what you already scheduled or posted by hand (see "Posts you already scheduled..."); `--post-tabs DIR` reads
+the four Post tabs from CSV exports; `--no-history` does not read them. `--only ISQ-C01,CG-X03` sends just those posts. `--only-status Draft` (or `Draft,Approved`) sends just the rows whose **Status** column has one of those words, in any case; a row with no Status is left out when it is used. `--brand ideaSquared` sends just that brand. `--force` sends
 every post again, even if it is the same as last time.
+
+## Posts you already scheduled or posted by hand (the Post tabs)
+
+The sheet's four tabs `Post - LinkedIn`, `Post - X`, `Post - Facebook_Instagram` and `Post - TikTok` are what you work from when
+you post by hand in Meta Business Suite, LinkedIn, X or TikTok's own scheduler. When you type **Yes** in the `STEP 3` column, that post is
+already scheduled (or posted) on that platform for the date and time in `Schedule for` (UK time, such as `Mon 30 Nov 2026, 12:00`).
+
+If those posts were sent to the app as ordinary posts, the app would post them a second time. So this step reads the four tabs and
+sends each **Yes** as `handledOutside`: the app records the account as posted by hand outside the app, at that time. The app never posts
+it, it does not need approval, and it is not in **Needs approval**, **Ready to post** or the failure lists. It shows on the Calendar and on
+the Posts page at that time as "Posted by hand (from the sheet)", or "Scheduled outside the app for <date>" while the time is still ahead.
+
+- `Yes` in any case, with spaces around it, counts (`yes`, ` YES `). Anything else, including blank, `No` and `Scheduled`, does not.
+- `Post - Facebook_Instagram` is for both accounts: one Yes records Facebook and Instagram.
+- The time is read as UK time and sent in UTC, so summer time is right: `Mon 1 Jun 2026, 12:00` is 11:00 UTC and `Mon 30 Nov 2026, 12:00`
+  is 12:00 UTC. A time that does not exist (01:30 on the day the clocks go forward), a weekday that does not match the date, or a Yes with no
+  readable time stops **that post** from being sent at all, with the tab and row, because sending it as an ordinary post is the danger. The
+  other posts still go.
+- Columns are found by the start of their heading in row 1 (`Post code`, `Schedule for`, `STEP 3`), not by position. A tab or a column that is
+  missing stops the whole run before anything is sent, and says which: `The sheet has no tab called "Post - TikTok".`
+- A row whose platforms are **all** handled this way needs no rendered files, and uploads nothing. A row that is only partly handled sends its
+  files as usual, for the platforms the app will post.
+- A code that says Yes in a Post tab but is not in `Social posts` is reported (`warning: isq-x99 says Yes in "Post - LinkedIn" (row 7) ...`)
+  and nothing is sent for it. A Yes for a platform the post does not have (Facebook on a post that is only LinkedIn and Instagram) is ignored.
+- **Needs a `full` import key.** A `build` or `drafts` key is refused by the app (`403`, `key_scope`) for these posts.
+- Taking a Yes **out** of the sheet later does not make the app post it. The app keeps it as handled outside, and the step says so. To hand it back to the app,
+  open the post in the app and use **Undo: let the app handle this account**: the account becomes a draft again and the post waits for approval.
+- Adding a Yes, taking one away or changing its time changes what is sent, so that post is sent again. Rows that did not change are `unchanged`.
+
+How the tabs are read: with `SHEET_ID` and `GOOGLE_CREDENTIALS` set, the same way `automate.py` reads the sheet (the service account must be
+able to read the whole spreadsheet, not just one tab). Or put a CSV export of each tab in a folder, named exactly like the tab (`Post - LinkedIn.csv`,
+`Post - X.csv`, `Post - Facebook_Instagram.csv`, `Post - TikTok.csv`), and pass `--post-tabs thatfolder`. With neither, the step warns loudly that
+the tabs were not read, and sends as before. `--no-history` does that on purpose.
+
+**First time, step by step:**
+
+1. Make an import key with the `full` scope in the app (**System > Import keys**), and set `PUBLISHER_URL` and `PUBLISHER_IMPORT_KEY` as above, and
+   `SHEET_ID` and `GOOGLE_CREDENTIALS` (or export the four tabs to a folder).
+2. Download the `Social posts` tab as `posts.csv` (or let `automate.py` do it).
+3. See what would be sent. Nothing is called.
+
+   ```
+   python publisher_push.py posts.csv --out out --dry-run
+   ```
+
+   Each post says `handled outside the app:` with each platform and time, and `the app will post:` with the rest. The first line is the totals,
+   for example `212 posts: 148 fully handled outside, 20 partly, 44 for the app`. Look for a post that says `the app will post:` for something you
+   already scheduled: it means that tab has no Yes for it.
+4. Record the history first, quickly. This sends only the rows that have at least one Yes, with no images or videos:
+
+   ```
+   python publisher_push.py posts.csv --out out --history-only
+   ```
+
+   Open the app's Calendar and Posts page and check a few. Past posts are hidden on the Posts page until you tick **Show past posts**.
+5. Then send the rest as usual (`python publisher_push.py posts.csv --out out`). A row that is partly handled is sent again, once, with its files for
+   the platforms the app will post. A row that is fully handled is `unchanged`.
 
 ## Build drafts from the app (pull.py)
 
@@ -259,7 +317,7 @@ What it calls, with the owner's key:
 | `refused` | The app said no. The reason is printed under the post. Nothing was changed there |
 | `errored` | The app failed (a 5xx) three times in a row. Run it again later |
 | `not sent` | The run stopped early (bad key, rate limit, or the app was not reachable). Run it again: what was sent is remembered |
-| `skipped` | This tool did not send it, with the reason: no usable Asset ID, not packaged, no caption, card image missing |
+| `skipped` | This tool did not send it, with the reason: no usable Asset ID, not packaged, no caption, card image missing, or a Yes in a Post tab with a time that cannot be read |
 
 Under a post you may also see `<platform>: skipped, no LinkedIn account for ...` (that one version was not imported, the rest
 were) and `warning:` lines from the app, such as a caption that is longer than the platform allows. Warnings do not stop
@@ -288,7 +346,7 @@ A post made in the app's composer is never touched, even if its code is the same
 
 ## Where it keeps its notes
 
-`out/.publisher.json` holds, for each post key, a hash of what was sent (the text, the bytes of every image in order, or the video's SHA-256 and the cover's bytes) and the outcome. It also holds the id of any video upload that is in progress, so a stopped run can resume. It never holds the key or any
+`out/.publisher.json` holds, for each post key, a hash of what was sent (the text, the platforms and times handled outside the app, the bytes of every image in order, or the video's SHA-256 and the cover's bytes), the outcome, and which platforms were handled outside the app. It also holds the id of any video upload that is in progress, so a stopped run can resume. It never holds the key or any
 text from the sheet. A post whose hash matches is not sent again, which keeps `week.py` and `automate.py` quick. If you
 delete a post in the app and want it back, run with `--force` or delete the file. Changing `PUBLISHER_URL` starts again.
 
