@@ -28,6 +28,7 @@ python pull.py                          # claim up to 10 waiting drafts, build t
 python pull.py --dry-run                # list what is waiting; claims nothing
 python pull.py --limit 3                # claim at most 3 (1 to 20)
 python pull.py --only ISQ-C07,CG-V02    # just these drafts
+python pull.py --clean                  # delete each built draft's folder once the app has it (see "Where it keeps its files")
 ```
 
 `pull.py` asks the app for drafts, builds them, sends each finished post as described under "How a post is sent", and tells the
@@ -117,6 +118,20 @@ Everything is under `out-drafts/` (`--out` changes it), in one folder per draft:
 `.publisher.json` (the id of any video upload in progress, so a stopped run can resume; never the key). A draft's folder is
 emptied and made again each time it is built. The app holds the real state of every draft;
 there is no local list of what was built.
+
+**`--clean`** keeps the disk small (for a home server, say). Without it nothing is deleted, as before. With it:
+
+1. After a draft is reported **built** and the app accepts it, its folder `out-drafts/<key>/` is deleted at once: the post,
+   its images or video and its cover are all in the app. The same when the app answers the result with a stale claim after the
+   post was sent, because the post is in the app all the same.
+2. A **failed** draft's folder is kept, to look at. So is the folder of a draft that went stale before anything was sent.
+3. At the start of the run (not with `--dry-run`), any draft folder in which nothing has changed for 24 hours is deleted, failed
+   ones included, and the run says which. Loose files in the work folder are left alone.
+4. Only real folders directly inside the work folder are deleted. Both paths are resolved first, and a symlink, the work folder
+   itself, or anything that leads outside it is refused. Draft keys are already limited to letters, numbers, `-` and `_`.
+
+A resumable video upload is remembered in the draft's `.publisher.json`, so pruning a folder whose upload stopped half way
+means the next build of that draft uploads the video from the start.
 
 ### Limits of this version
 

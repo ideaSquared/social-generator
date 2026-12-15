@@ -3,7 +3,7 @@ No network: a fake app (the drafts contract: claim, extend, result, plus the imp
 urllib code talks to it. Rendering needs Chrome, so the tests swap the render step for a stand-in that writes correctly sized
 images; the other steps (claims check, image check, PDFs and alt text, packaging, publisher_push) are the real ones, run in
 this process. One extra test does a real render when Chrome is installed."""
-import contextlib, csv, io, json, os, shutil, subprocess, sys, tempfile, threading, unittest
+import contextlib, csv, io, json, os, shutil, subprocess, sys, tempfile, threading, time, unittest
 from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -382,6 +382,10 @@ class Building(Base):
         self.assertEqual(self.app.results[-1][1]['outcome'], 'built')
         self.assertEqual(self.app.posts['ISQ-D01']['title'], 'Plan the week')
 
+    def test_without_clean_a_built_draft_keeps_its_folder(self):
+        self.go(drafts=[card()])
+        self.assertTrue((self.work / 'ISQ-D01' / 'posts.csv').is_file())
+
     def test_a_text_post_needs_no_render_output_and_is_sent_with_its_text(self):
         d = card('ISQ-D03', format='text', content='A short note.\n\nCaption for LinkedIn: A note for LinkedIn.', claimToken='t3')
         code, text = self.go(drafts=[d])
@@ -645,3 +649,85 @@ class RealRender(Base):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Clean(Base):
+    BAD = dict(content='Plan the week and save 47% of your time.\n\nCaption: Save time.', checkNotes='')
+
+    def test_a_built_draft_folder_is_deleted_once_the_app_has_it(self):
+        code, text = self.go('--clean', drafts=[card()])
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.app.results[0][1]['outcome'], 'built')
+        self.assertFalse((self.work / 'ISQ-D01').exists())
+        self.assertTrue(self.work.is_dir())
+
+    def test_a_built_draft_whose_result_comes_back_stale_is_deleted_too_as_its_post_was_sent(self):
+        self.app.stale_results.add('ISQ-D01')
+        self.go('--clean', drafts=[card()])
+        self.assertIn('ISQ-D01', self.app.posts)
+        self.assertFalse((self.work / 'ISQ-D01').exists())
+
+    def test_a_failed_draft_keeps_its_folder(self):
+        code, _ = self.go('--clean', drafts=[card('ISQ-D05', **self.BAD), card()])
+        self.assertEqual(code, 1)
+        self.assertTrue((self.work / 'ISQ-D05' / 'posts.csv').is_file())
+        self.assertFalse((self.work / 'ISQ-D01').exists())
+
+    def test_a_draft_stale_before_sending_keeps_its_folder(self):
+        self.app.stale_keys.add('ISQ-D01')
+        self.go('--clean', drafts=[card()])
+        self.assertEqual(self.app.posts, {})
+        self.assertTrue((self.work / 'ISQ-D01').is_dir())
+
+    def test_an_old_failed_folder_is_pruned_at_the_start_and_a_recent_one_is_kept(self):
+        self.go(drafts=[card('ISQ-D05', **self.BAD), card('ISQ-D06', **self.BAD)])
+        old, recent = self.work / 'ISQ-D05', self.work / 'ISQ-D06'
+        long_ago = time.time() - pull.PRUNE_AGE - 60
+        for p in [old, *old.rglob('*')]:
+            os.utime(p, (long_ago, long_ago))
+        loose = self.work / 'notes.txt'
+        loose.write_text('kept')
+        os.utime(loose, (long_ago, long_ago))
+        code, text = self.go('--clean', drafts=[])
+        self.assertEqual(code, 0, text)
+        self.assertFalse(old.exists())
+        self.assertTrue(recent.is_dir())
+        self.assertTrue(loose.is_file())                          # only draft folders are pruned
+        self.assertIn('deleted 1 draft folder(s) older than 24 hours: ISQ-D05', text)
+
+    def test_without_clean_and_with_dry_run_nothing_is_pruned(self):
+        self.go(drafts=[card('ISQ-D05', **self.BAD)])
+        old = self.work / 'ISQ-D05'
+        long_ago = time.time() - pull.PRUNE_AGE - 60
+        for p in [old, *old.rglob('*')]:
+            os.utime(p, (long_ago, long_ago))
+        self.go(drafts=[])
+        self.go('--clean', '--dry-run', drafts=[])
+        self.assertTrue(old.is_dir())
+
+    def test_nothing_outside_the_work_folder_is_ever_deleted(self):
+        self.work.mkdir(parents=True)
+        outside = Path(self.tmp.name) / 'outside'
+        (outside / 'keep').mkdir(parents=True)
+        (outside / 'keep' / 'file.txt').write_text('x')
+        self.assertFalse(pull.remove_work_folder(self.work, outside / 'keep'))
+        self.assertFalse(pull.remove_work_folder(self.work, self.work / '..' / 'outside' / 'keep'))
+        self.assertFalse(pull.remove_work_folder(self.work, self.work))
+        self.assertFalse(pull.remove_work_folder(self.work, self.work / 'missing'))
+        nested = self.work / 'ISQ-D01' / 'inner'
+        nested.mkdir(parents=True)
+        self.assertFalse(pull.remove_work_folder(self.work, nested))      # only folders directly inside it
+        link = self.work / 'ISQ-LINK'
+        try:
+            link.symlink_to(outside / 'keep', target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest('symlinks are not allowed here')
+        self.assertFalse(pull.remove_work_folder(self.work, link))
+        long_ago = time.time() - pull.PRUNE_AGE - 60
+        for p in (outside / 'keep', outside / 'keep' / 'file.txt'):
+            os.utime(p, (long_ago, long_ago))
+        os.utime(link, (long_ago, long_ago), follow_symlinks=False)
+        self.assertEqual(pull.prune_old(self.work, now=time.time() + 2 * pull.PRUNE_AGE), ['ISQ-D01'])
+        self.assertTrue((outside / 'keep' / 'file.txt').is_file())
+        self.assertTrue(link.is_symlink())
+

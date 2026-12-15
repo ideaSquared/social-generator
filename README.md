@@ -100,7 +100,14 @@ and post it by hand from there. See "Trend drafts" in `docs/publisher.md`.
 python pull.py --dry-run               # list the waiting drafts; claim nothing
 python pull.py --limit 3               # build at most 3
 python pull.py --only ISQ-C07,CG-V02   # build just these
+python pull.py --clean                 # keep the disk small: delete each built draft's files once the app has them
 ```
+
+**`--clean`**, for a small machine such as a home server: as soon as the app has a draft's post and its built result, that
+draft's folder `out-drafts/<key>/` is deleted (everything in it was uploaded). A **failed** draft's folder is kept, so you can
+look at what went wrong. At the start of the run, any draft folder that has not changed for 24 hours is deleted too, failed ones
+included. Only folders directly inside `out-drafts/` (or the `--out` folder) are ever deleted. Without `--clean` nothing is
+deleted, as before.
 
 | Result | What it means | What to do |
 |---|---|---|
