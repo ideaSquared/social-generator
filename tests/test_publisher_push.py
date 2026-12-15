@@ -297,6 +297,30 @@ class Mapping(Base):
         posts, _ = self.build(CARD, CAROUSEL, VIDEO, brand_filter='creatrgrid')
         self.assertEqual([p.key for p in posts], ['CG-V01'])
 
+    def test_only_status_keeps_just_the_matching_rows_in_any_case(self):
+        head = HEAD + ['Status']
+        rows = [CARD + ['Draft'], CAROUSEL + ['Scheduled'], VIDEO + ['  draft ']]
+        self.sheet(*rows, head=head); self.pack_all()
+        with open(self.csv, newline='', encoding='utf-8') as f:
+            all_rows = list(csv.DictReader(f))
+        posts, _ = pp.build_posts(all_rows, self.out, only_status={'draft'})
+        self.assertEqual([p.key for p in posts], ['ISQ-S01', 'CG-V01'])
+        posts, _ = pp.build_posts(all_rows, self.out, only_status={'scheduled', 'draft'})
+        self.assertEqual(len(posts), 3)
+
+    def test_only_status_on_the_command_line_sends_only_draft_rows(self):
+        self.sheet(CARD + ['Scheduled'], CAROUSEL + ['Draft'], head=HEAD + ['Status']); self.pack_all()
+        self.slides('Instagram', ['01'])
+        code, text = self.go('--only-status', 'Draft')
+        self.assertEqual(sorted(self.app.posts), ['ISQ-C01'])
+        self.assertNotIn('ISQ-S01', text)
+
+    def test_without_only_status_every_row_is_sent_whatever_its_status(self):
+        self.sheet(CARD + ['Scheduled'], CAROUSEL + ['Draft'], head=HEAD + ['Status']); self.pack_all()
+        self.slides('Instagram', ['01'])
+        self.go()
+        self.assertEqual(sorted(self.app.posts), ['ISQ-C01', 'ISQ-S01'])
+
     def test_an_x_caption_over_the_limit_carries_the_generators_warning(self):
         row = ['', 'ideaSquared', '', 'X', '', 'Text post', 'ISQ-X01', '', 'T', 'a' * 300, '', '', '']
         self.sheet(row); self.pack('ideaSquared', 'X', 'ISQ-X01', png=False)

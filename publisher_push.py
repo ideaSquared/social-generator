@@ -2,6 +2,7 @@
 """Send the packaged posts to social-publisher, where the owner approves them one by one.
 
     python publisher_push.py posts.csv --out out [--only ISQ-C01,CG-X03] [--brand ideaSquared]
+                                                          [--only-status Draft]
     python publisher_push.py posts.csv --out out --check       # what the app can see, and what in the sheet has no match
     python publisher_push.py posts.csv --out out --dry-run     # what would be sent, nothing is sent
 
@@ -401,7 +402,7 @@ def video_files(out_dir, brand, aid, platforms):
     return None, None, None
 
 
-def build_posts(rows, out_dir, only=None, brand_filter=None):
+def build_posts(rows, out_dir, only=None, brand_filter=None, only_status=None):
     """-> ([Post], [(key, reason)]) for the rows that were packaged. Skipped rows are returned, not hidden."""
     posts, skipped, seen = [], [], set()
     for row in rows:
@@ -411,6 +412,8 @@ def build_posts(rows, out_dir, only=None, brand_filter=None):
             continue                                   # an empty line in the sheet
         label = aid or f'(row titled {(row.get("Title") or "").strip()[:30]!r})'
         if only and aid not in only:
+            continue
+        if only_status and (row.get('Status') or '').strip().lower() not in only_status:
             continue
         brand = (row.get('Brand') or '').strip()
         if brand_filter and brand.lower() != brand_filter.lower():
@@ -620,7 +623,7 @@ def show_check(who, use, say):
 
 # ---------------------------------------------------------------- the run
 def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run=False, check=False,
-        transport=urllib_transport, sleep=time.sleep, say=None, outcomes=None):
+        transport=urllib_transport, sleep=time.sleep, say=None, outcomes=None, only_status=None):
     """Returns the exit code: 0 all good, 1 something was refused or failed.
 
     `outcomes`, if given, is a list that gets one (key, word, [lines]) per post as it is dealt with, where word is a key of WORDS
@@ -634,7 +637,8 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
         for row in rows:
             b, aid = (row.get('Brand') or '').strip(), (row.get('Asset ID') or '').strip()
             if b and kind_of(row.get('Format')) and aid and aid.lower() != 'text only' and (not only or aid in only) \
-                    and (not brand or b.lower() == brand.lower()):
+                    and (not brand or b.lower() == brand.lower()) \
+                    and (not only_status or (row.get('Status') or '').strip().lower() in only_status):
                 use.setdefault(b, set()).update(platforms_for(row))
         try:
             who = Client(url, key, transport, sleep).whoami()
@@ -646,7 +650,7 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
             return 1
         return 1 if show_check(who, use, say) else 0
 
-    posts, skipped = build_posts(rows, out_dir, only, brand)
+    posts, skipped = build_posts(rows, out_dir, only, brand, only_status)
     if dry_run:
         state = load_state(out_dir, url)
         say(f'Dry run: {len(posts)} post(s) would be sent to {url or "(PUBLISHER_URL not set)"}. Nothing is sent.')
@@ -860,12 +864,14 @@ def main(argv=None, env=None, transport=urllib_transport, sleep=time.sleep):
     ap.add_argument('csv', help='sheet CSV export of the Social posts tab')
     ap.add_argument('--out', default='out', help='output folder that holds posts/ (default: out)')
     ap.add_argument('--only', default='', help='comma-separated Asset IDs')
+    ap.add_argument('--only-status', default='', help='comma-separated values of the Status column (any case), for example Draft')
     ap.add_argument('--brand', default='', help='only this brand')
     ap.add_argument('--check', action='store_true', help='ask the app what it can see and flag sheet names it cannot match')
     ap.add_argument('--dry-run', action='store_true', help='show what would be sent; call nothing')
     ap.add_argument('--force', action='store_true', help='send every post again, even if it is unchanged since last time')
     a = ap.parse_args(argv)
     only = {s.strip() for s in a.only.split(',') if s.strip()} or None
+    only_status = {s.strip().lower() for s in a.only_status.split(',') if s.strip()} or None
     if not Path(a.csv).is_file():
         print(f'error: {a.csv} not found', file=sys.stderr); return 2
     url, key = (env.get('PUBLISHER_URL') or '').strip(), (env.get('PUBLISHER_IMPORT_KEY') or '').strip()
@@ -874,7 +880,7 @@ def main(argv=None, env=None, transport=urllib_transport, sleep=time.sleep):
         if problem:
             print(f'error: {problem}', file=sys.stderr); return 2
     try:
-        return run(a.csv, a.out, url.rstrip('/'), key, only, a.brand or None, a.force, a.dry_run, a.check, transport, sleep, Say(key))
+        return run(a.csv, a.out, url.rstrip('/'), key, only, a.brand or None, a.force, a.dry_run, a.check, transport, sleep, Say(key), None, only_status)
     except OSError as e:
         print(f'error: {type(e).__name__} while reading files: {e.filename or ""}', file=sys.stderr); return 1
 

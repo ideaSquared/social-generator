@@ -131,7 +131,7 @@ with the video and the cover. A post has a video or images, never both.
 
    `python week.py` and `automate.py` do this for you when both settings are set. `python week.py --no-publish` skips it.
 
-Options: `--only ISQ-C01,CG-X03` sends just those posts. `--brand ideaSquared` sends just that brand. `--force` sends
+Options: `--only ISQ-C01,CG-X03` sends just those posts. `--only-status Draft` (or `Draft,Approved`) sends just the rows whose **Status** column has one of those words, in any case; a row with no Status is left out when it is used. `--brand ideaSquared` sends just that brand. `--force` sends
 every post again, even if it is the same as last time.
 
 ## Build drafts from the app (pull.py)
@@ -216,6 +216,34 @@ there is no local list of what was built.
 2. `--dry-run` lists drafts in the `queued` state. A draft whose lease ran out (state `building`) is not listed, but a real run does pick it up.
 3. Video, carousel and card posts are sent as described earlier in this document. The product shot of a text post is not available in this flow.
 4. Nothing here uses the sheet: no **Assets made** write-back, and the review page and posting tabs are not made.
+
+## Move the sheet into the app (migrate_sheet.py)
+
+```
+python migrate_sheet.py --posts posts.csv --campaigns campaigns.csv             # dry run: GET requests only
+python migrate_sheet.py --posts posts.csv --campaigns campaigns.csv --apply     # writes
+python migrate_sheet.py --posts posts.csv --campaigns campaigns.csv --final-check   # read only; Draft rows must be in the app
+```
+
+A one-time move of the retired sheet. It needs a **Full** key (a 403 stops the run and says so). It uses the same settings, client,
+retry and 429 rules as the rest of this document, and never prints the key. Steps for the owner are in the README.
+
+What it calls, with the owner's key:
+
+| Call | Used for |
+|---|---|
+| `GET /whoami`, `GET /context` | Which brands exist, the campaigns, the codes in use, the week 1 date |
+| `GET /external-posts?brand=` | What is already recorded (for the plan and the count check) |
+| `PUT /campaigns` | One campaign per row of the Campaigns tab (upsert by brand and name; an empty cell is left out so the app keeps its value). `--apply` only |
+| `PUT /external-posts/<Asset ID>` | One record per row whose Status is not `Draft` (title, format, platforms from **Platform** and **Also post to**, campaign, pillar, planned date, a short note). `--apply` only. Never `/posts` |
+
+- Brands not in the app are skipped and listed. A row with no usable Asset ID (empty, `Text only`), no platform or no Status is skipped and listed.
+- The planned date is **Scheduled for**; if that is empty, **Week / day** is turned into a date when the app knows the week 1 start.
+- The sheet's stage, type and status words are changed to the app's values by the table at the top of `migrate_sheet.py`. A word that
+  is not in the table is a problem: that campaign is not sent and the exit code is `1`.
+- Rows with Status `Draft` are pushed with `python publisher_push.py posts.csv --out out --only-status Draft`.
+- The count check compares, for each brand, the campaigns, the Scheduled rows and the Draft rows in the sheet with the app. A campaign that has
+  finished is not listed by the app's context, so a missing finished campaign is reported for you to check by hand.
 
 ## What the words mean
 
