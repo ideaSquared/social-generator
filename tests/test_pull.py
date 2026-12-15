@@ -3,7 +3,7 @@ No network: a fake app (the drafts contract: claim, extend, result, plus the imp
 urllib code talks to it. Rendering needs Chrome, so the tests swap the render step for a stand-in that writes correctly sized
 images; the other steps (claims check, image check, PDFs and alt text, packaging, publisher_push) are the real ones, run in
 this process. One extra test does a real render when Chrome is installed."""
-import contextlib, csv, io, json, os, shutil, subprocess, sys, tempfile, threading, unittest
+import contextlib, csv, io, json, os, shutil, subprocess, sys, tempfile, threading, time, unittest
 from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -33,6 +33,17 @@ def card(key='ISQ-D01', **kw):
          'leaseExpiresAt': '2030-01-01T00:30:00Z'}
     d.update(kw)
     return d
+
+
+SOUND = 'https://www.tiktok.com/music/original-sound-123'
+
+
+def trend_video(key='ISQ-T01', **kw):
+    fields = dict(title='Only one drink', format='video', platform='Instagram', alsoPostTo=[], plannedWeek=None, plannedWeekday=None,
+                  content='Hook: Only staying for one drink.\nBeats:\n- The gate\n- 2am in the barn\n\nCaption: Only one. #farmlife',
+                  kind='trend', trendSound=SOUND, trendUseBy='2027-01-31')
+    fields.update(kw)
+    return card(key, **fields)
 
 
 def carousel(key='ISQ-D02', **kw):
@@ -254,6 +265,37 @@ class Mapping(unittest.TestCase):
             row = {'Asset ID': 'ISQ-V01', 'Brand': 'ideaSquared', 'Format': 'Text-on-screen video', 'Music': 'Muck In', 'Music slot': '1'}
             self.assertEqual(music.choose(row, music.rotation([row]), d, {})[1], 'Muck In/y-barn.mp3')
 
+    def test_a_trend_draft_puts_its_kind_sound_and_use_by_in_the_row_and_a_standard_one_leaves_them_empty(self):
+        row, notes = pull.draft_row(trend_video())
+        self.assertEqual((row['Kind'], row['Trend sound'], row['Trend use by']), ('trend', SOUND, '2027-01-31'))
+        self.assertEqual((row['Week / day'], row['Scheduled for']), ('', ''))
+        self.assertEqual(notes, [])
+        self.assertEqual(set(row), set(pull.HEADER))
+        row, _ = pull.draft_row(card(kind='standard', trendSound='ignored'))
+        self.assertEqual((row['Kind'], row['Trend sound'], row['Trend use by']), ('', '', ''))
+        row, _ = pull.draft_row(card())                                      # an app from before trend drafts sends no kind
+        self.assertEqual(row['Kind'], '')
+
+    def test_a_trend_video_is_silent_unless_its_music_names_a_track(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'ideaSquared').mkdir()
+            for name in ('a-calm.mp3', 'b-bright.mp3'):
+                (Path(d) / 'ideaSquared' / name).write_bytes(b'x')
+            self.assertEqual(pull.music_for(trend_video(), 'ISQ-T01', d), ('off', '', None))
+            self.assertEqual(pull.music_for(trend_video(music='No'), 'ISQ-T01', d), ('No', '', None))
+            self.assertEqual(pull.music_for(trend_video(music='b-bright'), 'ISQ-T01', d), ('b-bright', '1', None))
+            cell, slot, note = pull.music_for(trend_video(music='missing'), 'ISQ-T01', d)
+            self.assertEqual((cell, slot), ('off', ''))
+            self.assertIn('trend video is silent', note)
+            # The same draft as a normal post gets a track from the key.
+            cell, slot, _ = pull.music_for(trend_video(kind='standard'), 'ISQ-T01', d)
+            self.assertEqual((cell, slot.isdigit()), ('', True))
+            # And render.py's choice (music.choose) for the row: no track for the trend, one for the standard video.
+            for draft, silent in ((trend_video(), True), (trend_video(kind='standard'), False)):
+                row, _ = pull.draft_row(draft, d)
+                track, _, _ = music.choose(row, music.rotation([row]), folder=d, cuts={})
+                self.assertEqual(track is None, silent, draft.get('kind'))
+
     def test_the_music_slot_picks_a_fixed_track_and_leaves_the_sheets_rotation_alone(self):
         video = lambda aid, slot='', week='Week 1 · Mon': {'Asset ID': aid, 'Brand': 'ideaSquared', 'Format': 'Text-on-screen video',
                                                            'Week / day': week, 'Music slot': slot}
@@ -303,6 +345,20 @@ class Building(Base):
         self.assertTrue(self.app.claims[0]['builder'])
         self.assertEqual(self.steps.calls, ['checks/claims_check.py', 'render.py', 'checks/visual_check.py', 'postprocess.py', 'package.py'])
 
+    def test_a_trend_draft_is_sent_as_a_trend_and_said_to_go_to_trends(self):
+        draft = card('ISQ-T02', kind='trend', trendSound='Only one drink', trendUseBy='2027-01-31', plannedWeek=None, plannedWeekday=None)
+        code, text = self.go(drafts=[draft])
+        self.assertEqual(code, 0, text)
+        post = self.app.posts['ISQ-T02']
+        self.assertEqual((post['kind'], post['trendSound'], post['trendUseBy']), ('trend', 'Only one drink', '2027-01-31'))
+        self.assertNotIn('plannedWeek', post); self.assertNotIn('plannedDate', post)
+        self.assertIn('ISQ-T02  built, sent to Trends', text)
+        self.assertEqual(self.app.results[0][1]['outcome'], 'built')
+
+    def test_a_standard_draft_sends_no_trend_fields(self):
+        self.go(drafts=[card()])
+        self.assertFalse({'kind', 'trendSound', 'trendUseBy'} & set(self.app.posts['ISQ-D01']))
+
     def test_the_post_is_sent_before_the_result_and_the_lease_is_extended_before_rendering_and_sending(self):
         self.go(drafts=[card()])
         order = [(m, p.split('/')[-1] if '/drafts/' not in p else p.split('/')[-1]) for m, p, _ in self.app.requests]
@@ -339,6 +395,10 @@ class Building(Base):
         self.assertFalse(stale.exists())
         self.assertEqual(self.app.results[-1][1]['outcome'], 'built')
         self.assertEqual(self.app.posts['ISQ-D01']['title'], 'Plan the week')
+
+    def test_without_clean_a_built_draft_keeps_its_folder(self):
+        self.go(drafts=[card()])
+        self.assertTrue((self.work / 'ISQ-D01' / 'posts.csv').is_file())
 
     def test_a_text_post_needs_no_render_output_and_is_sent_with_its_text(self):
         d = card('ISQ-D03', format='text', content='A short note.\n\nCaption for LinkedIn: A note for LinkedIn.', claimToken='t3')
@@ -603,3 +663,85 @@ class RealRender(Base):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Clean(Base):
+    BAD = dict(content='Plan the week and save 47% of your time.\n\nCaption: Save time.', checkNotes='')
+
+    def test_a_built_draft_folder_is_deleted_once_the_app_has_it(self):
+        code, text = self.go('--clean', drafts=[card()])
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.app.results[0][1]['outcome'], 'built')
+        self.assertFalse((self.work / 'ISQ-D01').exists())
+        self.assertTrue(self.work.is_dir())
+
+    def test_a_built_draft_whose_result_comes_back_stale_is_deleted_too_as_its_post_was_sent(self):
+        self.app.stale_results.add('ISQ-D01')
+        self.go('--clean', drafts=[card()])
+        self.assertIn('ISQ-D01', self.app.posts)
+        self.assertFalse((self.work / 'ISQ-D01').exists())
+
+    def test_a_failed_draft_keeps_its_folder(self):
+        code, _ = self.go('--clean', drafts=[card('ISQ-D05', **self.BAD), card()])
+        self.assertEqual(code, 1)
+        self.assertTrue((self.work / 'ISQ-D05' / 'posts.csv').is_file())
+        self.assertFalse((self.work / 'ISQ-D01').exists())
+
+    def test_a_draft_stale_before_sending_keeps_its_folder(self):
+        self.app.stale_keys.add('ISQ-D01')
+        self.go('--clean', drafts=[card()])
+        self.assertEqual(self.app.posts, {})
+        self.assertTrue((self.work / 'ISQ-D01').is_dir())
+
+    def test_an_old_failed_folder_is_pruned_at_the_start_and_a_recent_one_is_kept(self):
+        self.go(drafts=[card('ISQ-D05', **self.BAD), card('ISQ-D06', **self.BAD)])
+        old, recent = self.work / 'ISQ-D05', self.work / 'ISQ-D06'
+        long_ago = time.time() - pull.PRUNE_AGE - 60
+        for p in [old, *old.rglob('*')]:
+            os.utime(p, (long_ago, long_ago))
+        loose = self.work / 'notes.txt'
+        loose.write_text('kept')
+        os.utime(loose, (long_ago, long_ago))
+        code, text = self.go('--clean', drafts=[])
+        self.assertEqual(code, 0, text)
+        self.assertFalse(old.exists())
+        self.assertTrue(recent.is_dir())
+        self.assertTrue(loose.is_file())                          # only draft folders are pruned
+        self.assertIn('deleted 1 draft folder(s) older than 24 hours: ISQ-D05', text)
+
+    def test_without_clean_and_with_dry_run_nothing_is_pruned(self):
+        self.go(drafts=[card('ISQ-D05', **self.BAD)])
+        old = self.work / 'ISQ-D05'
+        long_ago = time.time() - pull.PRUNE_AGE - 60
+        for p in [old, *old.rglob('*')]:
+            os.utime(p, (long_ago, long_ago))
+        self.go(drafts=[])
+        self.go('--clean', '--dry-run', drafts=[])
+        self.assertTrue(old.is_dir())
+
+    def test_nothing_outside_the_work_folder_is_ever_deleted(self):
+        self.work.mkdir(parents=True)
+        outside = Path(self.tmp.name) / 'outside'
+        (outside / 'keep').mkdir(parents=True)
+        (outside / 'keep' / 'file.txt').write_text('x')
+        self.assertFalse(pull.remove_work_folder(self.work, outside / 'keep'))
+        self.assertFalse(pull.remove_work_folder(self.work, self.work / '..' / 'outside' / 'keep'))
+        self.assertFalse(pull.remove_work_folder(self.work, self.work))
+        self.assertFalse(pull.remove_work_folder(self.work, self.work / 'missing'))
+        nested = self.work / 'ISQ-D01' / 'inner'
+        nested.mkdir(parents=True)
+        self.assertFalse(pull.remove_work_folder(self.work, nested))      # only folders directly inside it
+        link = self.work / 'ISQ-LINK'
+        try:
+            link.symlink_to(outside / 'keep', target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest('symlinks are not allowed here')
+        self.assertFalse(pull.remove_work_folder(self.work, link))
+        long_ago = time.time() - pull.PRUNE_AGE - 60
+        for p in (outside / 'keep', outside / 'keep' / 'file.txt'):
+            os.utime(p, (long_ago, long_ago))
+        os.utime(link, (long_ago, long_ago), follow_symlinks=False)
+        self.assertEqual(pull.prune_old(self.work, now=time.time() + 2 * pull.PRUNE_AGE), ['ISQ-D01'])
+        self.assertTrue((outside / 'keep' / 'file.txt').is_file())
+        self.assertTrue(link.is_symlink())
+

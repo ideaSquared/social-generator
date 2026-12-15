@@ -284,6 +284,29 @@ class Mapping(Base):
         self.assertEqual(sorted(post.body), ['brand', 'format', 'title', 'variants'])
         self.assertTrue(post.notes)                                              # no slot, said plainly
 
+    def test_a_trend_row_sends_kind_sound_and_use_by_and_other_rows_send_none(self):
+        head = ['Brand', 'Platform', 'Format', 'Asset ID', 'Title', 'Content', 'Kind', 'Trend sound', 'Trend use by']
+        trend = ['ideaSquared', 'LinkedIn', 'Graphic / carousel', 'ISQ-C01', 'T', 'Caption: Hello.', 'trend',
+                 'https://www.tiktok.com/music/original-sound-123', '2027-01-31']
+        plain = ['ideaSquared', 'LinkedIn', 'Graphic / carousel', 'ISQ-C02', 'T', 'Caption: Hello.', '', '', '']
+        self.sheet(trend, plain, head=head)
+        self.pack('ideaSquared', 'LinkedIn', 'ISQ-C01', png=False); self.pack('ideaSquared', 'LinkedIn', 'ISQ-C02', png=False)
+        with open(self.csv, newline='') as f:
+            (one, two), _ = pp.build_posts(list(csv.DictReader(f)), self.out)
+        self.assertEqual((one.body['kind'], one.body['trendSound'], one.body['trendUseBy']),
+                         ('trend', 'https://www.tiktok.com/music/original-sound-123', '2027-01-31'))
+        self.assertEqual(sorted(two.body), ['brand', 'format', 'title', 'variants'])      # unchanged: same fingerprint as before
+
+    def test_a_trend_with_no_sound_or_date_sends_only_the_kind_and_a_bad_date_is_left_out_with_a_note(self):
+        head = ['Brand', 'Platform', 'Format', 'Asset ID', 'Title', 'Content', 'Kind', 'Trend sound', 'Trend use by']
+        self.sheet(['ideaSquared', 'LinkedIn', 'Graphic / carousel', 'ISQ-C01', 'T', 'Caption: Hello.', 'Trend', '', 'soon'], head=head)
+        self.pack('ideaSquared', 'LinkedIn', 'ISQ-C01', png=False)
+        with open(self.csv, newline='') as f:
+            (post,), _ = pp.build_posts(list(csv.DictReader(f)), self.out)
+        self.assertEqual(post.body['kind'], 'trend')
+        self.assertNotIn('trendSound', post.body); self.assertNotIn('trendUseBy', post.body)
+        self.assertTrue(any('Trend use by' in n for n in post.notes))
+
     def test_a_link_that_is_not_https_is_left_out(self):
         (post,), _ = self.build(CARD[:11] + ['http://example.com'] + CARD[12:])
         self.assertNotIn('link', post.body); self.assertTrue(any('https' in n for n in post.notes))

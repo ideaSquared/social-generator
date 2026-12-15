@@ -5,6 +5,7 @@
     python pull.py --limit 3               # claim at most 3 (the app allows 1 to 20)
     python pull.py --only ISQ-C07,CG-V02   # build just those drafts
     python pull.py --dry-run               # list the waiting drafts; claim nothing, build nothing
+    python pull.py --clean                 # delete each built draft's folder once the app has it, and folders over 24 hours old
 
 The owner (or the drafting task) writes drafts in the app. This script asks the app for drafts that are waiting (a "claim": the
 app lends them to this computer for 30 minutes), turns each into one row in the same shape as the sheet, and runs the build steps
@@ -23,6 +24,15 @@ the sheet flow uses. The app, not a local file, remembers what is built. Nothing
 
 Music for a video: the draft's own "music" if it names one of the brand's tracks (or says no), otherwise a track chosen from the
 draft key, so building the same draft again gives the same track. The sheet's rotation is not used (see music.rotation).
+
+Trend drafts (the draft's "kind" is "trend"): the post goes to the app's Trends page, not to approval, and someone adds the
+platform's trending sound in the TikTok or Instagram app. So the video is silent unless the draft's music names one of the brand's
+tracks, and the post is sent with kind, trendSound and trendUseBy from the draft (publisher_push reads them from the row).
+
+With --clean, a draft's folder (out-drafts/<key>/) is deleted as soon as the app has taken its post and the built result
+(also when the app then calls the claim stale: the post was already uploaded). A failed draft's folder is kept, to look at.
+At the start of a run, --clean also deletes any draft folder that has not changed for 24 hours. Only folders directly inside
+the work folder are ever deleted. Without --clean nothing is deleted, except a draft's own folder when it is built again.
 
 Exit code: 0 if every claimed draft was built (or was edited in the app meanwhile, which is not a fault) or there was nothing to
 build, 1 if a draft failed or the app could not be reached or refused something, 2 for missing settings or bad options.
@@ -44,7 +54,7 @@ MAX_MESSAGES = 100                  # the app keeps at most this many messages p
 MAX_DETAIL = 1000
 MAX_RULE = 100
 HEADER = ['Week / day', 'Brand', 'Campaign', 'Platform', 'Also post to', 'Format', 'Asset ID', 'Pillar', 'Title', 'Content',
-          'Check before posting', 'Link', 'Scheduled for', 'Music', 'Music slot']
+          'Check before posting', 'Link', 'Scheduled for', 'Music', 'Music slot', 'Kind', 'Trend sound', 'Trend use by']
 FORMATS = {'text': 'Text post', 'carousel': 'Graphic / carousel', 'video': 'Text-on-screen video'}
 CLAIMS_RE = re.compile(r'^ROW \d+ .*?: (ERROR|WARNING) ([\w.-]+): (.*)$')
 VISUAL_RE = re.compile(r'^(FAIL|WARN) (?:- |\S+ )([\w.-]+): (.*)$')
@@ -127,12 +137,23 @@ def check_cell(draft):
     return text
 
 
+def is_trend(draft):
+    """True for a trend draft: its post goes to the app's Trends page and gets the platform's trending sound there."""
+    return str(draft.get('kind') or '').strip().lower() == 'trend'
+
+
+SILENT = 'off'                      # the Music cell that keeps a video silent (one of music.OFF)
+
+
 def music_for(draft, key, folder=None):
-    """-> (Music cell, Music slot cell, note or None). See the module notes: the same key always gives the same track."""
+    """-> (Music cell, Music slot cell, note or None). See the module notes: the same key always gives the same track.
+
+    A trend draft is silent unless its music names one of the brand's tracks: the trending sound is added in the app."""
     wanted = str(draft.get('music') or '').strip()
     if wanted.lower() in music.OFF and wanted:
         return wanted, '', None
     brand = name_of(draft.get('brand'))
+    trend = is_trend(draft)
     note = None
     pool = brand
     # Another folder of tracks can be named, alone ("Muck In") or with a track ("Muck In/autumn-valley"). The Music cell then
@@ -149,7 +170,12 @@ def music_for(draft, key, folder=None):
             base = t.split('/')[-1].lower()
             if wanted.lower() in (base, os.path.splitext(base)[0]):
                 return cell or wanted, str(i), None
+        if trend:
+            return SILENT, '', (f'music {wanted!r} is not one of the tracks for {pool}, so the trend video is silent '
+                                '(its sound is added in the app)')
         note = f'music {wanted!r} is not one of the tracks for {pool}, so the usual choice for this draft was used'
+    if trend:
+        return SILENT, '', None
     slot = int(hashlib.sha256(key.lower().encode('utf-8')).hexdigest()[:8], 16)
     return cell, str(slot), note
 
@@ -167,7 +193,10 @@ def draft_row(draft, folder=None):
            'Format': format_word(draft), 'Asset ID': key, 'Pillar': str(draft.get('pillar') or '').strip(),
            'Title': str(draft.get('title') or '').strip(), 'Content': str(draft.get('content') or ''),
            'Check before posting': check_cell(draft), 'Link': str(draft.get('link') or '').strip(),
-           'Scheduled for': scheduled, 'Music': cell, 'Music slot': slot}
+           'Scheduled for': scheduled, 'Music': cell, 'Music slot': slot, 'Kind': '', 'Trend sound': '', 'Trend use by': ''}
+    if is_trend(draft):
+        row.update({'Kind': 'trend', 'Trend sound': str(draft.get('trendSound') or '').strip(),
+                    'Trend use by': str(draft.get('trendUseBy') or '').strip()})
     return row, [note] if note else []
 
 
@@ -231,10 +260,59 @@ def run_script(script, args, env=None):
 
 class Build:
     """Everything one run needs. Tests replace `runner` (the steps) and `transport` (the network)."""
-    def __init__(self, client, url, key, work, runner=run_script, transport=pp.urllib_transport, sleep=time.sleep, say=None):
+    def __init__(self, client, url, key, work, runner=run_script, transport=pp.urllib_transport, sleep=time.sleep, say=None,
+                 clean=False):
         self.client, self.url, self.key, self.work = client, url, key, Path(work)
         self.runner, self.transport, self.sleep = runner, transport, sleep
         self.say = say or pp.Say(key)
+        self.clean = clean
+
+
+# ---------------------------------------------------------------- --clean
+PRUNE_AGE = 24 * 60 * 60            # seconds: --clean deletes draft folders untouched for this long
+
+
+def remove_work_folder(work, folder):
+    """Delete one draft folder. -> True if deleted. Refuses (False) anything that is not a real folder directly inside the
+    work folder, after resolving both paths: a symlink, the work folder itself, or a path that leads outside it."""
+    work, folder = Path(work), Path(folder)
+    if folder.is_symlink() or not folder.is_dir():
+        return False
+    try:
+        root, target = work.resolve(strict=True), folder.resolve(strict=True)
+    except OSError:
+        return False
+    if target == root or target.parent != root:
+        return False
+    shutil.rmtree(target)
+    return True
+
+
+def newest_change(folder):
+    """The latest modification time of the folder or anything in it (links are not followed)."""
+    newest = folder.lstat().st_mtime
+    for dirpath, dirnames, filenames in os.walk(folder):
+        for name in dirnames + filenames:
+            try:
+                newest = max(newest, os.lstat(os.path.join(dirpath, name)).st_mtime)
+            except OSError:
+                pass
+    return newest
+
+
+def prune_old(work, now=None, age=PRUNE_AGE):
+    """Delete the draft folders in the work folder that have not changed for `age` seconds. -> [names deleted]."""
+    work = Path(work)
+    if not work.is_dir():
+        return []
+    now = time.time() if now is None else now
+    gone = []
+    for entry in sorted(work.iterdir()):
+        if entry.is_symlink() or not entry.is_dir():
+            continue
+        if now - newest_change(entry) >= age and remove_work_folder(work, entry):
+            gone.append(entry.name)
+    return gone
 
 
 def extend_lease(b, key, token):
@@ -365,12 +443,16 @@ def handle(b, draft):
     except OSError as e:
         built, messages = False, [message('error', 'files', f'{type(e).__name__} while building: {e.filename or ""}')]
     outcome = report(b, draft, built, messages)
+    # The app has the post (a stale answer after a built report means the post was sent all the same): nothing here is needed.
+    if b.clean and built and outcome in ('built', 'stale') and SAFE_ID.match(key):
+        remove_work_folder(b.work, b.work / key)
     errors = [m for m in messages if m['level'] == 'error']
     warns = [m for m in messages if m['level'] == 'warning']
     if outcome == 'stale':
         b.say(STALE_TEXT.format(key=key) + (' (The post was already sent; the next build will replace it.)' if built else ''))
     elif outcome == 'built':
-        b.say(f'{key}  built, sent for approval' + (f' ({len(warns)} warning(s))' if warns else ''))
+        where = 'sent to Trends, to post by hand with its sound' if is_trend(draft) else 'sent for approval'
+        b.say(f'{key}  built, {where}' + (f' ({len(warns)} warning(s))' if warns else ''))
     elif outcome == 'failed':
         b.say(f'{key}  failed, not sent ({len(errors)} problem(s)); the app has the reasons')
     for m in errors + warns:
@@ -390,12 +472,16 @@ def wanted_key(only, key):
 
 
 def run(url, key, work=WORK, limit=DEFAULT_LIMIT, only=None, dry_run=False, transport=pp.urllib_transport, sleep=time.sleep,
-        say=None, runner=run_script, builder=None):
+        say=None, runner=run_script, builder=None, clean=False):
     """Returns the exit code: 0 all good or nothing to build, 1 a draft failed or the app refused something."""
     say = say or pp.Say(key)
     only = {k.lower() for k in only} if only else None
     client = DraftClient(url, key, transport, sleep)
-    b = Build(client, url, key, work, runner, transport, sleep, say)
+    b = Build(client, url, key, work, runner, transport, sleep, say, clean)
+    if clean and not dry_run:
+        pruned = prune_old(work)
+        if pruned:
+            say(f'--clean: deleted {len(pruned)} draft folder(s) older than 24 hours: {", ".join(pruned)}')
     try:
         if dry_run:
             waiting = client.list_queued().get('drafts')
@@ -479,6 +565,8 @@ def main(argv=None, env=None, transport=pp.urllib_transport, sleep=time.sleep, r
     ap.add_argument('--limit', type=int, default=DEFAULT_LIMIT, help=f'claim at most this many drafts, 1 to {MAX_LIMIT} (default {DEFAULT_LIMIT})')
     ap.add_argument('--only', default='', help='comma-separated draft keys: build just these')
     ap.add_argument('--dry-run', action='store_true', help='list the drafts that are waiting; claim and build nothing')
+    ap.add_argument('--clean', action='store_true',
+                    help='delete a built draft\'s folder once the app has it, and draft folders older than 24 hours; failed ones are kept')
     ap.add_argument('--out', default=WORK, help=f'work folder, one subfolder per draft (default: {WORK})')
     a = ap.parse_args(argv)
     if not 1 <= a.limit <= MAX_LIMIT:
@@ -489,7 +577,7 @@ def main(argv=None, env=None, transport=pp.urllib_transport, sleep=time.sleep, r
     if problem:
         print(f'error: {problem}', file=sys.stderr); return 2
     try:
-        return run(url.rstrip('/'), key, a.out, a.limit, only, a.dry_run, transport, sleep, pp.Say(key), runner)
+        return run(url.rstrip('/'), key, a.out, a.limit, only, a.dry_run, transport, sleep, pp.Say(key), runner, clean=a.clean)
     except OSError as e:
         print(f'error: {type(e).__name__} while reading or writing files: {e.filename or ""}', file=sys.stderr); return 1
 
