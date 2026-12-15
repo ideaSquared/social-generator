@@ -97,7 +97,6 @@ post where a cheerful track would be wrong. An empty cell means yes. A silent po
 
 A video is only rendered again when its row is rendered again. After you add, remove or replace a track, render
 that brand's videos again, for example `python render.py posts.csv --out out --only ADS-V01,ADS-V02`.
-`automate.py` does not notice changed tracks on its own; it does notice a changed **Music** cell.
 
 ## Choosing a track
 
