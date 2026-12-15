@@ -184,7 +184,7 @@ class CommittedTracks(unittest.TestCase):
 
     def test_cuts_json_matches_the_files(self):
         cuts = music.load_cuts(REPO_MUSIC)
-        files = {t for brand in ('ideaSquared', 'AdoptDontShop', 'CreatrGrid', 'Wellyboot Games') for t in music.tracks_for(brand, REPO_MUSIC)}
+        files = {t for brand in ('ideaSquared', 'AdoptDontShop', 'CreatrGrid', 'Wellyboot Games', 'Muck In') for t in music.tracks_for(brand, REPO_MUSIC)}
         self.assertEqual(set(cuts), files)
         for track, starts in cuts.items():
             self.assertEqual(starts[0], 0.0, track)

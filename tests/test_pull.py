@@ -251,6 +251,20 @@ class Mapping(unittest.TestCase):
             self.assertEqual((cell, slot.isdigit()), ('', True))
             self.assertIn('not one of the tracks', note)
 
+    def test_music_can_name_another_folder_of_tracks(self):
+        with tempfile.TemporaryDirectory() as d:
+            for pool, name in (('ideaSquared', 'a-calm.mp3'), ('Muck In', 'x-farm.mp3'), ('Muck In', 'y-barn.mp3')):
+                (Path(d) / pool).mkdir(exist_ok=True); (Path(d) / pool / name).write_bytes(b'x')
+            cell, slot, note = pull.music_for(card(music='Muck In'), 'ISQ-V01', d)
+            self.assertEqual((cell, slot.isdigit(), note), ('Muck In', True, None))
+            self.assertEqual(pull.music_for(card(music='Muck In/y-barn'), 'ISQ-V01', d), ('Muck In', '1', None))
+            self.assertEqual(pull.music_for(card(music='ideaSquared/a-calm.mp3'), 'ISQ-V01', d), ('a-calm.mp3', '0', None))
+            cell, slot, note = pull.music_for(card(music='Muck In/missing'), 'ISQ-V01', d)
+            self.assertEqual(cell, 'Muck In')
+            self.assertIn('not one of the tracks for Muck In', note)
+            row = {'Asset ID': 'ISQ-V01', 'Brand': 'ideaSquared', 'Format': 'Text-on-screen video', 'Music': 'Muck In', 'Music slot': '1'}
+            self.assertEqual(music.choose(row, music.rotation([row]), d, {})[1], 'Muck In/y-barn.mp3')
+
     def test_a_trend_draft_puts_its_kind_sound_and_use_by_in_the_row_and_a_standard_one_leaves_them_empty(self):
         row, notes = pull.draft_row(trend_video())
         self.assertEqual((row['Kind'], row['Trend sound'], row['Trend use by']), ('trend', SOUND, '2027-01-31'))

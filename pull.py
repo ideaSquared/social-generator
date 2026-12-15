@@ -155,21 +155,29 @@ def music_for(draft, key, folder=None):
     brand = name_of(draft.get('brand'))
     trend = is_trend(draft)
     note = None
+    pool = brand
+    # Another folder of tracks can be named, alone ("Muck In") or with a track ("Muck In/autumn-valley"). The Music cell then
+    # carries that folder's name, which music.choose reads.
+    head, _, rest = wanted.partition('/')
+    if rest and head.strip().lower() == brand.lower():
+        wanted = rest.strip()
+    elif wanted and head.strip().lower() != brand.lower() and music.tracks_for(head.strip(), folder):
+        pool, wanted = head.strip(), rest.strip()
+    cell = pool if pool != brand else ''
     if wanted:
-        tracks = music.tracks_for(brand, folder)
+        tracks = music.tracks_for(pool, folder)
         for i, t in enumerate(tracks):
             base = t.split('/')[-1].lower()
             if wanted.lower() in (base, os.path.splitext(base)[0]):
-                return wanted, str(i), None
+                return cell or wanted, str(i), None
         if trend:
-            return SILENT, '', (f'music {wanted!r} is not one of the tracks for {brand}, so the trend video is silent '
+            return SILENT, '', (f'music {wanted!r} is not one of the tracks for {pool}, so the trend video is silent '
                                 '(its sound is added in the app)')
-        note = f'music {wanted!r} is not one of the tracks for {brand}, so the usual choice for this draft was used'
-        wanted = ''
+        note = f'music {wanted!r} is not one of the tracks for {pool}, so the usual choice for this draft was used'
     if trend:
         return SILENT, '', None
     slot = int(hashlib.sha256(key.lower().encode('utf-8')).hexdigest()[:8], 16)
-    return wanted, str(slot), note
+    return cell, str(slot), note
 
 
 def draft_row(draft, folder=None):

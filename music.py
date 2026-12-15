@@ -126,13 +126,22 @@ def rotation(rows):
     return places
 
 
+def pool_for(row, folder=None):
+    """The folder of tracks a row draws from: the one its "Music" cell names (for example "Muck In"), else its brand's."""
+    cell = (row.get('Music') or '').strip()
+    folder = Path(folder) if folder else music_dir()
+    if cell and SAFE_NAME.match(cell) and (folder / cell).is_dir():
+        return cell
+    return row.get('Brand')
+
+
 def choose(row, places, folder=None, cuts=None):
     """(absolute path, relative name, start) of the track for this row's video, or (None, None, 0.0) for silence."""
     aid = (row.get('Asset ID') or '').strip()
     if not wants_music(row) or aid not in places:
         return None, None, 0.0
     folder = Path(folder) if folder else music_dir()
-    track, start = pick(tracks_for(row.get('Brand'), folder), load_cuts(folder) if cuts is None else cuts, places[aid])
+    track, start = pick(tracks_for(pool_for(row, folder), folder), load_cuts(folder) if cuts is None else cuts, places[aid])
     if not track:
         return None, None, 0.0
     return str(folder / track), track, start
