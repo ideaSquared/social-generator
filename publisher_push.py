@@ -5,22 +5,30 @@
                                                           [--only-status Draft]
     python publisher_push.py posts.csv --out out --check       # what the app can see, and what in the sheet has no match
     python publisher_push.py posts.csv --out out --dry-run     # what would be sent, nothing is sent
+    python publisher_push.py posts.csv --out out --history-only   # only record what the owner already scheduled or posted by hand
 
 Run it after package.py. It reads the sheet CSV and out/posts/, and for each row that was packaged it makes one post with
 one variant per platform folder (the caption is the same text package.py wrote, from captions.caption_for). Cards send their
 image; text posts send the product shot named in "Check before posting"; carousels send every slide image, in slide order
 (up to 10, the app's limit); videos send the packaged .mp4 (in parts, streamed from disk, resumable) and its _cover.png.
 
+The sheet's "Post - LinkedIn", "Post - X", "Post - Facebook_Instagram" and "Post - TikTok" tabs say which posts the owner already
+scheduled or posted himself on the platform (STEP 3 says "Yes"). Those platforms are sent as `handledOutside`, so the app records
+them and never posts them again. A row whose platforms are all handled that way needs no rendered files and uploads nothing.
+
 Settings come from the environment:
 
   PUBLISHER_URL         the app's address, for example https://social.ideasquared.co.uk
   PUBLISHER_IMPORT_KEY  an import key from the app (System > Import keys). Never printed, never written to a file.
+                        It needs the "full" scope to send handledOutside.
+  SHEET_ID, GOOGLE_CREDENTIALS   as for automate.py: how the Post tabs are read (or --post-tabs DIR with a CSV export of each tab).
 
 Sending the same content again changes nothing: the app's PUT is an upsert, and out/.publisher.json remembers what was sent so
 an unchanged post is not sent at all (use --force to send it anyway). Nothing is published from here: every post waits for
 approval in the app. Exit code: 0 if nothing was refused or failed, 1 if something was, 2 for missing settings or files.
 """
-import argparse, csv, datetime, hashlib, http.client, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import argparse, csv, datetime, hashlib, http.client, io, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import zoneinfo
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -289,6 +297,155 @@ def send_video(client, brand, path, sha, size, cover_id, uploads, save, progress
     raise ApiError(409, 'conflict', 'the app would not finish the upload')
 
 
+# ---------------------------------------------------------------- what the owner already did by hand
+# The tabs the owner works from by hand, and the platforms each one covers. "Post - Facebook_Instagram" is for both accounts.
+POST_TABS = {'Post - LinkedIn': ('LinkedIn',), 'Post - X': ('X',), 'Post - Facebook_Instagram': ('Facebook', 'Instagram'),
+             'Post - TikTok': ('TikTok',)}
+# Columns are found by the start of their header (row 1), never by position.
+TAB_COLUMNS = (('code', 'Post code'), ('when', 'Schedule for'), ('done', 'STEP 3'))
+LONDON = zoneinfo.ZoneInfo('Europe/London')
+MONTHS = {m: i for i, m in enumerate(['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], 1)}
+WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+FULL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+UK_TIME = re.compile(r'^(?:([A-Za-z]{3,9})\.?,?\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4}),?\s+(\d{1,2}):(\d{2})$')
+
+
+class TabProblem(Exception):
+    """A Post tab or one of its columns is missing: said in plain words, and nothing is sent."""
+
+
+class TabMissing(Exception):
+    """What a tab reader raises for a tab the sheet does not have."""
+
+
+@dataclass
+class Handled:
+    at: datetime.datetime      # when it was or will be posted, UTC
+    text: str                  # as typed in the tab: "Mon 30 Nov 2026, 12:00" (UK time)
+    tab: str
+    row: int                   # the row in the tab (row 1 is the header)
+
+
+@dataclass
+class History:
+    by_code: dict = field(default_factory=dict)   # post code (lower case) -> {platform: Handled}
+    problems: dict = field(default_factory=dict)  # post code (lower case) -> [what is wrong], so that post is not sent at all
+    rows: int = 0                                  # rows that say Yes
+
+
+def parse_uk_time(text):
+    """'Mon 30 Nov 2026, 12:00', typed as UK time -> that instant in UTC. Raises ValueError with the reason.
+
+    The clocks decide the offset: 12:00 on 30 Nov 2026 is 12:00 UTC (GMT), 12:00 on 1 Jun 2026 is 11:00 UTC (BST). A time that
+    does not exist (01:30 when the clocks go forward) is refused. One that happens twice (01:30 when they go back) is the first."""
+    m = UK_TIME.match((text or '').strip())
+    if not m:
+        raise ValueError(f'{(text or "").strip()!r} is not a date and time like "Mon 30 Nov 2026, 12:00"')
+    weekday, day, month, year, hour, minute = m.groups()
+    mo = MONTHS.get(month[:3].lower())
+    if not mo:
+        raise ValueError(f'{month!r} is not a month')
+    try:
+        naive = datetime.datetime(int(year), mo, int(day), int(hour), int(minute))
+    except ValueError:
+        raise ValueError(f'{text.strip()!r} is not a real date and time') from None
+    if weekday and weekday[:3].lower() != WEEKDAYS[naive.weekday()]:
+        raise ValueError(f'{text.strip()!r}: {naive.day} {month} {year} is a {FULL_DAYS[naive.weekday()]}, not a {weekday}')
+    local = naive.replace(tzinfo=LONDON)
+    utc = local.astimezone(datetime.timezone.utc)
+    if utc.astimezone(LONDON).replace(tzinfo=None) != naive:
+        raise ValueError(f'{text.strip()!r} does not exist in UK time (the clocks go forward at 01:00)')
+    return utc
+
+
+def tab_rows(tab, text):
+    """[(row number, {'code', 'when', 'done'})] for a tab's CSV text. Raises TabProblem for a tab with no rows or a missing column."""
+    table = list(csv.reader(io.StringIO((text or '').lstrip('\ufeff'))))
+    if not table or not any(c.strip() for c in table[0]):
+        raise TabProblem(f'The tab "{tab}" is empty: its first row should be the headings.')
+    at = {}
+    for name, prefix in TAB_COLUMNS:
+        hit = next((i for i, h in enumerate(table[0]) if h.strip().lower().startswith(prefix.lower())), None)
+        if hit is None:
+            raise TabProblem(f'The tab "{tab}" has no column whose heading starts "{prefix}" (looked at its first row).')
+        at[name] = hit
+    cell = lambda r, name: (r[at[name]] if at[name] < len(r) else '').strip()
+    return [(n, {name: cell(r, name) for name in at}) for n, r in enumerate(table[1:], 2) if any(c.strip() for c in r)]
+
+
+def read_history(tab_reader):
+    """Reads the four Post tabs with `tab_reader(tab name) -> CSV text` and says, for each post code, which platforms the owner
+    already handled ("Yes" in STEP 3, any case, spaces ignored) and when. A tab or column that is missing stops everything
+    (TabProblem). A "Yes" with no readable time, or two Yes rows for one code that disagree, puts the code in `problems`, and that
+    post is not sent at all, because sending it as a normal post is exactly what would make the app post it twice."""
+    history = History()
+    for tab, platforms in POST_TABS.items():
+        try:
+            text = tab_reader(tab)
+        except TabMissing:
+            raise TabProblem(f'The sheet has no tab called "{tab}". Check its name (it must be exactly that).') from None
+        except TabProblem:
+            raise
+        except Exception as e:                                       # noqa: BLE001 - say which tab, not a stack trace
+            raise TabProblem(f'Could not read the tab "{tab}" ({type(e).__name__}). Is it in the sheet, and shared with the service '
+                             'account?') from None
+        seen = {}
+        for row, cells in tab_rows(tab, text):
+            code = cells['code']
+            if not code or cells['done'].lower() != 'yes':
+                continue
+            history.rows += 1
+            key = code.lower()
+            ref = f'"{tab}" row {row}'
+            try:
+                if not cells['when']:
+                    raise ValueError('"Schedule for" is empty')
+                at = parse_uk_time(cells['when'])
+            except ValueError as e:
+                history.problems.setdefault(key, []).append(f'{ref} says Yes, but {e}, so the post was not sent')
+                continue
+            if key in seen and seen[key] != at:
+                history.problems.setdefault(key, []).append(
+                    f'"{tab}" says Yes on two rows with different times ({seen[key].isoformat()} and {at.isoformat()}), '
+                    'so the post was not sent')
+                continue
+            seen[key] = at
+            for platform in platforms:
+                history.by_code.setdefault(key, {})[platform] = Handled(at, cells['when'], tab, row)
+    return history
+
+
+def iso_utc(moment):
+    return moment.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def tab_reader_for(env, tabs_dir=None, session=None):
+    """A function that gives a tab's CSV text, or None when there is no way to read the tabs.
+    --post-tabs DIR reads "<DIR>/<tab name>.csv" (a CSV export of each tab). Otherwise the sheet is read the way automate.py reads it,
+    with SHEET_ID and GOOGLE_CREDENTIALS."""
+    if tabs_dir:
+        def from_files(tab):
+            path = Path(tabs_dir) / f'{tab}.csv'
+            if not path.is_file():
+                raise TabMissing(tab)
+            return path.read_text(encoding='utf-8-sig')
+        return from_files
+    sheet_id, creds = (env.get('SHEET_ID') or '').strip(), (env.get('GOOGLE_CREDENTIALS') or '').strip()
+    if not (sheet_id and creds):
+        return None
+    import automate
+    session = session or automate.google_session(creds, False)
+
+    def from_sheet(tab):
+        response = session.get(f'{automate.API}/{sheet_id}/values/{urllib.parse.quote(tab, safe="")}?valueRenderOption=FORMATTED_VALUE',
+                               timeout=60)
+        if response.status_code == 400:                              # Sheets: "Unable to parse range" is how it says no such tab
+            raise TabMissing(tab)
+        response.raise_for_status()
+        return automate.table_to_csv(response.json().get('values', []))
+    return from_sheet
+
+
 # ---------------------------------------------------------------- the sheet to posts
 @dataclass
 class Post:
@@ -302,10 +459,20 @@ class Post:
     notes: list = field(default_factory=list)    # things to tell the owner of the script, not sent
     video: object = None                         # the packaged .mp4 for a video row, or None
     cover: object = None                         # its packaged _cover.png, or None
+    handled: dict = field(default_factory=dict)  # {platform: Handled} for the platforms sent as handledOutside
 
     @property
     def image(self):
         return self.images[0] if self.images else None
+
+    @property
+    def app_platforms(self):
+        return [p for p in self.platforms if p not in self.handled]
+
+    @property
+    def share(self):
+        """'all' when the app posts none of it, 'some' when it posts part, 'none' when nothing is handled outside."""
+        return 'none' if not self.handled else 'all' if not self.app_platforms else 'some'
 
 
 def parse_date(value):
@@ -402,8 +569,11 @@ def video_files(out_dir, brand, aid, platforms):
     return None, None, None
 
 
-def build_posts(rows, out_dir, only=None, brand_filter=None, only_status=None):
-    """-> ([Post], [(key, reason)]) for the rows that were packaged. Skipped rows are returned, not hidden."""
+def build_posts(rows, out_dir, only=None, brand_filter=None, only_status=None, history=None, history_only=False):
+    """-> ([Post], [(key, reason)]) for the rows that were packaged. Skipped rows are returned, not hidden.
+
+    `history` (read_history) says which platforms the owner already handled. A row whose platforms are all handled needs no rendered
+    files and sends none. With `history_only`, only rows that have a handled platform are built, and none sends files."""
     posts, skipped, seen = [], [], set()
     for row in rows:
         fmt, aid = (row.get('Format') or '').strip(), (row.get('Asset ID') or '').strip()
@@ -427,12 +597,22 @@ def build_posts(rows, out_dir, only=None, brand_filter=None, only_status=None):
         seen.add(aid.lower())
         if not brand:
             skipped.append((aid, 'no Brand')); continue
-        found = [p for p in platforms_for(row) if (Path(out_dir) / 'posts' / brand / p / aid).is_dir()]
+        if history and aid.lower() in history.problems:
+            skipped.append((aid, '; '.join(history.problems[aid.lower()]))); continue
+        want = platforms_for(row)
+        handled = {p: h for p, h in ((history.by_code.get(aid.lower()) if history else None) or {}).items() if p in want}
+        if history_only and not handled:
+            continue
+        packaged = [p for p in want if (Path(out_dir) / 'posts' / brand / p / aid).is_dir()]
+        # Platforms handled outside need nothing packaged. With --history-only nothing is packaged for the others either.
+        found = want if history_only else [p for p in want if p in packaged or p in handled]
         if not found:
             skipped.append((aid, 'not packaged (no folder under posts/; run package.py)')); continue
         title = (row.get('Title') or '').strip() or aid
         captions = captions_in(row.get('Content') or '', kind == 'text')
         variants, notes = [], []
+        if not history_only and len(found) < len(want):
+            notes.extend(f'{p}: not packaged yet, so not sent' for p in want if p not in found)
         for platform in found:
             text, warned = caption_for(platform, captions)
             text = text.strip()
@@ -445,7 +625,13 @@ def build_posts(rows, out_dir, only=None, brand_filter=None, only_status=None):
         slot, slot_note = slot_for(row)
         if slot_note:
             notes.append(slot_note)
+        sent = {v['platform'] for v in variants}
+        handled = {p: h for p, h in handled.items() if p in sent}
+        for p in sorted(set(want) & set(((history.by_code.get(aid.lower())) if history else None) or {}) - sent, key=want.index):
+            notes.append(f'{p}: marked Yes in its Post tab, but it has no caption here, so nothing was recorded for it')
         body = {'brand': brand, 'title': title, 'format': kind, **slot, 'variants': variants}
+        if handled:
+            body['handledOutside'] = [{'platform': p, 'at': iso_utc(handled[p].at)} for p in PLATFORMS if p in handled]
         for name, value in (('campaign', row.get('Campaign')), ('pillar', row.get('Pillar')),
                             ('checkNotes', row.get('Check before posting'))):
             if (value or '').strip():
@@ -457,7 +643,10 @@ def build_posts(rows, out_dir, only=None, brand_filter=None, only_status=None):
             else:
                 notes.append(f'Link {link!r} does not start with https://, left out')
         images = []
-        if kind == 'card':
+        carries_files = not history_only and any(v['platform'] not in handled for v in variants)
+        if not carries_files:
+            pass                                       # nothing the app will post, or --history-only: no files, none needed
+        elif kind == 'card':
             image = card_image(out_dir, brand, aid, [v['platform'] for v in variants])
             if image is None:
                 skipped.append((aid, 'card image not found under posts/ (run package.py)')); continue
@@ -478,14 +667,14 @@ def build_posts(rows, out_dir, only=None, brand_filter=None, only_status=None):
                              f'{MAX_SLIDES}, not sent: {", ".join(i.name for i in images[MAX_SLIDES:])}')
                 images = images[:MAX_SLIDES]
         video = cover = None
-        if kind == 'video':
+        if kind == 'video' and carries_files:
             video, cover, _ = video_files(out_dir, brand, aid, found)
             if not video:
                 notes.append('no packaged video (.mp4) found under posts/, so no file was sent and the app will treat the post as '
                              'posted by hand (run package.py)')
             elif not cover:
                 notes.append('no cover image (_cover.png) next to the video, so the app picks its own cover')
-        posts.append(Post(aid, brand, title, kind, body, [v['platform'] for v in variants], images, notes, video, cover))
+        posts.append(Post(aid, brand, title, kind, body, [v['platform'] for v in variants], images, notes, video, cover, handled))
     return posts, skipped
 
 
@@ -575,6 +764,20 @@ def problems_in(use, who):
     return out
 
 
+def handled_text(post):
+    """'Facebook 2026-11-30 12:00 UK (2026-11-30T12:00:00Z); Instagram ...', or 'nothing'."""
+    if not post.handled:
+        return 'nothing'
+    return '; '.join(f'{p} {h.text} UK ({iso_utc(h.at)})' for p, h in post.handled.items())
+
+
+def history_totals(posts, history):
+    """'212 posts: 148 fully handled outside, 20 partly, 44 for the app'."""
+    counts = {kind: sum(1 for p in posts if p.share == kind) for kind in ('all', 'some', 'none')}
+    return (f'{len(posts)} post{"s" if len(posts) != 1 else ""}: {counts["all"]} fully handled outside, {counts["some"]} partly, '
+            f'{counts["none"]} for the app')
+
+
 # ---------------------------------------------------------------- output
 class Say:
     """print() that can never show the import key."""
@@ -623,11 +826,14 @@ def show_check(who, use, say):
 
 # ---------------------------------------------------------------- the run
 def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run=False, check=False,
-        transport=urllib_transport, sleep=time.sleep, say=None, outcomes=None, only_status=None):
+        transport=urllib_transport, sleep=time.sleep, say=None, outcomes=None, only_status=None, tab_reader=None, history_only=False):
     """Returns the exit code: 0 all good, 1 something was refused or failed.
 
     `outcomes`, if given, is a list that gets one (key, word, [lines]) per post as it is dealt with, where word is a key of WORDS
-    ('created', 'refused', 'skipped', 'not sent', ...) and the lines are the ones printed under the post. pull.py reads it."""
+    ('created', 'refused', 'skipped', 'not sent', ...) and the lines are the ones printed under the post. pull.py reads it.
+
+    `tab_reader` (tab name -> CSV text) reads the owner's Post tabs, so what he already scheduled or posted by hand is sent as
+    handledOutside. `history_only` sends only that, for the rows that have any. A missing tab or column returns 2 before anything is sent."""
     say = say or Say(key or '')
     with open(csv_path, newline='', encoding='utf-8-sig') as f:
         rows = list(csv.DictReader(f))
@@ -650,7 +856,26 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
             return 1
         return 1 if show_check(who, use, say) else 0
 
-    posts, skipped = build_posts(rows, out_dir, only, brand, only_status)
+    history = None
+    if history_only and tab_reader is None:
+        say('--history-only needs the Post tabs: set SHEET_ID and GOOGLE_CREDENTIALS, or pass --post-tabs with a folder of CSV exports '
+            '(see docs/publisher.md).')
+        return 2
+    if tab_reader is not None:
+        try:
+            history = read_history(tab_reader)
+        except TabProblem as e:
+            say(f'{e} Nothing was sent.')
+            return 2
+        in_sheet = {(r.get('Asset ID') or '').strip().lower() for r in rows}
+        for code, found in sorted(history.by_code.items()):
+            if code not in in_sheet and code not in history.problems:
+                first = next(iter(found.values()))
+                say(f'warning: {code} says Yes in "{first.tab}" (row {first.row}) but there is no post with that code in the Social posts '
+                    'tab, so nothing was sent for it')
+    posts, skipped = build_posts(rows, out_dir, only, brand, only_status, history, history_only)
+    if history is not None:
+        say(history_totals(posts, history))
     if dry_run:
         state = load_state(out_dir, url)
         say(f'Dry run: {len(posts)} post(s) would be sent to {url or "(PUBLISHER_URL not set)"}. Nothing is sent.')
@@ -665,8 +890,13 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
                 same = len(data) == len(p.images) and state['posts'].get(p.key, {}).get('hash') == fingerprint(p, data)
             say(f'{p.key}  brand={p.brand}  campaign={p.body.get("campaign", "-")}  format={p.kind}  slot={slot_text(p.body)}')
             say(f'    platforms: {sizes}')
+            if history is not None:
+                say(f'    handled outside the app: {handled_text(p)}')
+                say(f'    the app will post: {", ".join(p.app_platforms) or "nothing"}')
             unchanged = '   (unchanged since the last send: would not be sent again)' if same and not force else ''
-            if p.kind == 'video':
+            if p.share == 'all' or history_only:
+                say(f'    no files sent{unchanged}')
+            elif p.kind == 'video':
                 if p.video:
                     say(f'    video: {p.video.as_posix()}  ({human(vsize)}){unchanged}')
                     say(f'    cover: {p.cover.as_posix() if p.cover else "none"}')
@@ -778,9 +1008,18 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
                     images_sent += len(ids)
                     if video:
                         videos_sent += 1; video_bytes += vsize; videos_stored += 1 if video['reused'] and not video['uploaded'] else 0
+                    before = state['posts'].get(p.key, {}).get('handled') or []
                     state['posts'][p.key] = {'hash': digest, 'outcome': word, 'at': datetime.datetime.now().astimezone().isoformat(timespec='seconds')}
+                    if p.handled:
+                        state['posts'][p.key]['handled'] = sorted(p.handled)
+                    dropped = [x for x in before if x not in p.handled]
                     save_state(out_dir, state)
                     detail = [result.get('message') or '']
+                    if p.handled:
+                        detail.append(f'handled outside the app: {handled_text(p)}')
+                    if dropped:
+                        detail.append(f'{", ".join(dropped)} no longer say Yes in the sheet. The app keeps them as handled outside and '
+                                      'will not post them; to hand one back, use Undo on the post page in the app')
                     if video:
                         if video['reused'] and not video['uploaded']:
                             detail.append(f'video sent ({human(vsize)}): the app already had these exact bytes, nothing was uploaded')
@@ -869,6 +1108,11 @@ def main(argv=None, env=None, transport=urllib_transport, sleep=time.sleep):
     ap.add_argument('--check', action='store_true', help='ask the app what it can see and flag sheet names it cannot match')
     ap.add_argument('--dry-run', action='store_true', help='show what would be sent; call nothing')
     ap.add_argument('--force', action='store_true', help='send every post again, even if it is unchanged since last time')
+    ap.add_argument('--history-only', action='store_true',
+                    help='send only what the owner already handled by hand (the Post tabs), for rows that have any Yes; no files')
+    ap.add_argument('--post-tabs', default='', metavar='DIR',
+                    help='read the Post tabs from CSV exports named "<tab name>.csv" in this folder, not from the sheet')
+    ap.add_argument('--no-history', action='store_true', help='do not read the Post tabs (the app may post what is already scheduled)')
     a = ap.parse_args(argv)
     only = {s.strip() for s in a.only.split(',') if s.strip()} or None
     only_status = {s.strip().lower() for s in a.only_status.split(',') if s.strip()} or None
@@ -879,8 +1123,19 @@ def main(argv=None, env=None, transport=urllib_transport, sleep=time.sleep):
         problem = settings_problem(url, key)
         if problem:
             print(f'error: {problem}', file=sys.stderr); return 2
+    reader = None
+    if not a.check and not a.no_history:
+        try:
+            reader = tab_reader_for(env, a.post_tabs or None)
+        except Exception as e:                                    # noqa: BLE001 - a bad key file, a missing package
+            print(f'error: could not set up reading the Post tabs ({type(e).__name__}: {e})', file=sys.stderr); return 2
+        if reader is None and not a.history_only:
+            print('warning: the Post tabs were not read (set SHEET_ID and GOOGLE_CREDENTIALS, or pass --post-tabs DIR), so posts you '
+                  'already scheduled or posted by hand are sent as ordinary posts, and the app could post them again. '
+                  'See docs/publisher.md.', file=sys.stderr)
     try:
-        return run(a.csv, a.out, url.rstrip('/'), key, only, a.brand or None, a.force, a.dry_run, a.check, transport, sleep, Say(key), None, only_status)
+        return run(a.csv, a.out, url.rstrip('/'), key, only, a.brand or None, a.force, a.dry_run, a.check, transport, sleep, Say(key), None,
+                   only_status, reader, a.history_only)
     except OSError as e:
         print(f'error: {type(e).__name__} while reading files: {e.filename or ""}', file=sys.stderr); return 1
 
