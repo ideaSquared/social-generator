@@ -243,7 +243,9 @@ publishes an external post, so nothing is posted twice. Rows that are still draf
 | `not possible` | The app already has a post or draft with that code, so it cannot also be an external post |
 | `refused` | The app said no. The reason is printed under it and the run goes on with the next item |
 | `errored` | The app failed (a 5xx) three times in a row. Run it again later |
-| `PROBLEMS` | A word in the sheet (a stage, type or status) is not in the mapping table at the top of `migrate_sheet.py`, or a text is too long. That campaign is not sent, and the exit code is `1` |
+| `PROBLEMS` | A stage word is not one the script knows, or a type or text is too long for the app. That campaign is not sent, and the exit code is `1` |
+
+The sheet's words are changed like this (the table is at the top of `migrate_sheet.py`): Stage `Awareness`, `Consideration` and `Conversion` become the app's stages; `Advocacy` and `Retention` do not exist in the app, so no stage is sent and the plan lists those campaigns under "Stage not supported by the app (left empty)" (not an error). Type is sent as written (up to 60 characters). The campaign's status is always `planned`; if the sheet's Status says anything other than "In the plan", that sentence is added to **What to watch** as a line `Sheet status: ...` (once, and cut to the app's limit). An external post's title is cut to 120 characters with an ellipsis, and the plan lists each one.
 
 Rows with Status `Draft` are never sent by `migrate_sheet.py`. Rows with any other Status (normally `Scheduled`) are only ever sent
 as external posts, never as posts. The exit code is `0` only if nothing was refused, nothing had a problem and the counts match.

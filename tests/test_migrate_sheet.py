@@ -18,7 +18,7 @@ POST_HEAD = ['Week / day', 'Brand', 'Campaign', 'Platform', 'Also post to', 'For
              'Check before posting', 'Link', 'Scheduled for', 'Status']
 
 
-def campaign(name='Spring push', brand='Alpha', stage='Awareness', type_='Always-on', status='Active', goal='Be seen'):
+def campaign(name='Spring push', brand='Alpha', stage='Awareness', type_='Always-on', status='In the plan', goal='Be seen'):
     return [name, brand, stage, type_, status, goal, 'Everyone', 'Visit us', 'Replies', '4', '2', '1']
 
 
@@ -168,7 +168,7 @@ class Apply(Base):
         self.assertEqual((body['format'], body['platforms'], body['plannedDate'], body['campaign']),
                          ('text', ['LinkedIn', 'Instagram'], '2026-12-24', 'Spring push'))
         self.assertEqual(self.app.campaigns[('Alpha', 'spring push')]['stage'], 'awareness')
-        self.assertEqual(self.app.campaigns[('Alpha', 'spring push')]['status'], 'active')
+        self.assertEqual(self.app.campaigns[('Alpha', 'spring push')]['status'], 'planned')
         self.assertIn('The counts match.', text)
 
     def test_scheduled_rows_never_go_to_the_posts_endpoint(self):
@@ -233,17 +233,63 @@ class Skips(Base):
 
 
 class Mapping(Base):
-    def test_unmapped_stage_and_type_are_reported_and_that_campaign_is_not_sent(self):
-        self.sheets([campaign('Odd one', stage='Sideways', type_='Mystery'), campaign('Fine one')], [])
+    def test_an_unmapped_stage_is_reported_and_that_campaign_is_not_sent(self):
+        self.sheets([campaign('Odd one', stage='Sideways'), campaign('Fine one')], [])
         code, text = self.go('--apply')
         self.assertEqual(code, 1)
         self.assertIn("Stage 'Sideways' is not in the mapping table", text)
-        self.assertIn("Type 'Mystery' is not in the mapping table", text)
         self.assertEqual([k[1] for k in self.app.campaigns], ['fine one'])
 
-    def test_the_mapping_table_is_one_place_at_the_top(self):
-        self.assertEqual(ms.STAGE_WORDS['awareness'], 'awareness')
-        self.assertEqual(ms.STATUS_WORDS['live'], 'active')
+    def test_stages_the_app_does_not_have_are_left_empty_and_listed_without_error(self):
+        self.sheets([campaign('Loyal', stage='Advocacy'), campaign('Keep', stage='Retention'), campaign('Up', stage='Conversion')], [])
+        code, text = self.go('--apply')
+        self.assertEqual(code, 0, text)
+        self.assertIn('Stage not supported by the app (left empty): 2', text)
+        self.assertIsNone(self.app.campaigns[('Alpha', 'loyal')]['stage'])
+        self.assertEqual(self.app.campaigns[('Alpha', 'up')]['stage'], 'conversion')
+
+    def test_the_type_word_is_sent_unchanged_up_to_sixty_characters(self):
+        self.sheets([campaign('A', type_='Direct ask'), campaign('B', type_='x' * 61)], [])
+        code, text = self.go('--apply')
+        self.assertEqual(self.app.campaigns[('Alpha', 'a')]['type'], 'Direct ask')
+        self.assertIn('Type is 61 characters', text)
+        self.assertEqual(code, 1)
+
+    def test_in_the_plan_is_planned_and_adds_nothing_to_watch_for(self):
+        for word in ('In the plan', 'in the plan.', ''):
+            self.app.campaigns.clear()
+            self.sheets([campaign(status=word)], [])
+            self.go('--apply')
+            c = self.app.campaigns[('Alpha', 'spring push')]
+            self.assertEqual((c['status'], c['watchFor']), ('planned', 'Replies'), word)
+
+    def test_other_status_text_is_planned_and_kept_in_watch_for_once(self):
+        self.sheets([campaign(status='Written, not scheduled. December only.')], [])
+        self.go('--apply')
+        c = self.app.campaigns[('Alpha', 'spring push')]
+        self.assertEqual(c['status'], 'planned')
+        self.assertEqual(c['watchFor'], 'Replies\nSheet status: Written, not scheduled. December only.')
+        code, text = self.go('--apply')
+        self.assertIn('Campaigns: 1 unchanged', text)
+        self.assertEqual(self.app.campaigns[('Alpha', 'spring push')]['watchFor'].count('Sheet status:'), 1)
+
+    def test_a_status_line_is_cut_to_the_field_limit(self):
+        self.sheets([campaign(status='y' * 1500)], [])
+        self.go('--apply')
+        self.assertEqual(len(self.app.campaigns[('Alpha', 'spring push')]['watchFor']), 1000)
+
+    def test_a_long_title_is_cut_with_an_ellipsis_and_listed(self):
+        row = post('AL-L01'); row[8] = 'T' * 130
+        self.sheets([campaign()], [row])
+        code, text = self.go('--apply')
+        title = self.app.externals[('Alpha', 'AL-L01')]['title']
+        self.assertEqual((len(title), title[-1]), (120, '\u2026'))
+        self.assertIn('AL-L01: the title is over 120 characters', text)
+
+    def test_an_empty_platform_uses_also_post_to(self):
+        self.sheets([campaign()], [post('AL-E01', platform='', also='Instagram, X')])
+        self.go('--apply')
+        self.assertEqual(self.app.externals[('Alpha', 'AL-E01')]['platforms'], ['Instagram', 'X'])
 
 
 class CountCheck(Base):

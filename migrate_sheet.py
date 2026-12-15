@@ -28,27 +28,22 @@ from package import SAFE_ID, kind_of, platforms_for
 # ---------------------------------------------------------------- the word mapping (the ONE place to change it)
 # The sheet's words (lower case, left) -> the app's values (right). A sheet word that is not listed here is reported as a
 # problem and its campaign is not sent, so nothing is guessed. An empty cell is fine: the field is left out.
-STAGE_WORDS = {            # the app's stages: awareness, consideration, conversion
-    'awareness': 'awareness', 'aware': 'awareness',
-    'consideration': 'consideration', 'consider': 'consideration',
-    'conversion': 'conversion', 'convert': 'conversion',
+STAGE_WORDS = {            # the app's stages are awareness, consideration, conversion (or none)
+    'awareness': 'awareness', 'consideration': 'consideration', 'conversion': 'conversion',
 }
-TYPE_WORDS = {             # the app's type is short free text; only these sheet words are accepted
-    'always-on': 'Always-on', 'always on': 'Always-on', 'evergreen': 'Always-on',
-    'direct ask': 'Direct ask', 'launch': 'Launch', 'event': 'Event', 'seasonal': 'Seasonal',
-}
-STATUS_WORDS = {           # the app's statuses: planned, active, paused, finished
-    'planned': 'planned', 'upcoming': 'planned', 'not started': 'planned',
-    'active': 'active', 'live': 'active', 'running': 'active', 'in progress': 'active',
-    'paused': 'paused', 'on hold': 'paused',
-    'finished': 'finished', 'done': 'finished', 'complete': 'finished', 'completed': 'finished', 'ended': 'finished',
-}
+STAGES_NOT_IN_APP = ('advocacy', 'retention')   # no stage is sent for these; the campaign is listed in the plan, it is not an error
+TYPE_MAX = 60              # the sheet's Type word is sent unchanged (trimmed): the app takes any text up to this long
+# Status: the sheet's Status cell is free text. "In the plan" (any case, optional full stop) and an empty cell both mean planned.
+# Any other text also means planned, and the sentence is kept by adding a line "Sheet status: <text>" to What to watch.
+STATUS_PLAIN = ('in the plan',)
+STATUS_SENT = 'planned'    # the only status ever sent: the migration sends no dates
+TITLE_MAX = 120            # the app's longest external post title; a longer title is cut with an ellipsis and listed
 # sheet column -> (campaign field, longest the app accepts)
 TEXT_FIELDS = {'Goal': ('goal', 1000), "Who it's for": ('audience', 1000), 'Main call to action': ('callToAction', 500),
                'What to watch': ('watchFor', 1000)}
 CAMPAIGN_NAME_MAX = 100
 NOTE = 'Scheduled by hand before the move to the app. The app does not publish it.'
-CAMPAIGN_COMPARE = ('stage', 'type', 'goal', 'audience', 'callToAction', 'watchFor')   # status follows the dates in the app, so it is not compared
+CAMPAIGN_COMPARE = ('stage', 'type', 'status', 'goal', 'audience', 'callToAction', 'watchFor')
 EXTERNAL_COMPARE = ('title', 'format', 'campaign', 'pillar', 'plannedDate')
 
 
@@ -127,7 +122,7 @@ def plan_campaigns(rows, who, context):
         name, brand_cell = cell(row, 'Campaign'), cell(row, 'Brand')
         if not name and not brand_cell:
             continue
-        item = {'brand': brand_cell, 'name': name or '(no name)', 'body': None, 'action': 'skip', 'reason': '', 'problem': False}
+        item = {'brand': brand_cell, 'name': name or '(no name)', 'no_stage': None, 'body': None, 'action': 'skip', 'reason': '', 'problem': False}
         plan.append(item)
         if not name:
             item['reason'] = 'no campaign name'; continue
@@ -140,21 +135,30 @@ def plan_campaigns(rows, who, context):
         if key in seen:
             item['reason'] = 'the same campaign name appears twice for this brand; the first is used'; continue
         seen.add(key)
-        body, problems = {'brand': app_name, 'name': name}, []
-        for column, table, field in (('Stage', STAGE_WORDS, 'stage'), ('Type', TYPE_WORDS, 'type'), ('Status', STATUS_WORDS, 'status')):
-            word = cell(row, column)
-            if not word:
-                continue
-            if word.lower() in table:
-                body[field] = table[word.lower()]
-            else:
-                problems.append(f'{column} {word!r} is not in the mapping table at the top of migrate_sheet.py')
+        body, problems = {'brand': app_name, 'name': name, 'status': STATUS_SENT}, []
+        stage, kind = cell(row, 'Stage'), cell(row, 'Type')
+        if stage.lower() in STAGE_WORDS:
+            body['stage'] = STAGE_WORDS[stage.lower()]
+        elif stage.lower() in STAGES_NOT_IN_APP:
+            item['no_stage'] = stage
+        elif stage:
+            problems.append(f'Stage {stage!r} is not in the mapping table at the top of migrate_sheet.py')
+        if len(kind) > TYPE_MAX:
+            problems.append(f'Type is {len(kind)} characters; the app takes at most {TYPE_MAX}')
+        elif kind:
+            body['type'] = kind
         for column, (field, longest) in TEXT_FIELDS.items():
             text = cell(row, column)
             if len(text) > longest:
                 problems.append(f'{column} is {len(text)} characters; the app takes at most {longest}')
             elif text:
                 body[field] = text
+        status = cell(row, 'Status')
+        if status and status.rstrip('.').strip().lower() not in STATUS_PLAIN:
+            line = f'Sheet status: {status}'
+            watch = body.get('watchFor', '')
+            if line not in watch:
+                body['watchFor'] = (watch + '\n' + line if watch else line)[:TEXT_FIELDS['What to watch'][1]]
         if problems:
             item['reason'] = '; '.join(problems); item['problem'] = True; continue
         item['brand'], item['body'] = app_name, body
@@ -182,7 +186,7 @@ def planned_date(row, week1):
     return None
 
 
-def plan_posts(rows, who, context, externals):
+def plan_posts(rows, who, context, externals, campaigns=()):
     """-> (scheduled, drafts, skipped). scheduled: dicts with key, brand, body, action, reason. drafts: dicts with key, brand.
     skipped: (label, reason). externals: {app brand name: [external post dicts]}."""
     week1_of, brand_ctx, codes = {}, {}, {}
@@ -218,18 +222,23 @@ def plan_posts(rows, who, context, externals):
         platforms = platforms_for(row)
         if not platforms:
             skipped.append((aid, 'no platform (Platform and "Also post to" name none the generator knows)')); continue
-        body = {'brand': app_name, 'title': title or aid, 'format': kind, 'platforms': platforms, 'note': NOTE}
+        shown = title or aid
+        cut = len(shown) > TITLE_MAX
+        body = {'brand': app_name, 'title': shown[:TITLE_MAX - 1].rstrip() + '\u2026' if cut else shown, 'format': kind, 'platforms': platforms, 'note': NOTE}
         for field, column in (('campaign', 'Campaign'), ('pillar', 'Pillar')):
             if cell(row, column):
                 body[field] = cell(row, column)
         date = planned_date(row, week1_of.get(pp.norm(app_name)))
         if date:
             body['plannedDate'] = date
-        item = {'key': aid, 'brand': app_name, 'body': body, 'status': status, 'action': 'create', 'reason': ''}
+        item = {'key': aid, 'brand': app_name, 'body': body, 'status': status, 'action': 'create', 'reason': '', 'cut': cut}
         have = {str(x.get('key', '')).lower(): x for x in externals.get(app_name, [])}.get(aid.lower())
         if have is not None:
-            same = all(have[f] == body[f] for f in EXTERNAL_COMPARE if f in body and f in have) \
-                and ('platforms' not in have or sorted(have['platforms']) == sorted(platforms))
+            known = {(c.get('name') or '').strip().lower() for c in brand_ctx.get(pp.norm(app_name), {}).get('campaigns', [])}
+            known |= {c['name'].lower() for c in campaigns if c['body'] and c['brand'] == app_name}
+            want = dict(body, campaign=body['campaign'] if body.get('campaign', '').lower() in known else None)   # the app never creates a campaign
+            same = all((have[f] or '') == (want.get(f) or '') for f in EXTERNAL_COMPARE if f in have) \
+                and ('platforms' not in have or sorted(p.lower() for p in have['platforms']) == sorted(p.lower() for p in platforms))
             item['action'] = 'unchanged' if same else 'update'
         elif aid.lower() in codes.get(pp.norm(app_name), set()):
             item['action'] = 'skip'
@@ -258,6 +267,11 @@ def show_plan(say, campaigns, scheduled, drafts, skipped, apply):
     if campaigns:
         table(say, ['Brand', 'Campaign', 'What happens'], [
             (c['brand'] or '-', c['name'], CAMPAIGN_WORDS[c['action']] + (f': {c["reason"]}' if c['reason'] else '')) for c in campaigns])
+    no_stage = [c for c in campaigns if c.get('no_stage') and c['body']]
+    if no_stage:
+        say(f'  Stage not supported by the app (left empty): {len(no_stage)}')
+        for c in no_stage:
+            say(f'    {c["brand"]} / {c["name"]}: the sheet says {c["no_stage"]!r}')
     say('')
     n = {w: sum(1 for s in scheduled if s['action'] == w) for w in ('create', 'update', 'unchanged', 'skip')}
     say(f'2. Rows already scheduled elsewhere, to record as external posts (the app never publishes these): '
@@ -265,6 +279,9 @@ def show_plan(say, campaigns, scheduled, drafts, skipped, apply):
     for s in scheduled:
         if s['action'] == 'skip':
             say(f'  {s["key"]}: not possible, {s["reason"]}')
+    for s in scheduled:
+        if s['cut']:
+            say(f'  {s["key"]}: the title is over {TITLE_MAX} characters and was cut short with an ellipsis')
     say('')
     say(f'3. Draft rows: {len(drafts)}. This script does not send them (they need their rendered files). '
         'Send them with the command printed at the end.')
@@ -365,7 +382,7 @@ def run(posts_csv, campaigns_csv, url, key, apply=False, final_check=False, tran
         campaigns = plan_campaigns(campaign_rows, who, context)
         wanted = {s['brand'] for s in plan_posts(post_rows, who, context, {})[0]}
         externals = {b: guard(client.external_posts, b) for b in sorted(wanted)}
-        scheduled, drafts, skipped = plan_posts(post_rows, who, context, externals)
+        scheduled, drafts, skipped = plan_posts(post_rows, who, context, externals, campaigns)
     except Stop as e:
         say(str(e)); return 1
     except pp.ApiError as e:

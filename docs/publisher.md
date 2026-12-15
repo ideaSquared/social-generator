@@ -239,8 +239,11 @@ What it calls, with the owner's key:
 
 - Brands not in the app are skipped and listed. A row with no usable Asset ID (empty, `Text only`), no platform or no Status is skipped and listed.
 - The planned date is **Scheduled for**; if that is empty, **Week / day** is turned into a date when the app knows the week 1 start.
-- The sheet's stage, type and status words are changed to the app's values by the table at the top of `migrate_sheet.py`. A word that
-  is not in the table is a problem: that campaign is not sent and the exit code is `1`.
+- The sheet's words are changed by the table at the top of `migrate_sheet.py`. Stage: `Awareness`, `Consideration`, `Conversion` map to the app's
+  stages; `Advocacy` and `Retention` have no stage in the app, so none is sent and the plan lists them (not an error); any other stage word is a
+  problem, that campaign is not sent and the exit code is `1`. Type is sent unchanged (at most 60 characters). Status is always sent as `planned`
+  (the migration sends no dates); text other than "In the plan" is kept as a line `Sheet status: <text>` at the end of **What to watch**, added once.
+- An external post's title is cut to 120 characters with an ellipsis and listed in the plan. A row with no **Platform** uses **Also post to**; with neither, it is skipped and listed.
 - Rows with Status `Draft` are pushed with `python publisher_push.py posts.csv --out out --only-status Draft`.
 - The count check compares, for each brand, the campaigns, the Scheduled rows and the Draft rows in the sheet with the app. A campaign that has
   finished is not listed by the app's context, so a missing finished campaign is reported for you to check by hand.
