@@ -1,7 +1,8 @@
 # Build drafts from social-publisher (pull.py)
 
 social-publisher is the web app where drafts are written and the owner approves posts. `pull.py` claims the drafts waiting
-there, builds each one into finished assets, and sends the post back so it waits in **Needs approval**. Nothing is approved,
+there, builds each one into finished assets, and sends the post back so it waits in **Needs approval** (a trend draft's post
+goes to **Trends** instead). Nothing is approved,
 scheduled, published or deleted from here.
 
 ## Set up (once)
@@ -54,6 +55,7 @@ refused with a 403 and `pull.py` says so. Safety: `https://` only (except
    | pillar, title, content, link | **Pillar**, **Title**, **Content**, **Link** |
    | check notes and sources | **Check before posting**: the check notes, then `Sources:` and one line `claim -> source` for each source. Because it is not empty, the claims check counts it as evidence for the figures |
    | music | **Music** (see below) |
+   | kind `trend`, trend sound, trend use-by | **Kind** `trend`, **Trend sound**, **Trend use by** (all three empty for a standard draft). See "Trend drafts" below |
 
 3. **Run the steps** on that row alone, in this order: claims check, render, image check, PDFs and alt text, packaging. Each is
    a script in this repo. Their `ERROR` and `FAIL` lines become messages with level `error`; their `WARNING` and `WARN`
@@ -72,6 +74,7 @@ refused with a 403 and `pull.py` says so. Safety: `https://` only (except
 | What you see | Meaning |
 |---|---|
 | `built, sent for approval` | Passed. The post is in **Needs approval**. Warnings (for example `american-spelling`) are listed and stored on the draft |
+| `built, sent to Trends, to post by hand with its sound` | Passed, and the draft is a trend. The post is on the app's **Trends** page, with no approval and no schedule |
 | `failed, not sent` | At least one error. The reasons are printed and stored on the draft. The owner edits the draft or uses **Build again** |
 | `changed in the app while it was being built (stale claim)` | The app answered 409 `stale_claim`: the draft was edited, or the lease ran out, so it ignored this result. Nothing else is done. The draft is claimed again on the next run. If the post had already been sent, the next build replaces it |
 | `Stopped: ...` and `Not built: ...` | The key was refused, the app could not be reached or kept answering 429 or 5xx. The drafts not yet done stay claimed until their 30 minutes end, then are offered again |
@@ -90,6 +93,23 @@ A draft is built alone, so the posting-order rotation in `music.py` (`docs/music
 of the brand (file name with or without the extension), that track is used; otherwise the track is chosen from the draft key, so
 building the same draft again gives the same track. If the music names a track that does not exist, a warning says so and the choice
 from the key is used. Adding or removing tracks for a brand can change the choice.
+
+A **trend** draft is silent unless its music names one of the brand's tracks: no track is chosen from the key, because the
+trending sound is added in the TikTok or Instagram app. A music name that is not one of the brand's tracks leaves it silent, with
+a warning. The row's **Music** cell is `off`.
+
+### Trend drafts
+
+A draft whose `kind` is `trend` (a TikTok or Reels trend such as "I'm only staying for one drink") is built like any other, with
+these differences:
+
+1. The video is silent by default (see "Music for a video").
+2. The post is sent with `kind: "trend"`, and the draft's `trendSound` and `trendUseBy` when it has them (a use-by date that is not
+   a date is left out with a note). A standard draft sends none of these, so its post, and its fingerprint, are as before.
+3. The app puts the post on its **Trends** page: no approval, no schedule. Someone downloads it there, adds the sound in the app
+   and marks each account as posted. A trend usually has no planned slot, so the step's note "no planned slot was sent" is expected.
+4. The app also makes the post a trend from the draft on its own, so an older copy of this generator that does not send `kind`
+   still gives a trend post (its video would have music, though).
 
 ### Where it keeps its files
 
@@ -115,6 +135,8 @@ there is no local list of what was built.
    `https://` is left out and the step says so.
 4. The planned slot: a planned date is sent as a date; a planned week and weekday as week and day (see "Planned times for drafts").
 5. The format: `text`, `card`, `carousel` or `video`, as in the draft.
+6. For a trend draft only: `kind: "trend"`, `trendSound` and `trendUseBy` (from the row's **Kind**, **Trend sound** and **Trend use
+   by**). See "Trend drafts".
 
 | Format | Picture sent |
 |---|---|

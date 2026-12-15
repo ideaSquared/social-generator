@@ -35,6 +35,7 @@ TRIES = 3                           # for a network error or a 5xx: first try pl
 OUTCOMES = ('created', 'updated', 'unchanged', 'reopened_for_approval')
 WORDS = {'created': 'created', 'updated': 'updated', 'unchanged': 'unchanged', 'reopened_for_approval': 'reopened for approval',
          'refused': 'refused', 'errored': 'errored', 'skipped': 'skipped', 'not sent': 'not sent'}
+TREND_SOUND_MAX = 500               # the app's limit for a trend's sound
 SHOT_RE = re.compile(r'Post with the image\s+(\S+)', re.I)
 
 
@@ -443,6 +444,20 @@ def build_posts(rows, out_dir, only=None):
                             ('checkNotes', row.get('Check before posting'))):
             if (value or '').strip():
                 body[name] = value.strip()
+        if (row.get('Kind') or '').strip().lower() == 'trend':
+            # A trend is posted by hand from the app's Trends page with the platform's trending sound. Only trends say so,
+            # so the body of every other post, and its fingerprint, stays as it was.
+            body['kind'] = 'trend'
+            sound = (row.get('Trend sound') or '').strip()
+            if sound:
+                body['trendSound'] = sound[:TREND_SOUND_MAX]
+            use_by = (row.get('Trend use by') or '').strip()
+            if use_by:
+                day = parse_date(use_by)
+                if day:
+                    body['trendUseBy'] = day
+                else:
+                    notes.append(f'"Trend use by" {use_by!r} is not a date I can read (use 2026-12-24), so it was left out')
         link = (row.get('Link') or '').strip()
         if link:
             if link.lower().startswith('https://'):

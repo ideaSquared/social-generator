@@ -24,6 +24,10 @@ the sheet flow uses. The app, not a local file, remembers what is built. Nothing
 Music for a video: the draft's own "music" if it names one of the brand's tracks (or says no), otherwise a track chosen from the
 draft key, so building the same draft again gives the same track. The sheet's rotation is not used (see music.rotation).
 
+Trend drafts (the draft's "kind" is "trend"): the post goes to the app's Trends page, not to approval, and someone adds the
+platform's trending sound in the TikTok or Instagram app. So the video is silent unless the draft's music names one of the brand's
+tracks, and the post is sent with kind, trendSound and trendUseBy from the draft (publisher_push reads them from the row).
+
 Exit code: 0 if every claimed draft was built (or was edited in the app meanwhile, which is not a fault) or there was nothing to
 build, 1 if a draft failed or the app could not be reached or refused something, 2 for missing settings or bad options.
 """
@@ -44,7 +48,7 @@ MAX_MESSAGES = 100                  # the app keeps at most this many messages p
 MAX_DETAIL = 1000
 MAX_RULE = 100
 HEADER = ['Week / day', 'Brand', 'Campaign', 'Platform', 'Also post to', 'Format', 'Asset ID', 'Pillar', 'Title', 'Content',
-          'Check before posting', 'Link', 'Scheduled for', 'Music', 'Music slot']
+          'Check before posting', 'Link', 'Scheduled for', 'Music', 'Music slot', 'Kind', 'Trend sound', 'Trend use by']
 FORMATS = {'text': 'Text post', 'carousel': 'Graphic / carousel', 'video': 'Text-on-screen video'}
 CLAIMS_RE = re.compile(r'^ROW \d+ .*?: (ERROR|WARNING) ([\w.-]+): (.*)$')
 VISUAL_RE = re.compile(r'^(FAIL|WARN) (?:- |\S+ )([\w.-]+): (.*)$')
@@ -127,12 +131,23 @@ def check_cell(draft):
     return text
 
 
+def is_trend(draft):
+    """True for a trend draft: its post goes to the app's Trends page and gets the platform's trending sound there."""
+    return str(draft.get('kind') or '').strip().lower() == 'trend'
+
+
+SILENT = 'off'                      # the Music cell that keeps a video silent (one of music.OFF)
+
+
 def music_for(draft, key, folder=None):
-    """-> (Music cell, Music slot cell, note or None). See the module notes: the same key always gives the same track."""
+    """-> (Music cell, Music slot cell, note or None). See the module notes: the same key always gives the same track.
+
+    A trend draft is silent unless its music names one of the brand's tracks: the trending sound is added in the app."""
     wanted = str(draft.get('music') or '').strip()
     if wanted.lower() in music.OFF and wanted:
         return wanted, '', None
     brand = name_of(draft.get('brand'))
+    trend = is_trend(draft)
     note = None
     if wanted:
         tracks = music.tracks_for(brand, folder)
@@ -140,8 +155,13 @@ def music_for(draft, key, folder=None):
             base = t.split('/')[-1].lower()
             if wanted.lower() in (base, os.path.splitext(base)[0]):
                 return wanted, str(i), None
+        if trend:
+            return SILENT, '', (f'music {wanted!r} is not one of the tracks for {brand}, so the trend video is silent '
+                                '(its sound is added in the app)')
         note = f'music {wanted!r} is not one of the tracks for {brand}, so the usual choice for this draft was used'
         wanted = ''
+    if trend:
+        return SILENT, '', None
     slot = int(hashlib.sha256(key.lower().encode('utf-8')).hexdigest()[:8], 16)
     return wanted, str(slot), note
 
@@ -159,7 +179,10 @@ def draft_row(draft, folder=None):
            'Format': format_word(draft), 'Asset ID': key, 'Pillar': str(draft.get('pillar') or '').strip(),
            'Title': str(draft.get('title') or '').strip(), 'Content': str(draft.get('content') or ''),
            'Check before posting': check_cell(draft), 'Link': str(draft.get('link') or '').strip(),
-           'Scheduled for': scheduled, 'Music': cell, 'Music slot': slot}
+           'Scheduled for': scheduled, 'Music': cell, 'Music slot': slot, 'Kind': '', 'Trend sound': '', 'Trend use by': ''}
+    if is_trend(draft):
+        row.update({'Kind': 'trend', 'Trend sound': str(draft.get('trendSound') or '').strip(),
+                    'Trend use by': str(draft.get('trendUseBy') or '').strip()})
     return row, [note] if note else []
 
 
@@ -362,7 +385,8 @@ def handle(b, draft):
     if outcome == 'stale':
         b.say(STALE_TEXT.format(key=key) + (' (The post was already sent; the next build will replace it.)' if built else ''))
     elif outcome == 'built':
-        b.say(f'{key}  built, sent for approval' + (f' ({len(warns)} warning(s))' if warns else ''))
+        where = 'sent to Trends, to post by hand with its sound' if is_trend(draft) else 'sent for approval'
+        b.say(f'{key}  built, {where}' + (f' ({len(warns)} warning(s))' if warns else ''))
     elif outcome == 'failed':
         b.say(f'{key}  failed, not sent ({len(errors)} problem(s)); the app has the reasons')
     for m in errors + warns:
