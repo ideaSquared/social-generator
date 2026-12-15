@@ -270,16 +270,29 @@ class Sending(Base):
         self.assertEqual(code, 0, out)
         self.assertNotIn('Post - TikTok', out)
 
-    def test_without_a_way_to_read_the_tabs_it_warns_loudly_and_sends_as_before(self):
+    def test_without_a_way_to_read_the_tabs_a_real_send_refuses_and_sends_nothing(self):
         self.sheet(CARD)
         self.pack_all()
-        code, out = self.go()
+        code, out = self.go(no_history=False)
+        self.assertEqual(code, 2, out)
+        self.assertIn('error: the Post tabs could not be read (set SHEET_ID and GOOGLE_CREDENTIALS, or pass --post-tabs DIR). '
+                      'Without them, posts you already scheduled or posted by hand would be sent as ordinary posts, and the app '
+                      'could post them again. Nothing was sent. To send without them on purpose, add --no-history.', out)
+        self.assertEqual(self.app.requests, [])                              # not even whoami
+        # A dry run still shows what would go, and says a real run will refuse.
+        code, out = self.go('--dry-run', no_history=False)
         self.assertEqual(code, 0, out)
         self.assertIn('warning: the Post tabs were not read', out)
-        self.assertIn('could post them again', out)
+        self.assertIn('A real run will refuse to send without them', out)
+        self.assertEqual(self.app.requests, [])
+        # --check needs no tabs.
+        code, out = self.go('--check', no_history=False)
+        self.assertNotIn('Post tabs', out)
+        # --no-history sends on purpose, as before, with no warning.
+        code, out = self.go('--no-history', no_history=False)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn('Post tabs', out)
         self.assertNotIn('handledOutside', self.sent()['ISQ-S01'])
-        code, out = self.go('--no-history')
-        self.assertNotIn('warning: the Post tabs were not read', out)
 
     # ---- history only
     def test_history_only_sends_just_the_rows_with_a_yes_and_no_files(self):
@@ -297,7 +310,7 @@ class Sending(Base):
 
     def test_history_only_needs_a_way_to_read_the_tabs(self):
         self.sheet(CARD)
-        code, out = self.go('--history-only')
+        code, out = self.go('--history-only', no_history=False)
         self.assertEqual(code, 2)
         self.assertIn('--history-only needs the Post tabs', out)
 
@@ -375,6 +388,124 @@ class Sending(Base):
         self.run_main()
         state = json.loads((self.out / '.publisher.json').read_text())
         self.assertEqual(state['posts']['ISQ-S01']['handled'], ['LinkedIn'])
+
+
+ENGINE_HEAD = ['Asset ID', 'Brand', 'Week / day', 'Post date', 'Platform']
+
+
+class Dates(Tabs):
+    """The day the sheet shows for each post: the Engine tab's "Post date", else the Post tabs' "Schedule for"."""
+    def test_a_sheets_serial_number_or_a_written_date_is_a_day(self):
+        self.assertEqual(pp.sheet_day('46356'), '2026-11-30')                  # Mon 30 Nov 2026
+        self.assertEqual(pp.sheet_day('46356.5'), '2026-11-30')                # a time of day in the serial is ignored
+        self.assertEqual(pp.sheet_day('Mon 30 Nov 2026, 12:00'), '2026-11-30')
+        self.assertEqual(pp.sheet_day('30/11/2026'), '2026-11-30')
+        self.assertIsNone(pp.sheet_day(''))
+        self.assertIsNone(pp.sheet_day('soon'))
+
+    def test_the_engine_headings_may_be_below_the_first_row(self):
+        text = 'Engine, hidden\n\n' + ','.join(ENGINE_HEAD) + '\nISQ-S01,ideaSquared,Week 3 · Tue,46356,LinkedIn\n'
+        self.assertEqual(pp.engine_dates(text), {'isq-s01': {'2026-11-30'}})
+        with self.assertRaisesRegex(pp.TabProblem, 'no row with the headings "Asset ID" and "Post date"'):
+            pp.engine_dates('Asset ID,Week\nA,1\n')
+
+    def test_the_engine_comes_first_and_the_post_tabs_fill_the_gaps(self):
+        read = self.four(**{'Engine': [ENGINE_HEAD, ['A-1', 'b', 'Week 1 · Mon', '46356', 'X'],
+                                       ['A-3', 'b', '', '46357', 'X'], ['A-3', 'b', '', '46358', 'LinkedIn']],
+                            'Post - X': [TAB_HEAD, tab_row('A-1', 'Tue 1 Dec 2026, 12:00', ''),
+                                         tab_row('A-2', 'Wed 2 Dec 2026, 09:00', ''), tab_row('A-3', 'Fri 4 Dec 2026, 09:00', '')]})
+        dates = pp.read_dates(read)
+        self.assertTrue(dates.engine)
+        self.assertEqual(dates.get('A-1'), '2026-11-30'); self.assertEqual(dates.source['a-1'], pp.ENGINE_WORDS)
+        self.assertEqual(dates.get('A-2'), '2026-12-02'); self.assertEqual(dates.source['a-2'], pp.POST_TAB_WORDS)
+        self.assertEqual(dates.get('A-3'), '2026-12-04')                          # two days in the Engine: not used
+        self.assertIn('more than one day (2026-12-01, 2026-12-02)', dates.notes['a-3'][0])
+
+    def test_without_an_engine_tab_the_post_tabs_give_the_day_and_disagreeing_tabs_give_the_earliest(self):
+        read = self.four(**{'Post - X': [TAB_HEAD, tab_row('A-1', 'Tue 1 Dec 2026, 12:00', '')],
+                            'Post - LinkedIn': [TAB_HEAD, tab_row('A-1', 'Mon 30 Nov 2026, 18:00', '')]})
+        dates = pp.read_dates(read)
+        self.assertFalse(dates.engine)
+        self.assertEqual(dates.get('a-1'), '2026-11-30')
+        self.assertIn('different days (2026-11-30, 2026-12-01); the earliest was sent', dates.notes['a-1'][0])
+
+    def test_missing_tabs_give_no_dates_and_raise_nothing(self):
+        self.assertEqual(pp.read_dates(self.reader()).by_code, {})
+
+
+class SendingDates(Base):
+    """Planned dates from the sheet, sent as plannedDate so the app needs no week 1."""
+    write_tabs, run_main, sent = Sending.write_tabs, Sending.run_main, Sending.sent
+
+    def setUp(self):
+        super().setUp()
+        self.tabs = self.dir / 'tabs'
+        self.tabs.mkdir()
+        self.write_tabs()
+
+    def engine(self, *rows):
+        with open(self.tabs / 'Engine.csv', 'w', newline='', encoding='utf-8') as f:
+            csv.writer(f).writerows([ENGINE_HEAD, *rows])
+
+    def test_the_engine_date_is_sent_as_planned_date_instead_of_the_week_and_day(self):
+        self.sheet(CARD, TEXT)
+        self.pack_all()
+        self.engine(['ISQ-S01', 'ideaSquared', 'Week 3 · Tue', '46356', 'LinkedIn'])
+        code, out = self.run_main()
+        self.assertEqual(code, 0, out)
+        body = self.sent()['ISQ-S01']
+        self.assertEqual(body['plannedDate'], '2026-11-30')
+        self.assertNotIn('plannedWeek', body); self.assertNotIn('plannedWeekday', body)
+        self.assertEqual(self.sent()['ADS-T01']['plannedDate'], '2026-12-24')     # no Engine row: its "Scheduled for", as before
+        self.assertIn('Planned dates for 2 rows: 1 from the Engine tab\'s "Post date"; 1 from "Scheduled for"', out)
+
+    def test_without_an_engine_row_the_post_tab_day_is_sent(self):
+        self.sheet(CARD)
+        self.pack_all()
+        self.write_tabs(LinkedIn=[tab_row('ISQ-S01', 'Tue 1 Dec 2026, 12:00', '')])
+        self.run_main()
+        self.assertEqual(self.sent()['ISQ-S01']['plannedDate'], '2026-12-01')
+
+    def test_dry_run_shows_the_date_and_where_it_came_from_and_flags_a_past_one(self):
+        self.sheet(CARD, CAROUSEL_IG)
+        self.pack_all()
+        self.engine(['ISQ-S01', 'ideaSquared', 'Week 3 · Tue', '46356', 'LinkedIn'], ['ISQ-C01', 'ideaSquared', '', '2020-01-06', 'X'])
+        code, out = self.run_main('--dry-run', env={})
+        self.assertEqual(code, 0, out)
+        self.assertIn('ISQ-S01  brand=ideaSquared  campaign=Spring launch  format=card  slot=2026-11-30 (from the Engine tab\'s '
+                      '"Post date")', out)
+        self.assertIn('slot=2020-01-06 (from the Engine tab\'s "Post date")\n    note: the planned date is in the past', out)
+
+    def test_without_any_date_in_the_tabs_the_week_and_day_is_sent_as_before(self):
+        self.sheet(CARD)
+        self.pack_all()
+        self.run_main()
+        self.assertEqual(self.sent()['ISQ-S01']['plannedWeek'], 3)
+
+    def test_a_post_sent_before_with_a_week_and_day_is_sent_once_more_with_its_date(self):
+        self.sheet(CARD)
+        self.pack_all()
+        self.run_main()
+        self.engine(['ISQ-S01', 'ideaSquared', 'Week 3 · Tue', '46356', 'LinkedIn'])
+        self.assertIn('ISQ-S01  updated', self.run_main()[1])
+        self.assertIn('ISQ-S01  unchanged', self.run_main()[1])
+
+    def test_check_says_where_the_dates_and_times_come_from(self):
+        self.sheet(CARD, TEXT)
+        self.engine(['ISQ-S01', 'ideaSquared', 'Week 3 · Tue', '46356', 'LinkedIn'])
+        code, out = self.run_main('--check')
+        self.assertIn('Workspace Studio [Europe/London]   (schedule settings saved: planned dates come from the sheet (the Engine '
+                      'tab\'s "Post date", else the Post tabs\' "Schedule for"); times from its saved posting times)', out)
+        self.assertIn('Workspace Adopt [Europe/London]   (no schedule settings saved: planned dates come from the sheet (the '
+                      'Engine tab\'s "Post date", else the Post tabs\' "Schedule for"); times from the app\'s default posting times)', out)
+        self.assertIn('Planned dates for 2 rows: 1 from the Engine tab\'s "Post date"; 1 from "Scheduled for"', out)
+        self.assertNotIn('posts get no planned times', out)
+
+    def test_check_without_the_tabs_says_week_and_day_rows_get_no_times_where_nothing_is_saved(self):
+        self.sheet(CARD)
+        code, out = self.go('--check')
+        self.assertIn('Workspace Adopt [Europe/London]   (no schedule settings saved: no dates read from the sheet (pass '
+                      '--post-tabs DIR with Engine.csv), so rows with only a Week / day would get no planned times)', out)
 
 
 if __name__ == '__main__':

@@ -18,9 +18,14 @@ It is optional. Without the two settings below, `week.py` and `automate.py` skip
    text is the same text as the `_caption.txt` or `_post.txt` file, because it comes from `captions.py`.
 3. The brand, **Campaign**, **Title**, **Pillar**, **Check before posting** and **Link**. A link that does not start with
    `https://` is left out and the step says so.
-4. The planned slot. `Week 3 · Tue` is sent as week 3, Tuesday. A row with no week (a seasonal post) sends the date in
-   **Scheduled for**, written `2026-12-24`, `24/12/2026` or `24 Dec 2026`. A slot that cannot be read is left out and the
-   step says so. The app works out the time of day from its own schedule settings.
+4. The planned date: the day the sheet itself shows for the post, sent as a date (`plannedDate`). It comes from the
+   **Engine** tab's **Post date** (by **Asset ID**; a Sheets serial number such as `46356` is Mon 30 Nov 2026), or, for a
+   code the Engine tab has no single day for, the day part of **Schedule for** in the Post tabs. Only the day is sent: the
+   app works out the time of day from its posting times (the venture's saved ones, or the app's defaults when none are
+   saved), so nothing has to be set up in the app. A row with no date in those tabs sends what it did before: `Week 3 · Tue`
+   as week 3, Tuesday (the app turns it into a date only once the venture has saved week 1), or the date in **Scheduled for**
+   (`2026-12-24`, `24/12/2026` or `24 Dec 2026`). A slot that cannot be read is left out and the step says so. See
+   "Planned dates" below.
 5. The format: `Text post` is `text`, the three card formats are `card`, `Graphic / carousel` is `carousel` and
    `Text-on-screen video` is `video`.
 
@@ -83,6 +88,40 @@ with the video and the cover. A post has a video or images, never both.
 - With no `.mp4` for the row, no file is sent and the step says so; the app treats the post as by hand, as before. With no
   cover, the app picks its own.
 
+### Planned dates
+
+The tabs are read from the same place as the Post tabs (see "Posts you already scheduled..."): with `--post-tabs DIR`, the
+Engine tab is `DIR/Engine.csv`. Export it like the others (it is hidden in the sheet: show it, then File > Download > CSV).
+
+- **Where each date comes from.** `--dry-run` shows it per post: `slot=2026-11-30 (from the Engine tab's "Post date")`,
+  `slot=2026-12-01 (from the Post tabs' "Schedule for")`, or `slot=week 3, Tue (from "Week / day" (no date from the sheet's tabs))`.
+  `--check` and every run print one line with the counts, for example
+  `Planned dates for 212 rows: 205 from the Engine tab's "Post date"; 5 from the Post tabs' "Schedule for"; 2 from "Scheduled for"`.
+- **Times.** The app works out the time of day. A venture with no schedule settings saved uses the app's default posting
+  times; one with saved settings uses its own. Nothing has to be saved in the app.
+- **A date in the past** is sent as it is. The app keeps the post on that day and works out no time for it; the owner chooses a
+  time when approving (as for any post without one). `--dry-run` says `note: the planned date is in the past`, and the app's
+  answer has a warning.
+- **Two days for one post.** If the Engine tab gives one code two different days, it is not used for that code and the post says
+  so; the Post tabs' day is used instead. If the Post tabs disagree, the earliest day is sent and the post says so.
+- **Posts already sent with a week and day.** The body now has a date instead, so each such post is sent once more. The app
+  sees that only the planned day is new: it answers `updated`, fills in the day, keeps an approved post approved with its times,
+  and does not refuse a published one. If the post had a different day in the app already (its venture had week 1 saved and the
+  sheet shows another day), that is a real change: `updated` while waiting for approval, `reopened for approval` if approved.
+  After that, the post is `unchanged` until its day or content changes.
+
+## Brands the app does not have
+
+Rows whose **Brand** has no brand (or single-brand venture) with that name in the app are left out of every send, with one line
+per brand instead of one per row:
+
+```
+Skipped 22 rows for brand 'Example Brand': no brand with that name in the app.
+```
+
+They do not change the exit code. `--check` lists them under `Skipped (left out of every send, not an error)`, not under the
+things to fix. To send them, add a brand with that name in the app. A `--dry-run` does not ask the app, so it still lists them.
+
 ## Set up (once)
 
 1. In social-publisher, open **System > Import keys** and make a key. The whole key is shown once. Copy it now. If you lose
@@ -110,9 +149,19 @@ with the video and the cover. A post has a video or images, never both.
    python publisher_push.py posts.csv --out out --check
    ```
 
-   It prints what the key can see, then each sheet brand and where it lands in the app, then a list of anything with no
-   match. Fix the name in the sheet or in the app, and run it again. It exits with `1` while that list is not empty.
-   A brand with two accounts on one platform is listed too: the app never guesses between them, so those posts are refused.
+   It prints what the key can see, then each sheet brand and where it lands in the app, then where the planned dates come
+   from, then a list of anything to fix. Fix the name in the sheet or in the app, and run it again. It exits with `1` while
+   that list is not empty. A brand with two accounts on one platform is listed too: the app never guesses between them, so
+   those posts are refused. A brand the app does not have is listed as skipped, not as something to fix.
+
+   Each venture's line says where its dates and times will come from. With `--post-tabs DIR`:
+
+   ```
+   Workspace Studio [Europe/London]   (no schedule settings saved: planned dates come from the sheet (the Engine tab's "Post date", else the Post tabs' "Schedule for"); times from the app's default posting times)
+   ```
+
+   Without `--post-tabs` it reads no dates, and says that rows with only a **Week / day** would get no planned times in a
+   venture with nothing saved.
 
 2. See what would be sent. This calls nothing.
 
@@ -120,7 +169,7 @@ with the video and the cover. A post has a video or images, never both.
    python publisher_push.py posts.csv --out out --dry-run
    ```
 
-   Each post shows its key, brand, campaign, format, slot, the length of each caption and the image or images it would upload (a carousel lists each slide file, in order; a video shows the video file with its size, and the cover). A
+   Each post shows its key, brand, campaign, format, slot (the date and where it came from), the length of each caption and the image or images it would upload (a carousel lists each slide file, in order; a video shows the video file with its size, and the cover). A
    post marked `would not be sent again` is the same as last time.
 
 3. Send them.
@@ -130,6 +179,18 @@ with the video and the cover. A post has a video or images, never both.
    ```
 
    `python week.py` and `automate.py` do this for you when both settings are set. `python week.py --no-publish` skips it.
+
+A real send **refuses** when the Post tabs cannot be read (no `--post-tabs DIR`, and no other way to read them): it prints
+`error: the Post tabs could not be read ... Nothing was sent. To send without them on purpose, add --no-history.` and exits
+with `2` before calling the app, because without them posts you already scheduled by hand would be sent as ordinary posts and
+could be posted twice. A `--dry-run` still runs, with a warning that a real run will refuse. `--check` does not need them.
+`--no-history` sends without them on purpose (then dates come only from **Week / day** and **Scheduled for**).
+
+`week.py` and `automate.py` call this step with no options. They read the sheet with `SHEET_ID` and `GOOGLE_CREDENTIALS`, and the
+step reads the tabs the same way, so they work as before. In `SHEET_CSV_URL` mode there is no way to read the tabs, so the step
+refuses and sends nothing: `automate.py` reports "sending to social-publisher had a problem (exit 2)" and tries again on the next
+pass, and `week.py` reports the optional step as failed; rendering and packaging are not affected. Send with
+`python publisher_push.py posts.csv --out out --post-tabs DIR` instead.
 
 Options: `--history-only` sends only what you already scheduled or posted by hand (see "Posts you already scheduled..."); `--post-tabs DIR` reads
 the four Post tabs from CSV exports; `--no-history` does not read them. `--only ISQ-C01,CG-X03` sends just those posts. `--only-status Draft` (or `Draft,Approved`) sends just the rows whose **Status** column has one of those words, in any case; a row with no Status is left out when it is used. `--brand ideaSquared` sends just that brand. `--force` sends
@@ -163,20 +224,21 @@ the Posts page at that time as "Posted by hand (from the sheet)", or "Scheduled 
   open the post in the app and use **Undo: let the app handle this account**: the account becomes a draft again and the post waits for approval.
 - Adding a Yes, taking one away or changing its time changes what is sent, so that post is sent again. Rows that did not change are `unchanged`.
 
-How the tabs are read: with `SHEET_ID` and `GOOGLE_CREDENTIALS` set, the same way `automate.py` reads the sheet (the service account must be
-able to read the whole spreadsheet, not just one tab). Or put a CSV export of each tab in a folder, named exactly like the tab (`Post - LinkedIn.csv`,
-`Post - X.csv`, `Post - Facebook_Instagram.csv`, `Post - TikTok.csv`), and pass `--post-tabs thatfolder`. With neither, the step warns loudly that
-the tabs were not read, and sends as before. `--no-history` does that on purpose.
+How the tabs are read: the sheet is being retired, and sending it to the app is a one-time move, so the supported way is a CSV
+export of each tab in one folder, named exactly like the tab (`Post - LinkedIn.csv`, `Post - X.csv`, `Post - Facebook_Instagram.csv`,
+`Post - TikTok.csv`, and `Engine.csv` for the planned dates), passed with `--post-tabs thatfolder`. (When `SHEET_ID` and
+`GOOGLE_CREDENTIALS` are already set for `automate.py`, the tabs are read through them the same way; nothing new needs setting up.)
+With neither, a real send refuses (see above). `--no-history` sends without them on purpose.
 
 **First time, step by step:**
 
-1. Make an import key with the `full` scope in the app (**System > Import keys**), and set `PUBLISHER_URL` and `PUBLISHER_IMPORT_KEY` as above, and
-   `SHEET_ID` and `GOOGLE_CREDENTIALS` (or export the four tabs to a folder).
-2. Download the `Social posts` tab as `posts.csv` (or let `automate.py` do it).
+1. Make an import key with the `full` scope in the app (**System > Import keys**), and set `PUBLISHER_URL` and `PUBLISHER_IMPORT_KEY` as above.
+   Export the four Post tabs and the Engine tab to one folder, as CSV, named like the tabs (above).
+2. Download the `Social posts` tab as `posts.csv`. Run `python publisher_push.py posts.csv --out out --check --post-tabs thatfolder`.
 3. See what would be sent. Nothing is called.
 
    ```
-   python publisher_push.py posts.csv --out out --dry-run
+   python publisher_push.py posts.csv --out out --dry-run --post-tabs thatfolder
    ```
 
    Each post says `handled outside the app:` with each platform and time, and `the app will post:` with the rest. The first line is the totals,
@@ -185,11 +247,11 @@ the tabs were not read, and sends as before. `--no-history` does that on purpose
 4. Record the history first, quickly. This sends only the rows that have at least one Yes, with no images or videos:
 
    ```
-   python publisher_push.py posts.csv --out out --history-only
+   python publisher_push.py posts.csv --out out --history-only --post-tabs thatfolder
    ```
 
    Open the app's Calendar and Posts page and check a few. Past posts are hidden on the Posts page until you tick **Show past posts**.
-5. Then send the rest as usual (`python publisher_push.py posts.csv --out out`). A row that is partly handled is sent again, once, with its files for
+5. Then send the rest (`python publisher_push.py posts.csv --out out --post-tabs thatfolder`). A row that is partly handled is sent again, once, with its files for
    the platforms the app will post. A row that is fully handled is `unchanged`.
 
 ## Build drafts from the app (pull.py)
@@ -247,6 +309,11 @@ refused with a 403 and `pull.py` says so. Settings and safety are the same as ab
 | `failed, not sent` | At least one error. The reasons are printed and stored on the draft. The owner edits the draft or uses **Build again** |
 | `changed in the app while it was being built (stale claim)` | The app answered 409 `stale_claim`: the draft was edited, or the lease ran out, so it ignored this result. Nothing else is done. The draft is claimed again on the next run. If the post had already been sent, the next build replaces it |
 | `Stopped: ...` and `Not built: ...` | The key was refused, the app could not be reached or kept answering 429 or 5xx. The drafts not yet done stay claimed until their 30 minutes end, then are offered again |
+
+**Planned times for drafts.** A draft keeps its planned slot: a date is sent as **Scheduled for**, so it is a `plannedDate` and the
+app works out its time from the posting times even when the venture has saved no schedule settings. A draft planned by week and
+weekday is sent as **Week / day**; in a venture with no week 1 saved it has no date in the app or here, so it gets no time until
+week 1 is saved (or the owner chooses one when approving), and the app's answer says so. `pull.py` does not read the sheet's tabs.
 
 Exit code: `0` if every claimed draft was built or went stale (or none were waiting), `1` if any draft failed, if the run
 stopped, or if the app would not take a result, `2` for a missing or unsafe `PUBLISHER_URL` or `PUBLISHER_IMPORT_KEY` or a bad option.
@@ -317,7 +384,7 @@ What it calls, with the owner's key:
 | `refused` | The app said no. The reason is printed under the post. Nothing was changed there |
 | `errored` | The app failed (a 5xx) three times in a row. Run it again later |
 | `not sent` | The run stopped early (bad key, rate limit, or the app was not reachable). Run it again: what was sent is remembered |
-| `skipped` | This tool did not send it, with the reason: no usable Asset ID, not packaged, no caption, card image missing, or a Yes in a Post tab with a time that cannot be read |
+| `skipped` | This tool did not send it, with the reason: no usable Asset ID, not packaged, no caption, card image missing, or a Yes in a Post tab with a time that cannot be read. Rows for a brand the app does not have get one line per brand instead (see "Brands the app does not have") |
 
 Under a post you may also see `<platform>: skipped, no LinkedIn account for ...` (that one version was not imported, the rest
 were) and `warning:` lines from the app, such as a caption that is longer than the platform allows. Warnings do not stop

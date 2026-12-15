@@ -29,7 +29,10 @@ WHO = {'organisation': {'name': 'Example'}, 'workspaces': [
             {'platform': 'linkedin', 'platformLabel': 'LinkedIn', 'name': 'ISQ Page', 'displayName': 'ISQ Page'}]},
         {'id': 'b2', 'name': 'CreatrGrid', 'accounts': [
             {'platform': 'tiktok', 'platformLabel': 'TikTok', 'name': 'one', 'displayName': '@one'},
-            {'platform': 'tiktok', 'platformLabel': 'TikTok', 'name': 'two', 'displayName': '@two'}]}]}]}
+            {'platform': 'tiktok', 'platformLabel': 'TikTok', 'name': 'two', 'displayName': '@two'}]}]},
+    {'id': 'w2', 'name': 'Adopt', 'timezone': 'Europe/London', 'scheduleSettingsSaved': False, 'brands': [
+        {'id': 'b3', 'name': 'AdoptDontShop', 'accounts': [
+            {'platform': 'facebook', 'platformLabel': 'Facebook', 'name': 'Adopt Page', 'displayName': 'Adopt Page'}]}]}]}
 
 
 class FakeApp:
@@ -171,7 +174,11 @@ class Base(unittest.TestCase):
         (self.out / 'product-shots').mkdir(parents=True, exist_ok=True)
         Image.new('RGB', (8, 8), (5, 5, 5)).save(self.out / 'product-shots' / 'christmas.png')
 
-    def go(self, *args, env=True, key=KEY):
+    def go(self, *args, env=True, key=KEY, no_history=True):
+        """Runs main(). A real send refuses without the Post tabs, so these tests, which are not about them, send with
+        --no-history unless they pass --post-tabs (or no_history=False to test that refusal)."""
+        if no_history and '--post-tabs' not in args and '--history-only' not in args:
+            args = (*args, '--no-history')
         argv = [str(self.csv), '--out', str(self.out), *args]
         env = {'PUBLISHER_URL': self.app.url, 'PUBLISHER_IMPORT_KEY': key} if env is True else (env or {})
         o, e = io.StringIO(), io.StringIO()
@@ -692,10 +699,22 @@ class Sending(Base):
         code, text = self.go()
         self.assertIn('[key]', text)
 
-    def test_unmatched_brands_are_warned_about_before_sending(self):
-        self.sheet(CARD, TEXT); self.pack_all()
+    def test_rows_for_a_brand_the_app_does_not_have_are_left_out_with_one_line_per_brand(self):
+        ghost = lambda aid: ['', 'Ghost Brand', '', 'LinkedIn', '', 'Text post', aid, '', 'T', 'x', '', '', '']
+        self.sheet(CARD, TEXT, ghost('GH-1'), ghost('GH-2'), ghost('GH-3'), ['', 'Ghost Brand', '', 'LinkedIn', '', 'Text post',
+                                                                              'Text only', '', 'T', 'x', '', '', '']); self.pack_all()
+        code, text = self.go()
+        self.assertEqual(code, 0, text)                                                 # the skips do not change the exit code
+        self.assertIn("Skipped 4 rows for brand 'Ghost Brand': no brand with that name in the app.", text)
+        self.assertEqual(text.count('Ghost Brand'), 1)                                  # one line, not one per row
+        self.assertNotIn('GH-1', text); self.assertNotIn('Text only', text)
+        self.assertEqual(sorted(r['path'].rsplit('/', 1)[1] for r in self.app.of('PUT')), ['ADS-T01', 'ISQ-S01'])
+        self.assertIn('4 rows left out for brands the app does not have', text)
+
+    def test_a_brand_the_app_has_but_cannot_place_is_still_warned_about(self):
+        self.sheet(CARD, VIDEO); self.pack_all()
         _, text = self.go()
-        self.assertIn("warning: brand 'AdoptDontShop'", text)
+        self.assertIn("warning: brand 'CreatrGrid': 2 TikTok accounts", text)
 
     def test_only_and_brand_limit_what_is_sent(self):
         self.sheet(CARD, CAROUSEL, VIDEO); self.pack_all()
@@ -738,9 +757,18 @@ class DryRunAndCheck(Base):
         self.assertEqual(code, 1); self.assertEqual([r['method'] for r in self.app.requests], ['GET'])
         self.assertIn('Brand ideaSquared: Instagram @isq, LinkedIn ISQ Page', text)
         self.assertIn('ideaSquared -> workspace Studio / brand ideaSquared (Instagram: @isq; LinkedIn: ISQ Page)', text)
-        self.assertIn("brand 'AdoptDontShop': no brand", text); self.assertIn("brand 'Ghost Brand': no brand", text)
         self.assertIn("brand 'CreatrGrid': 2 TikTok accounts (one, two)", text)
-        self.assertIn("brand 'CreatrGrid': no Instagram account", text); self.assertIn('AdoptDontShop -> NO MATCH', text)
+        self.assertIn("brand 'CreatrGrid': no Instagram account", text); self.assertIn('Ghost Brand -> NO MATCH (skipped)', text)
+        self.assertIn('2 thing(s) to fix before sending:', text)                         # the unknown brand is not one of them
+        self.assertIn("Skipped (left out of every send, not an error):\n  - Skips 1 row for brand 'Ghost Brand': no brand with "
+                      'that name in the app.', text)
+        self.assertNotIn("'Ghost Brand': no brand or single-brand", text)
+
+    def test_a_brand_the_app_does_not_have_alone_does_not_fail_the_check(self):
+        self.sheet(CARD, ['', 'Ghost Brand', '', 'LinkedIn', '', 'Text post', 'GH-1', '', 'T', 'x', '', '', ''])
+        code, text = self.go('--check')
+        self.assertEqual(code, 0, text); self.assertIn('Everything in the sheet has a match.', text)
+        self.assertIn("Skips 1 row for brand 'Ghost Brand'", text)
 
     def test_check_passes_when_everything_matches(self):
         self.sheet(CARD)
