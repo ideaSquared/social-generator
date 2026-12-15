@@ -19,7 +19,7 @@ WHO = {'organisation': {'name': 'Example'}, 'workspaces': [
             {'platform': 'tiktok', 'platformLabel': 'TikTok', 'name': 'wellyboot', 'displayName': '@wellyboot'},
             {'platform': 'instagram', 'platformLabel': 'Instagram', 'name': 'wellyboot', 'displayName': '@wellyboot'}]}]}]}
 CONTENT = ('Hook: Only staying for one drink.\nBeats:\n- The farmer, at 2am\nClose: Muck In. Out now.\n'
-           'Shots:\n- 0–2 s: the farmer walks into the barn\n- 2-3.5 s: the pig runs from the farmer\n\n'
+           'Shots:\n- 0–2 s: yard — the farmer walks into the barn\n- 2-3.5 s: paddocks — the pig runs from the farmer\n\n'
            'Caption: One drink. #muckin #indiegame')
 
 
@@ -56,12 +56,17 @@ def ffprobe(path):
 class Script(unittest.TestCase):
     def test_the_shot_list_is_read_with_any_dash_and_bad_lines_are_named(self):
         shots, problems = tb.shots_of(CONTENT)
-        self.assertEqual(shots, [(0.0, 2.0, 'the farmer walks into the barn'), (2.0, 3.5, 'the pig runs from the farmer')])
+        self.assertEqual(shots, [(0.0, 2.0, 'yard', 'the farmer walks into the barn'), (2.0, 3.5, 'paddocks', 'the pig runs from the farmer')])
         self.assertEqual(problems, [])
-        shots, problems = tb.shots_of('Hook: h\nShots:\n- 0-3 s: ok\n- pig runs\n- 4-2 s: backwards\n- 0 s - 2 s: spaced\n')
-        self.assertEqual([s[2] for s in shots], ['ok', 'spaced'])
-        self.assertEqual(len(problems), 2)
-        self.assertIn('"0-3 s: what the game shows"', problems[0])
+        shots, problems = tb.shots_of('Hook: h\nShots:\n- 0-3 s: overview\n- pig runs\n- 4-2 s: yard\n'
+                                      '- 0 s - 2 s: shop - a pass\n- 2-3 s: the pig runs\n')
+        self.assertEqual([(s.name, s.what) for s in shots], [('overview', ''), ('shop', 'a pass')])
+        self.assertEqual(len(problems), 3)
+        self.assertIn('"0-3 s: paddocks \u2014 what happens"', problems[0])
+
+    def test_the_game_records_whole_seconds_rounded_up_and_at_least_one(self):
+        S = tb.Shot
+        self.assertEqual([tb.capture_seconds(S(0, e, 'x', '')) for e in (3, 3.2, 0.4, 2.999)], [3, 4, 1, 3])
         self.assertEqual(tb.shots_of('Hook: h\nBeats:\n- a')[0], [])
 
     def test_the_on_screen_text_is_hook_beats_close_and_never_the_shots(self):
@@ -69,11 +74,23 @@ class Script(unittest.TestCase):
         self.assertEqual(tb.on_screen(game_trend(content='Shots:\n- 0-2 s: x\n\nCaption: c')), ['Only one drink'])
 
     def test_capture_placeholders_stay_one_argument_each_and_no_shell_is_used(self):
-        args = tb.split_command('MuckIn.exe -capture {key} -shot {shot} -seconds {seconds} -describe {description} -out "{out}"')
-        filled = tb.fill(args, {'key': 'WB-T01', 'shot': 2, 'seconds': '1.5', 'description': 'the pig; rm -rf / "runs"',
-                                'out': '/tmp/a b/shot-02.mp4'})
-        self.assertEqual(filled, ['MuckIn.exe', '-capture', 'WB-T01', '-shot', '2', '-seconds', '1.5', '-describe',
+        args = tb.split_command('MuckIn.exe -capture {key} -shot {shot} -n {n} -seconds {seconds} -describe {description} -out "{out}"')
+        filled = tb.fill(args, tb.values_for('WB-T01', 2, tb.Shot(2, 3.5, 'paddocks', 'the pig; rm -rf / "runs"'), '/tmp/a b/shot-02.mp4'))
+        self.assertEqual(filled, ['MuckIn.exe', '-capture', 'WB-T01', '-shot', 'paddocks', '-n', '2', '-seconds', '2', '-describe',
                                   'the pig; rm -rf / "runs"', '-out', '/tmp/a b/shot-02.mp4'])
+
+    def test_game_runs_the_capture_script_on_windows_and_the_exe_elsewhere(self):
+        env = {'MUCKIN_EXE': r'B:\Game\MuckIn.exe', 'MUCKIN_CAPTURE_SCRIPT': r'B:\Game\tools\capture-shot.ps1'}
+        args, problem = tb.game_command(env, windows=True)
+        self.assertIsNone(problem)
+        self.assertEqual(tb.fill(args, {'shot': 'yard', 'seconds': 3, 'out': r'C:\o\shot-01.mp4'}),
+                         ['powershell', '-ExecutionPolicy', 'Bypass', '-File', r'B:\Game\tools\capture-shot.ps1', '-Exe',
+                          r'B:\Game\MuckIn.exe', '-Shot', 'yard', '-Seconds', '3', '-Out', r'C:\o\shot-01.mp4'])
+        args, _ = tb.game_command(env, windows=False)
+        self.assertEqual(tb.fill(args, {'shot': 'yard', 'seconds': 3, 'out': '/o/shot-01.mp4'}),
+                         [r'B:\Game\MuckIn.exe', '-muckin-capture', 'yard', '-muckin-capture-seconds', '3',
+                          '-muckin-capture-out', '/o/shot-01.mp4'])
+        self.assertIn('MUCKIN_EXE', tb.game_command({}, windows=True)[1])
 
     def test_the_text_shares_the_video_equally(self):
         self.assertEqual(tb.windows(3, 6), [(0, 2), (2, 4), (4, 6)])
@@ -96,7 +113,7 @@ class Footage(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.dir = Path(self.tmp.name)
-        self.shots = [(0, 2, 'a'), (2, 3, 'b')]
+        self.shots = [tb.Shot(0, 2, 'yard', 'a'), tb.Shot(2, 3, 'shop', '')]
 
     def touch(self, *names):
         for n in names:
@@ -106,9 +123,9 @@ class Footage(unittest.TestCase):
     def test_missing_clips_are_named_with_their_folder_length_and_what_to_record(self):
         clips, todo = tb.clips_in(self.dir, 'WB-T01', self.shots)
         self.assertIsNone(clips)
-        self.assertEqual(todo, [f'{self.dir / "WB-T01" / "shot-01.mp4"}  (2 s: a)', f'{self.dir / "WB-T01" / "shot-02.mp4"}  (1 s: b)'])
+        self.assertEqual(todo, [f'{self.dir / "WB-T01" / "shot-01.mp4"}  (2 s: yard \u2014 a)', f'{self.dir / "WB-T01" / "shot-02.mp4"}  (1 s: shop)'])
         self.touch('shot-02.mov')
-        self.assertEqual(tb.clips_in(self.dir, 'WB-T01', self.shots)[1], [f'{self.dir / "WB-T01" / "shot-01.mp4"}  (2 s: a)'])
+        self.assertEqual(tb.clips_in(self.dir, 'WB-T01', self.shots)[1], [f'{self.dir / "WB-T01" / "shot-01.mp4"}  (2 s: yard \u2014 a)'])
 
     def test_shot_files_in_any_video_format_are_used_in_shot_order(self):
         self.touch('shot-02.mov', 'shot-01.mkv', 'notes.txt')
@@ -147,14 +164,14 @@ class Building(unittest.TestCase):
             (self.clips / key).mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, self.clips / key / f'shot-{n:02d}.mp4')
 
-    def go(self, *args, drafts=None, capture_runner=None):
+    def go(self, *args, drafts=None, capture_runner=None, extra_env=None, windows=None):
         if drafts is not None:
             self.app.queue = list(drafts)
-        env = {'PUBLISHER_URL': self.app.url, 'PUBLISHER_IMPORT_KEY': KEY}
+        env = {'PUBLISHER_URL': self.app.url, 'PUBLISHER_IMPORT_KEY': KEY, **(extra_env or {})}
         o = io.StringIO()
         with contextlib.redirect_stdout(o), contextlib.redirect_stderr(o):
             code = tb.main(['--out', str(self.work), '--clips', str(self.clips), *args], env=env, sleep=lambda s: None,
-                           overlay=fake_overlay, capture_runner=capture_runner or self.fake_capture)
+                           overlay=fake_overlay, capture_runner=capture_runner or self.fake_capture, windows=windows)
         text = o.getvalue()
         self.assertNotIn(KEY, text)
         return code, text
@@ -177,7 +194,7 @@ class Building(unittest.TestCase):
         self.assertEqual(self.app.claims, [{'limit': 1, 'builder': self.app.claims[0]['builder'], 'keys': ['WB-T01'], 'buildOn': 'local'}])
         self.assertEqual([d['key'] for d in self.app.queue], ['ISQ-D01'])    # the home server's draft is never taken here
         for line in ('WB-T01  Only one drink  (Wellyboot Games)', 'sound: https://www.tiktok.com/music/one-drink-1  (use by 2027-01-31)',
-                     'text 1: Only staying for one drink.', 'shot 2: 2-3.5 s (1.5 s): the pig runs from the farmer',
+                     'text 1: Only staying for one drink.', 'shot 2: 2-3.5 s (1.5 s): paddocks \u2014 the pig runs from the farmer',
                      'WB-T01  built, sent to Trends, to post by hand with its sound'):
             self.assertIn(line, text)
         post = self.app.posts['WB-T01']
@@ -203,7 +220,7 @@ class Building(unittest.TestCase):
         code, text = self.go(drafts=[game_trend()])
         self.assertEqual(code, 0, text)
         self.assertIn('WB-T01  waiting for footage. Record these clips, then run trend_build.py again:', text)
-        self.assertIn(f'{self.clips / "WB-T01" / "shot-02.mp4"}  (1.5 s: the pig runs from the farmer)', text)
+        self.assertIn(f'{self.clips / "WB-T01" / "shot-02.mp4"}  (1.5 s: paddocks \u2014 the pig runs from the farmer)', text)
         self.assertNotIn('shot-01.mp4  (', text)
         self.assertIn('1 draft(s) are waiting for footage; they stay waiting in the app.', text)
         self.assertEqual((self.app.claims, self.app.results, self.app.posts), ([], [], {}))
@@ -224,8 +241,8 @@ class Building(unittest.TestCase):
         self.assertEqual(self.app.claims[0]['buildOn'], 'local')
         self.assertNotIn('keys', self.app.claims[0])
         self.assertEqual([a[:9] for a in self.captured], [
-            ['MuckIn', '-capture', 'WB-T01', '-shot', '1', '-seconds', '2', '-describe', 'the farmer walks into the barn'],
-            ['MuckIn', '-capture', 'WB-T01', '-shot', '2', '-seconds', '1.5', '-describe', 'the pig runs from the farmer']])
+            ['MuckIn', '-capture', 'WB-T01', '-shot', 'yard', '-seconds', '2', '-describe', 'the farmer walks into the barn'],
+            ['MuckIn', '-capture', 'WB-T01', '-shot', 'paddocks', '-seconds', '2', '-describe', 'the pig runs from the farmer']])
         self.assertTrue(self.captured[0][10].endswith(os.path.join('WB-T01', 'capture', 'shot-01.mp4')))
         self.assertIn('WB-T01  built, sent to Trends', text)
 
@@ -233,16 +250,53 @@ class Building(unittest.TestCase):
         code, text = self.go('--capture', 'MuckIn -out {out}', drafts=[game_trend()], capture_runner=lambda a, t: (3, 'no scene\n'))
         self.assertEqual(code, 0, text)
         self.assertIn('WB-T01  waiting for footage: the game capture did not make every clip.', text)
-        self.assertIn('shot 1 (the farmer walks into the barn): the capture command failed, it exited with code 3: no scene', text)
+        self.assertIn('shot 1 (yard \u2014 the farmer walks into the barn): the capture command failed, it exited with code 3: no scene', text)
         self.assertIn('stays claimed by this run until its 30 minutes end', text)
         self.assertEqual((self.app.results, self.app.posts), ([], {}))
         self.assertIn('1 waiting for footage', text)
+
+    def game_capture(self, args, timeout):
+        """The game's capture-shot.ps1 as a stand-in: a clip to -Out, or exit 1 with its one line for an unknown shot."""
+        self.captured.append(args)
+        if args[args.index('-Shot') + 1] == 'barn':
+            return 1, 'Capture failed: no shot called barn\n'
+        make_clip(args[args.index('-Out') + 1], int(args[args.index('-Seconds') + 1]))
+        return 0, ''
+
+    def test_game_runs_the_capture_script_per_shot_with_whole_seconds(self):
+        env = {'MUCKIN_EXE': r'B:\GameDev\MuckIn.exe', 'MUCKIN_CAPTURE_SCRIPT': r'B:\GameDev\tools\capture-shot.ps1'}
+        code, text = self.go('--game', drafts=[game_trend()], capture_runner=self.game_capture, extra_env=env, windows=True)
+        self.assertEqual(code, 0, text)
+        self.assertEqual([a[:12] for a in self.captured], [
+            ['powershell', '-ExecutionPolicy', 'Bypass', '-File', r'B:\GameDev\tools\capture-shot.ps1', '-Exe',
+             r'B:\GameDev\MuckIn.exe', '-Shot', 'yard', '-Seconds', '2', '-Out'],
+            ['powershell', '-ExecutionPolicy', 'Bypass', '-File', r'B:\GameDev\tools\capture-shot.ps1', '-Exe',
+             r'B:\GameDev\MuckIn.exe', '-Shot', 'paddocks', '-Seconds', '2', '-Out']])
+        self.assertIn('WB-T01  built, sent to Trends', text)
+        self.assertAlmostEqual(float(ffprobe(self.uploaded_video())['format']['duration']), 3.5, delta=0.15)
+
+    def test_a_failed_game_capture_shows_its_line_and_leaves_the_draft(self):
+        env = {'MUCKIN_EXE': r'B:\GameDev\MuckIn.exe', 'MUCKIN_CAPTURE_SCRIPT': r'B:\GameDev\tools\capture-shot.ps1'}
+        content = CONTENT.replace('yard \u2014', 'barn \u2014')
+        code, text = self.go('--game', drafts=[game_trend(content=content)], capture_runner=self.game_capture, extra_env=env,
+                             windows=True)
+        self.assertEqual(code, 0, text)
+        self.assertIn('shot 1 (barn \u2014 the farmer walks into the barn): the capture command failed, it exited with code 1: '
+                      'Capture failed: no shot called barn', text)
+        self.assertEqual((self.app.results, self.app.posts), ([], {}))
+        self.assertIn('1 waiting for footage', text)
+
+    def test_game_needs_its_settings(self):
+        code, text = self.go('--game')
+        self.assertEqual(code, 2); self.assertIn('--game needs MUCKIN_EXE', text)
+        code, text = self.go('--game', '--capture', 'x {out}', extra_env={'MUCKIN_EXE': 'MuckIn'})
+        self.assertEqual(code, 2); self.assertIn('use --game or --capture, not both', text)
 
     def test_a_clip_ffmpeg_cannot_read_is_named_and_the_draft_is_left(self):
         self.record()
         (self.clips / 'WB-T01' / 'shot-02.mp4').write_bytes(b'not a video')
         code, text = self.go(drafts=[game_trend()])
-        self.assertIn('is not a video ffmpeg can read: record shot 2 again (the pig runs from the farmer)', text)
+        self.assertIn('is not a video ffmpeg can read: record shot 2 again (paddocks \u2014 the pig runs from the farmer)', text)
         self.assertEqual((self.app.results, self.app.posts), ([], {}))
 
     def test_a_draft_with_no_shots_is_claimed_and_reported_failed(self):
@@ -261,7 +315,7 @@ class Building(unittest.TestCase):
         self.assertNotIn('ISQ-D01', text)
         self.assertEqual(self.app.claims, [])
         code, text = self.go('--dry-run', '--capture', 'MuckIn -shot {shot} -out {out}')
-        self.assertIn('the game capture runs once per shot: MuckIn -shot 1 -out shot-01.mp4 ...', text)
+        self.assertIn('the game capture runs once per shot, the first: MuckIn -shot yard -out shot-01.mp4', text)
 
     def test_clean_deletes_the_built_draft_folder(self):
         self.record()

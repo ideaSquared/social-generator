@@ -129,17 +129,56 @@ Some Wellyboot Games trend drafts ("I'm only staying for one drink", "Copy the p
 That footage can only come from the game on your Windows PC, so these drafts say **Needs game footage** in the app (their
 `buildOn` is `local`) and `pull.py` on the home server never takes them. `trend_build.py` builds them on your PC.
 
-Each of these drafts has a shot list in its content, one line per shot:
+Each of these drafts has a shot list in its content, one line per shot: where it starts and ends in the video (seconds), the
+game's **shot name**, then what happens:
 
 ```
 Shots:
-- 0–3 s: the pig runs from the farmer
-- 3–5 s: the farmer gives up and sits in the mud
+- 0–3 s: paddocks — the pig wallows while the farmer watches
+- 3–5 s: yard — the farmer gives up and sits in the mud
 ```
+
+The shot names the game knows today: `overview` (high sweep across the farm), `fields` (low track along the crops), `orchard`
+(low dolly past the strawberry beds), `yard` (arc round the windmill, barn and silo), `paddocks` (low drift along the pig pen
+and wallow) and `shop` (pass in front of the seed shop). More can be added in the game (`StreamingAssets/Shots/<name>.json`).
 
 The finished video is the clips joined in shot order, each cut to its shot's length, with the draft's hook, beats and close on
 top in the Wellyboot Games style, vertical 1080x1920, **no music**. It goes to the app's **Trends** page like any trend: add the
 trending sound in TikTok and post it by hand.
+
+### Steps (the game records the shots)
+
+The game has a capture mode: run with a shot name, it plays that camera move and writes one 1080x1920 clip. `trend_build.py
+--game` runs it once per shot, for the shot's length rounded up to whole seconds (at least 1). A small game window opens for each
+shot; leave the PC alone until it closes.
+
+1. Once, set where the game and its capture script are. In PowerShell (use your own paths):
+
+   ```
+   setx MUCKIN_EXE "B:\GameDev\game-muck-in\Builds\capture-dev\MuckIn.exe"
+   setx MUCKIN_CAPTURE_SCRIPT "B:\GameDev\game-muck-in\tools\capture-shot.ps1"
+   ```
+
+   `setx` keeps them for every new window; close this window and open a new one. (For this window only:
+   `$env:MUCKIN_EXE = "..."` and `$env:MUCKIN_CAPTURE_SCRIPT = "..."`.)
+2. Set `PUBLISHER_URL` and `PUBLISHER_IMPORT_KEY`, as in set-up step 5 (a **build** key).
+3. See what is waiting: `python trend_build.py --dry-run --game` prints each trend, its text and shots, and the first capture
+   command it would run.
+4. Build and send:
+
+   ```
+   python trend_build.py --game
+   ```
+
+   For each shot it runs
+   `powershell -ExecutionPolicy Bypass -File <MUCKIN_CAPTURE_SCRIPT> -Exe <MUCKIN_EXE> -Shot <name> -Seconds <n> -Out <file>`.
+   `built, sent to Trends` means it is on the Trends page. If a capture fails, the run shows the game's
+   `Capture failed: <reason>` line (for example a shot name the game does not know) and leaves the draft: nothing is sent, and
+   it is offered again after 30 minutes. Fix the draft's shot name in the app, or the game, and run again.
+
+Without `MUCKIN_CAPTURE_SCRIPT` (or not on Windows), `--game` runs the game directly:
+`MuckIn.exe -muckin-capture <name> -muckin-capture-seconds <n> -muckin-capture-out <file>` (the reason for a failure is then only
+in the game's log). `--capture-timeout 900` gives each capture longer than the default 600 seconds.
 
 ### Steps (recording the clips yourself)
 
@@ -151,7 +190,7 @@ trending sound in TikTok and post it by hand.
    ```
 
    For each draft it prints the trend, the sound, the text and the shots, and the files it needs, for example
-   `footage\WB-T01\shot-01.mp4  (3 s: the pig runs from the farmer)`.
+   `footage\WB-T01\shot-01.mp4  (3 s: paddocks — the pig wallows while the farmer watches)`.
 3. Play Muck In and record each shot with **OBS** (Settings > Output > Recording Format: mp4) or **Unity Recorder** (in the
    editor: Window > General > Recorder, Movie, MP4). Any landscape or portrait size works: the middle is cropped to vertical,
    so keep the action in the centre. Record a little longer than the shot; only the start is used.
@@ -163,24 +202,21 @@ trending sound in TikTok and post it by hand.
    python trend_build.py
    ```
 
-   `built, sent to Trends` means it is on the Trends page. A draft whose clips are not all there yet is not taken: the run says
-   exactly which files are missing, and the draft keeps waiting in the app. Run it again when they are there.
+   A draft whose clips are not all there yet is not taken: the run says exactly which files are missing, and the draft keeps
+   waiting in the app. Run it again when they are there.
 
 Your recordings are never deleted. `--clips D:\Recordings` reads them from another folder (`D:\Recordings\<draft key>\`).
 
-### Steps (once the game's capture mode exists)
+### Any other capture command
 
-The game can record the shots itself: `trend_build.py` runs a command once per shot, and the command must write the clip to the
-file it is given. Placeholders: `{key}` the draft key, `{shot}` the shot number (1, 2, ...), `{seconds}` the shot's length,
-`{description}` what the game shows (the text after the times), `{out}` the file to write. For example:
+`--capture "<command>"` runs your own command once per shot; it must write the clip to `{out}`. Placeholders: `{shot}` the shot
+name, `{n}` its number (1, 2, ...), `{seconds}` its length in whole seconds, `{description}` what happens, `{key}` the draft key,
+`{out}` the file to write. Each placeholder is passed as one argument (no shell), so spaces and quotes in it are safe. This is
+the same as `--game`:
 
 ```
-python trend_build.py --capture "C:\Games\MuckIn\MuckIn.exe -batchmode -capture -shot {shot} -seconds {seconds} -scene {description} -out {out}"
+python trend_build.py --capture "B:\GameDev\game-muck-in\Builds\capture-dev\MuckIn.exe -muckin-capture {shot} -muckin-capture-seconds {seconds} -muckin-capture-out {out}"
 ```
-
-Use the options the game's capture mode actually has. Each placeholder is passed as one argument (no shell), so spaces and
-quotes in a description are safe and need no quotes of their own. If the command fails or writes no clip, the run prints what it said and leaves the draft;
-it is offered again after 30 minutes. `--capture-timeout 900` gives each capture longer than the default 600 seconds.
 
 Other options, as in `pull.py`: `--only WB-T01`, `--limit 3`, `--clean` (deletes `out-trends\<key>\` once the app has the post).
 Details are in `docs/publisher.md`, "Game trend videos".

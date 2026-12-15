@@ -1,23 +1,34 @@
 #!/usr/bin/env python3
 """Build the game trend videos that need footage from the owner's PC, and send them to the app's Trends page.
 
+    python trend_build.py --game                           # the game records each shot (MUCKIN_EXE, MUCKIN_CAPTURE_SCRIPT)
     python trend_build.py                                  # footage from footage/<draft key>/ (recorded by hand)
     python trend_build.py --clips D:\\Recordings           # footage from another folder
-    python trend_build.py --capture "MuckIn.exe -capture {key} -shot {shot} -seconds {seconds} -out {out}"
+    python trend_build.py --capture "MuckIn.exe -muckin-capture {shot} -muckin-capture-seconds {seconds} -muckin-capture-out {out}"
     python trend_build.py --dry-run                        # list the waiting game drafts and the footage each needs; claims nothing
     python trend_build.py --only WB-T01 --limit 3 --clean  # as in pull.py
 
 A draft whose "buildOn" is "local" needs game footage (Wellyboot Games: the Unity game Muck In), which only the owner's PC can
-make. pull.py, on the home server, never claims those. This script does, on the PC. For each draft it:
+make. pull.py, on the home server, never claims those. This script does, on the PC. Its content lists the shots:
+
+    Shots:
+    - 0-3 s: paddocks \u2014 the pig wallows while the farmer watches
+    - 3-5 s: yard \u2014 the farmer gives up
+
+Each line is the start and end in the video (seconds), the game's shot name (overview, fields, orchard, yard, paddocks, shop,
+or any other the game knows), then what happens. For each draft it:
 
   1. prints the trend: title, the trending sound and use-by date, the on-screen text and the shot list;
   2. gets one clip per shot from the footage source:
-       --clips DIR (default "footage"): DIR/<draft key>/shot-01.mp4, shot-02.mp4, ... (.mp4, .mov, .mkv, .webm or .avi), recorded by
-         the owner with OBS or Unity Recorder. With no shot-NN files, the first video files in that folder, in name order.
-       --capture "<command>": runs the command once per shot. It must write a clip to {out}. Placeholders: {key} the draft key,
-         {shot} the shot number (1, 2, ...), {seconds} the shot's length, {description} what the game shows, {out} the file to
-         write. Each placeholder is one argument (spaces and quotes in it are safe); no shell is used. This is where the game's
-         capture mode plugs in;
+       --game: runs the game's capture mode once per shot. On Windows, with MUCKIN_CAPTURE_SCRIPT set:
+         powershell -ExecutionPolicy Bypass -File <MUCKIN_CAPTURE_SCRIPT> -Exe <MUCKIN_EXE> -Shot <name> -Seconds <n> -Out <file>
+         Otherwise: <MUCKIN_EXE> -muckin-capture <name> -muckin-capture-seconds <n> -muckin-capture-out <file>.
+         The seconds are the shot's length rounded up to whole seconds (at least 1).
+       --capture "<command>": any command, run once per shot; it must write a clip to {out}. Placeholders: {shot} the shot
+         name, {n} its number (1, 2, ...), {seconds} its whole seconds, {description} what happens, {key} the draft key,
+         {out} the file to write. Each placeholder is one argument (spaces and quotes in it are safe); no shell is used.
+       --clips DIR (the default, "footage"): DIR/<draft key>/shot-01.mp4, shot-02.mp4, ... (.mp4, .mov, .mkv, .webm or .avi),
+         recorded by the owner with OBS or Unity Recorder. With no shot-NN files, the first video files there, in name order;
   3. trims each clip to its shot's length (a clip that is too short holds its last frame, with a warning), joins them, puts
      the draft's on-screen text on top in the Wellyboot Games style, as a vertical 1080x1920 H.264 video with fast start and
      no music (the trending sound is added in TikTok);
@@ -25,17 +36,18 @@ make. pull.py, on the home server, never claims those. This script does, on the 
      lands on the app's Trends page.
 
 Missing footage is not a failure: the script says which files to record and where, and leaves the draft. In the --clips mode a
-draft is only claimed once its clips are all there, so it stays waiting in the app. In the --capture mode a capture that writes
-no clip leaves the draft claimed until its 30 minutes end; then it is offered again.
+draft is only claimed once its clips are all there, so it stays waiting in the app. With --game or --capture a capture that
+fails (its "Capture failed: <reason>" line is shown) or writes no clip leaves the draft claimed until its 30 minutes end; then
+it is offered again.
 
 The on-screen text: the hook, each beat, then the close, each shown for an equal share of the video. "Shots:" lines are never
-shown. The shots must be listed in the content as "Shots:" then one line per shot, "- 0-3 s: the pig runs from the farmer".
+shown.
 
 Settings and exit codes as in pull.py: PUBLISHER_URL, PUBLISHER_IMPORT_KEY (scope "build" or "full"). Exit 0 if every claimed
-draft was built or is waiting for footage (or nothing was waiting), 1 if a draft failed, a capture broke or the app refused
-something, 2 for missing settings or bad options. Work folder: out-trends/ (--out to change it).
+draft was built or is waiting for footage (or nothing was waiting), 1 if a draft failed or the app refused something, 2 for
+missing settings or bad options. Work folder: out-trends/ (--out to change it).
 """
-import argparse, json, os, re, shlex, shutil, socket, subprocess, sys, tempfile, time
+import argparse, collections, json, math, os, re, shlex, shutil, socket, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import motion
@@ -54,14 +66,19 @@ STYLE_BRAND = 'Wellyboot Games'
 VIDEO_EXT = ('.mp4', '.mov', '.mkv', '.webm', '.avi')
 CAPTURE_TIMEOUT = 600               # seconds one capture command may take
 MAX_SHOT = 60                       # seconds: the app's limit for one shot
-PLACEHOLDERS = ('{key}', '{shot}', '{seconds}', '{description}', '{out}')
-SHOT_LINE = re.compile(r'^\s*(?:[-*\u2022]\s*)?(\d+(?:\.\d+)?)\s*(?:s\s*)?[\u2013\u2014-]\s*(\d+(?:\.\d+)?)\s*s?\s*:\s*(.+?)\s*$')
+PLACEHOLDERS = ('{key}', '{shot}', '{n}', '{seconds}', '{description}', '{out}')
+SHOT_LINE = re.compile(r'^\s*(?:[-*\u2022]\s*)?(\d+(?:\.\d+)?)\s*(?:s\s*)?[\u2013\u2014-]\s*(\d+(?:\.\d+)?)\s*s?\s*:\s*'
+                       r'([A-Za-z0-9_-]+)(?:\s*(?:[\u2013\u2014]|\s-)\s*(.*?))?\s*$')
+# One shot: start and end (seconds in the video), the game's shot name (overview, paddocks, ...) and what happens.
+Shot = collections.namedtuple('Shot', 'start end name what')
+GAME_SETTINGS = ('MUCKIN_EXE', 'MUCKIN_CAPTURE_SCRIPT')
+CAPTURE_FAILED = re.compile(r'^\s*Capture failed:.*$', re.M)
 HEADING = re.compile(r'^\s*(Hook|Beats|Close|Shots|Sub|Slides|End|Stat|Label|Quote|By|Footnote on asset|Caption)\s*:', re.I)
 
 
 # ---------------------------------------------------------------- the draft's script
 def shots_of(content):
-    """-> ([(start, end, description)], [problems]). The "Shots:" list: one "start-end s: what the game shows" line per shot."""
+    """-> ([Shot], [problems]). The "Shots:" list: one "start-end s: shot name — what happens" line per shot."""
     shots, problems, inside = [], [], False
     for line in (content or '').replace('\r\n', '\n').split('\n'):
         if HEADING.match(line):
@@ -73,13 +90,13 @@ def shots_of(content):
             continue
         m = SHOT_LINE.match(line)
         if not m:
-            problems.append(f'a shot must read "0-3 s: what the game shows", not {line.strip()!r}')
+            problems.append(f'a shot must read "0-3 s: paddocks \u2014 what happens", not {line.strip()!r}')
             continue
-        start, end, what = float(m.group(1)), float(m.group(2)), m.group(3)
+        start, end, name, what = float(m.group(1)), float(m.group(2)), m.group(3), (m.group(4) or '').strip()
         if not 0 < end - start <= MAX_SHOT:
             problems.append(f'the shot {line.strip()!r} must end after it starts, and last at most {MAX_SHOT} s')
             continue
-        shots.append((start, end, what))
+        shots.append(Shot(start, end, name, what))
     return shots, problems
 
 
@@ -109,7 +126,18 @@ def seconds(value):
 
 
 def length_of(shot):
-    return round(shot[1] - shot[0], 3)
+    """How long the shot is in the video, in seconds."""
+    return round(shot.end - shot.start, 3)
+
+
+def capture_seconds(shot):
+    """How long the game records for a shot: its length rounded up to whole seconds, at least 1."""
+    return max(1, math.ceil(length_of(shot) - 1e-9))
+
+
+def told(shot):
+    """The shot as the owner reads it: "paddocks — the pig wallows"."""
+    return f'{shot.name} \u2014 {shot.what}' if shot.what else shot.name
 
 
 # ---------------------------------------------------------------- footage
@@ -139,7 +167,7 @@ def clips_in(clips_dir, key, shots):
     todo = []
     for n, (shot, have) in enumerate(zip(shots, named), 1):
         if not have:
-            todo.append(f'{folder / f"shot-{n:02d}.mp4"}  ({seconds(length_of(shot))} s: {shot[2]})')
+            todo.append(f'{folder / f"shot-{n:02d}.mp4"}  ({seconds(length_of(shot))} s: {told(shot)})')
     return None, todo
 
 
@@ -174,20 +202,42 @@ def run_capture(args, timeout):
         return -1, f'the command could not start ({type(e).__name__})'
 
 
-def capture(template, key, shots, folder, timeout=CAPTURE_TIMEOUT, runner=run_capture):
-    """Run the capture command for each shot into folder/capture/. -> ([clip per shot], None) or (None, [problems])."""
+def game_command(env, windows=None):
+    """The --game command as template arguments, from MUCKIN_EXE and (on Windows) MUCKIN_CAPTURE_SCRIPT.
+    -> (args, None) or (None, the problem). On Windows with the script: the game repo's tools/capture-shot.ps1, which
+    prints "Capture failed: <reason>" when it fails. Elsewhere, or without the script: the game's own options."""
+    windows = os.name == 'nt' if windows is None else windows
+    exe, script = (env.get('MUCKIN_EXE') or '').strip(), (env.get('MUCKIN_CAPTURE_SCRIPT') or '').strip()
+    if not exe:
+        return None, ('--game needs MUCKIN_EXE, the full path of MuckIn.exe (and on Windows MUCKIN_CAPTURE_SCRIPT, the full '
+                      'path of tools\\capture-shot.ps1 in the game repo). See README, "Game trend videos (on your PC)".')
+    if windows and script:
+        return ['powershell', '-ExecutionPolicy', 'Bypass', '-File', script, '-Exe', exe, '-Shot', '{shot}',
+                '-Seconds', '{seconds}', '-Out', '{out}'], None
+    return [exe, '-muckin-capture', '{shot}', '-muckin-capture-seconds', '{seconds}', '-muckin-capture-out', '{out}'], None
+
+
+def values_for(key, n, shot, out):
+    """The placeholders for one shot. {shot} is the game's shot name; {n} its number; {seconds} whole seconds."""
+    return {'key': key, 'shot': shot.name, 'n': n, 'seconds': capture_seconds(shot), 'description': shot.what, 'out': str(out)}
+
+
+def capture(args, key, shots, folder, timeout=CAPTURE_TIMEOUT, runner=run_capture):
+    """Run the capture command (template arguments) for each shot into folder/capture/.
+    -> ([clip per shot], None) or (None, [problems])."""
     out_dir = Path(folder) / 'capture'
     out_dir.mkdir(parents=True, exist_ok=True)
-    args, clips = split_command(template), []
+    clips = []
     for n, shot in enumerate(shots, 1):
         out = (out_dir / f'shot-{n:02d}.mp4').resolve()
         if out.exists():
             out.unlink()
-        code, text = runner(fill(args, {'key': key, 'shot': n, 'seconds': seconds(length_of(shot)), 'description': shot[2],
-                                        'out': str(out)}), timeout)
+        code, text = runner(fill(args, values_for(key, n, shot, out)), timeout)
         if code != 0 or not out.is_file() or not out.stat().st_size:
+            failed = CAPTURE_FAILED.findall(text or '')
             why = f'it exited with code {code}' if code else 'it wrote no clip'
-            return None, [f'shot {n} ({shot[2]}): the capture command failed, {why}: {pull.tail(text, 4)}']
+            said = failed[-1].strip() if failed else pull.tail(text, 4)
+            return None, [f'shot {n} ({told(shot)}): the capture command failed, {why}: {said}']
         clips.append(out)
     return clips, None
 
@@ -320,7 +370,7 @@ def describe(b, draft, shots):
     for i, text in enumerate(on_screen(draft), 1):
         b.say(f'    text {i}: {text}')
     for n, shot in enumerate(shots, 1):
-        b.say(f'    shot {n}: {seconds(shot[0])}-{seconds(shot[1])} s ({seconds(length_of(shot))} s): {shot[2]}')
+        b.say(f'    shot {n}: {seconds(shot.start)}-{seconds(shot.end)} s ({seconds(length_of(shot))} s): {told(shot)}')
 
 
 def missing_text(key, todo):
@@ -370,7 +420,7 @@ def build_trend(b, draft):
     for n, (clip, length) in enumerate(zip(clips, lengths), 1):
         have = probe(clip)
         if have is None:
-            bad.append(f'    {clip}  is not a video ffmpeg can read: record shot {n} again ({shots[n - 1][2]})')
+            bad.append(f'    {clip}  is not a video ffmpeg can read: record shot {n} again ({told(shots[n - 1])})')
         elif have + 0.05 < length:
             messages.append(pull.message('warning', 'footage', f'shot {n} is {have:.1f} s but should be {seconds(length)} s, '
                                                               'so its last frame is held to fill it'))
@@ -404,7 +454,7 @@ def build_trend(b, draft):
     pull.write_sheet(sheet, row)
     entry = dict(asset=key, brand=row['Brand'], title=row['Title'], folder=str(out.relative_to(folder)).replace(os.sep, '/'),
                  frames=len(texts), video=True, text=texts, footnote='', cover=(out / 'cover.png').is_file(),
-                 shots=[{'from': s[0], 'to': s[1], 'shows': s[2]} for s in shots])
+                 shots=[{'from': s.start, 'to': s.end, 'name': s.name, 'shows': s.what} for s in shots])
     (folder / 'manifest.json').write_text(json.dumps([entry], indent=1, ensure_ascii=False), encoding='utf-8')
     written, skipped, _ = package.run(folder, sheet, {key})
     if not written:
@@ -483,10 +533,9 @@ def run(url, key, work=WORK, limit=pull.DEFAULT_LIMIT, only=None, dry_run=False,
                 describe(b, d, shots)
                 for p in problems:
                     say(f'    problem: {p}')
-                if command:
-                    say('    the game capture runs once per shot: ' + ' '.join(fill(split_command(command), {'key': d.get('key'), 'shot': 1,
-                        'seconds': seconds(length_of(shots[0])) if shots else 0, 'description': shots[0][2] if shots else '',
-                        'out': 'shot-01.mp4'})) + ' ...')
+                if command and shots:
+                    say('    the game capture runs once per shot, the first: '
+                        + ' '.join(fill(command, values_for(d.get('key'), 1, shots[0], 'shot-01.mp4'))))
                 elif shots and not problems:
                     ok, lines = ready(b, d)
                     say(f'    footage ready in {Path(clips) / d.get("key")}' if ok else '\n'.join(['    footage missing, record:'] + lines[1:]))
@@ -563,11 +612,14 @@ def run(url, key, work=WORK, limit=pull.DEFAULT_LIMIT, only=None, dry_run=False,
     return 1 if counts['failed'] or counts['problem'] or stopped else 0
 
 
-def main(argv=None, env=None, transport=pp.urllib_transport, sleep=time.sleep, overlay=chrome_overlay, capture_runner=run_capture):
+def main(argv=None, env=None, transport=pp.urllib_transport, sleep=time.sleep, overlay=chrome_overlay, capture_runner=run_capture,
+         windows=None):
     env = os.environ if env is None else env
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--clips', default=CLIPS, help=f'folder with one subfolder of clips per draft key (default: {CLIPS})')
     ap.add_argument('--capture', default='', help='command run once per shot to record it; placeholders ' + ' '.join(PLACEHOLDERS))
+    ap.add_argument('--game', action='store_true',
+                    help='record each shot with the game\'s capture mode (settings MUCKIN_EXE and, on Windows, MUCKIN_CAPTURE_SCRIPT)')
     ap.add_argument('--capture-timeout', type=int, default=CAPTURE_TIMEOUT, help=f'seconds one capture may take (default {CAPTURE_TIMEOUT})')
     ap.add_argument('--limit', type=int, default=pull.DEFAULT_LIMIT, help=f'claim at most this many drafts, 1 to {pull.MAX_LIMIT}')
     ap.add_argument('--only', default='', help='comma-separated draft keys: build just these')
@@ -577,13 +629,19 @@ def main(argv=None, env=None, transport=pp.urllib_transport, sleep=time.sleep, o
     a = ap.parse_args(argv)
     if not 1 <= a.limit <= pull.MAX_LIMIT:
         print(f'error: --limit must be from 1 to {pull.MAX_LIMIT}', file=sys.stderr); return 2
-    command = a.capture.strip() or None
-    if command:
+    command = None
+    if a.game and a.capture.strip():
+        print('error: use --game or --capture, not both', file=sys.stderr); return 2
+    if a.game:
+        command, problem = game_command(env, windows)
+        if problem:
+            print(f'error: {problem}', file=sys.stderr); return 2
+    elif a.capture.strip():
         try:
-            parts = split_command(command)
+            command = split_command(a.capture.strip())
         except ValueError as e:
             print(f'error: --capture is not a command I can read ({e})', file=sys.stderr); return 2
-        if not parts or '{out}' not in command:
+        if not command or not any('{out}' in part for part in command):
             print('error: --capture must write each clip to {out}, for example: --capture "MuckIn.exe -shot {shot} -out {out}"',
                   file=sys.stderr); return 2
     if a.capture_timeout < 1:

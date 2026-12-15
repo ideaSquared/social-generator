@@ -120,16 +120,24 @@ it as **Needs game footage**, with its shot list. `pull.py` never claims it (it 
 such drafts but does not list them as waiting). `trend_build.py` builds it on the PC, with the same settings as `pull.py`.
 
 Its content has the usual `Hook:`, `Beats:` and `Close:` (the text on screen) and a `Shots:` list, one line per shot:
-`- 0–3 s: the pig runs from the farmer` (start and end in seconds, then what the game shows). For each draft:
+`- 0–3 s: paddocks — the pig wallows` (start and end in the video in seconds, the game's shot name, then what happens). The
+shot names the game knows today are `overview`, `fields`, `orchard`, `yard`, `paddocks` and `shop`. For each draft:
 
-1. **Footage.** One clip per shot, from one of two sources:
+1. **Footage.** One clip per shot, from one of three sources:
+   - `--game`: the game's capture mode, once per shot, recording the shot's length rounded up to whole seconds (at least 1).
+     Settings: `MUCKIN_EXE` (MuckIn.exe) and, on Windows, `MUCKIN_CAPTURE_SCRIPT` (the game repo's `tools\capture-shot.ps1`).
+     With both on Windows it runs `powershell -ExecutionPolicy Bypass -File <script> -Exe <exe> -Shot <name> -Seconds <n>
+     -Out <file>`; otherwise `<exe> -muckin-capture <name> -muckin-capture-seconds <n> -muckin-capture-out <file>`. The script
+     exits 1 with one line `Capture failed: <reason>`, which is shown; the draft is left as below. A missing `MUCKIN_EXE` is a
+     setting error (exit 2).
    - `--clips DIR` (default `footage`): `DIR/<key>/shot-01.mp4`, `shot-02.mp4`, ... (`.mp4`, `.mov`, `.mkv`, `.webm`, `.avi`),
      recorded by hand. With no `shot-NN` files at all, the first video files in the folder, in name order (`take 2` before
      `take 10`). Before claiming, the run lists the waiting `local` drafts (`GET /drafts?state=queued`) and claims only those
      whose clips are all there (`keys` and `buildOn: "local"`). For the others it prints each missing file with its length and
      description; they are not claimed and stay waiting in the app.
    - `--capture "<command>"`: the drafts are claimed (`buildOn: "local"`), then the command is run once per shot with
-     `{key}`, `{shot}` (1, 2, ...), `{seconds}`, `{description}` and `{out}` filled in; it must write the clip to `{out}`
+     `{shot}` (the shot name), `{n}` (1, 2, ...), `{seconds}` (whole seconds, as for `--game`), `{description}`, `{key}` and
+     `{out}` filled in; it must write the clip to `{out}`
      (`out-trends/<key>/capture/shot-NN.mp4`). The template is split into arguments first and each placeholder is filled inside
      its own argument, so no shell is involved. A command that fails, takes longer than `--capture-timeout` (600 s) or writes
      nothing leaves the draft: nothing is reported, and the claim runs out after 30 minutes, so it is offered again.
@@ -146,7 +154,7 @@ Its content has the usual `Hook:`, `Beats:` and `Close:` (the text on screen) an
 | What you see | Meaning |
 |---|---|
 | `waiting for footage. Record these clips ...` | The listed files are missing. Record them and run again. Nothing was claimed or sent |
-| `waiting for footage: the game capture did not make every clip` | The capture command failed; its last lines are shown. The draft is offered again after 30 minutes |
+| `waiting for footage: the game capture did not make every clip` | The capture failed; its `Capture failed:` line (or its last lines) is shown. The draft is offered again after 30 minutes |
 | `built, sent to Trends, to post by hand with its sound` | On the Trends page |
 | `failed, not sent` | The draft has no usable `Shots:` list, is not a video, or ffmpeg failed. The app has the reasons |
 
