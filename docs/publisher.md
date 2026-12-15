@@ -28,7 +28,24 @@ It is optional. Without the two settings below, `week.py` and `automate.py` skip
 |---|---|
 | Card | The packaged card image from the Instagram folder, or from the first platform's folder if there is no Instagram one. The app turns the PNG into a JPEG |
 | Text post | The product shot named in **Check before posting** (`Post with the image <file>`), if the file is in `out/product-shots`. Otherwise none |
-| Carousel, video | None. The app cannot store these files yet, so the owner posts them by hand. The text and the planned slot are the reminder |
+| Carousel | Every slide image, in slide order, up to 10 (the first is the cover). The app posts it itself to Instagram, to a linked Facebook Page and to a Discord channel with a webhook; every other account is posted by hand. See "Carousel slides" below |
+| Video | None. The app does not store video files yet, so the owner posts these by hand. The text and the planned slot are the reminder |
+
+### Carousel slides
+
+The slides are the numbered PNGs `package.py` writes: `out/posts/<Brand>/<Platform>/<AssetID>/<AssetID>_<Platform>_01.png`,
+`_02.png`, and so on. The step uses the **Instagram** folder's numbered PNGs if there are any, otherwise the first other
+platform folder that has some. LinkedIn is never used for this: it has only a PDF. The files are put in number order (so `_2`
+comes before `_10`), uploaded one at a time in that order, and sent together with the post.
+
+- More than 10 slides: the first 10 are sent. The app keeps at most 10 images in a post. The step says which files were not sent.
+- No slide images found: none are sent, the step says so, and the app treats the post as posted by hand.
+- One slide: it is sent as a single image, which the app also treats as by hand.
+- If one slide is refused (too large, interlaced or too big a PNG, or the network fails), that post is `refused` with the app's
+  message and the slide's file name, and the run carries on with the next post. Nothing is remembered for it, so it is tried again.
+- A carousel that was sent earlier, before slides were sent, counts as changed. It is sent again once, and the owner sees it as
+  an update (or, if already approved, it goes back to waiting for approval). After that it is `unchanged` until a slide, the
+  order, or the text changes.
 
 ## Set up (once)
 
@@ -67,7 +84,7 @@ It is optional. Without the two settings below, `week.py` and `automate.py` skip
    python publisher_push.py posts.csv --out out --dry-run
    ```
 
-   Each post shows its key, brand, campaign, format, slot, the length of each caption and the image it would upload. A
+   Each post shows its key, brand, campaign, format, slot, the length of each caption and the image or images it would upload (a carousel lists each slide file, in order). A
    post marked `would not be sent again` is the same as last time.
 
 3. Send them.
@@ -87,7 +104,7 @@ every post again, even if it is the same as last time.
 |---|---|
 | `created` | New in the app. It is waiting for approval |
 | `updated` | The post was waiting for approval (or was rejected) and now has the new content |
-| `unchanged` | Same content as last time. Nothing was done. Either this tool remembered it, or the app compared it and found no change |
+| `unchanged` | Same content as last time (every image and its order included). Nothing was done. Either this tool remembered it, or the app compared it and found no change |
 | `reopened for approval` | The post was approved but not yet published. The new content replaced the old, the approval was cleared, any schedule was removed, and the owner has to approve it again |
 | `refused` | The app said no. The reason is printed under the post. Nothing was changed there |
 | `errored` | The app failed (a 5xx) three times in a row. Run it again later |
@@ -120,14 +137,14 @@ A post made in the app's composer is never touched, even if its code is the same
 
 ## Where it keeps its notes
 
-`out/.publisher.json` holds, for each post key, a hash of what was sent and the outcome. It never holds the key or any
+`out/.publisher.json` holds, for each post key, a hash of what was sent (the text, and the bytes of every image in order) and the outcome. It never holds the key or any
 text from the sheet. A post whose hash matches is not sent again, which keeps `week.py` and `automate.py` quick. If you
 delete a post in the app and want it back, run with `--force` or delete the file. Changing `PUBLISHER_URL` starts again.
 
 ## What is not sent yet
 
-1. Carousel slides, the carousel PDF and video files. The app stores one image per post. Those posts arrive as reminders
-   with the text and the planned slot, and the owner posts them by hand.
+1. The carousel PDF (LinkedIn) and video files. Those posts arrive as reminders with the text and the planned slot, and the
+   owner posts them by hand. Carousel slides beyond the tenth are not sent.
 2. A choice of account when a brand has two accounts on one platform. Those posts are refused until the app has one.
 3. Removing a post from the app when its row leaves the sheet. Do that in the app.
 4. The sheet's **Status**, **Tags** and **Music** columns.
