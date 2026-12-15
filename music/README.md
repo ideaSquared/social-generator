@@ -23,7 +23,7 @@ other licence out of git: put it in another folder and set `MUSIC_DIR` to that f
 
 ## The tracks
 
-All fifteen are by HoliznaCC0. Each was downloaded from the artist's own collection on OpenGameArt, whose page says
+The AdoptDontShop, CreatrGrid and ideaSquared tracks are by HoliznaCC0 (the Wellyboot Games ones are listed further down). Each was downloaded from the artist's own collection on OpenGameArt, whose page says
 "License(s): CC0" and "This music is public domain Cc0, so use it how you want!". Each also has its own page on
 Free Music Archive, linked in the last column, which gives the licence as CC0 1.0 Universal and marks the track as
 instrumental and not AI-generated. The pages were read on 27 November 2026.
@@ -45,6 +45,22 @@ instrumental and not AI-generated. The pages were read on 27 November 2026.
 | `ideaSquared/morning-coffee.mp3` | Morning Coffee | [Lo-Fi And Chill (Collection)](https://opengameart.org/content/lo-fi-and-chill-collection), file `lo-fi_and_chill_lofi_collection_2.zip` | [CC0 1.0 Universal](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/morning-coffee/) |
 | `ideaSquared/something-in-the-air.mp3` | Something In the Air | [Lo-Fi And Chill (Collection)](https://opengameart.org/content/lo-fi-and-chill-collection), file `lo-fi_and_chill_lofi_collection_3.zip` | [CC0 1.0 Universal](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/something-in-the-air/) |
 | `ideaSquared/vintage.mp3` | Vintage | [Lo-Fi And Chill (Collection)](https://opengameart.org/content/lo-fi-and-chill-collection), file `lo-fi_and_chill_lofi_collection_2.zip` | [CC0 1.0 Universal](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/vintagemp3/) |
+
+### Wellyboot Games
+
+These six are the soundtrack of the game Muck In, copied from `B:\GameDev\game-muck-in\Assets\MuckIn\Audio`, where each pack has
+a `LICENSE.txt` recording its licence. Both packs give their licence as "Creative Commons Zero v1.0 Universal" on the itch.io
+page. Blue Lava's own contents PDF says "Release music files to Public Domain (Creative Commons CC0)", with the "Blue Lava Music"
+brand, logo and visuals reserved, so do not use the name or logo on an asset.
+
+| File | Title | Pack | Licence |
+|---|---|---|---|
+| `Wellyboot Games/firefly-stream.mp3` | Firefly Stream | [Melodic Autumn, by Blue Lava](https://blue-lava.itch.io/melodic-autumn-free-music-pack) | CC0 1.0 Universal |
+| `Wellyboot Games/falling-leaf-path.mp3` | Falling Leaf Path / Autumnly Town | [Melodic Autumn, by Blue Lava](https://blue-lava.itch.io/melodic-autumn-free-music-pack) | CC0 1.0 Universal |
+| `Wellyboot Games/autumn-valley.mp3` | Autumn Valley | [Melodic Autumn, by Blue Lava](https://blue-lava.itch.io/melodic-autumn-free-music-pack) | CC0 1.0 Universal |
+| `Wellyboot Games/misty-clearing.mp3` | Misty Clearing | [Melodic Autumn, by Blue Lava](https://blue-lava.itch.io/melodic-autumn-free-music-pack) | CC0 1.0 Universal |
+| `Wellyboot Games/cozy-fall-shop.mp3` | Cozy Fall Shop | [Melodic Autumn, by Blue Lava](https://blue-lava.itch.io/melodic-autumn-free-music-pack) | CC0 1.0 Universal |
+| `Wellyboot Games/an-evening-at-the-bar.mp3` | An Evening at the Bar | [Pelican Breeze: The Cozy Farm Music Pack, by Agavius](https://agavius.itch.io/pelicanbreeze) | CC0 1.0 Universal |
 
 Each file is the first 100 seconds of the original, re-encoded as a 128 kbit/s MP3 with its tags removed.
 The longest video so far is about 26 seconds, so the rest of each track is never needed.
