@@ -18,7 +18,7 @@ W, H, FPS = 1080, 1920, 30
 SS = 2                      # internal supersampling factor for the push-in
 ZOOM = 0.03                 # 100% -> 103% over each frame's duration
 BAR_H = 10
-ACCENTS = {'AdoptDontShop': '#dc1a45', 'ideaSquared': '#e8911a', 'CreatrGrid': '#7c3aed'}
+ACCENTS = {'AdoptDontShop': '#dc1a45', 'ideaSquared': '#e8911a', 'CreatrGrid': '#7c3aed', 'Wellyboot Games': '#f2b632'}
 DEFAULT_ACCENT = '#dc1a45'
 STYLES = {
     'calm': {'duration': 0.35, 'transitions': ['fade']},

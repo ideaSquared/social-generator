@@ -13,7 +13,7 @@ same formula as `render.py` (title 2.8 s, end 3.4 s, beats `max(2.4, min(5.2, 1.
 ## What it adds
 
 - Progress bar: 10 px along the top edge in the brand accent colour (AdoptDontShop #dc1a45,
-  ideaSquared #e8911a, CreatrGrid #7c3aed) over a faint white track, filling across the whole video.
+  ideaSquared #e8911a, CreatrGrid #7c3aed, Wellyboot Games #f2b632) over a faint white track, filling across the whole video.
 - Push-in: each frame scales from 100% to 103% about its centre. The frame is supersampled 2x and
   scaled with a per-frame time expression, then cropped and downsampled, which avoids zoompan jitter.
   Content within about 30 px of the edge can be trimmed; render.py keeps text and the footnote well inside that.

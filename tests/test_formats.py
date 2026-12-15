@@ -37,3 +37,20 @@ class FrameTests(unittest.TestCase):
         for b in render.T:
             for k in ('tcard', 'scard', 'qcard'): self.assertIn(k, render.T[b])
 if __name__ == '__main__': unittest.main()
+
+class BrandTemplateTests(unittest.TestCase):
+    def test_every_checked_brand_has_every_template(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'checks'))
+        import claims_check
+        need = {'css', 'gcover', 'gslide', 'gend', 'vtitle', 'vbeat', 'vend', 'tcard', 'scard', 'qcard'}
+        for brand in claims_check.BRANDS:
+            self.assertIn(brand, render.T)
+            self.assertTrue(need <= set(render.T[brand]), brand)
+
+    def test_wellyboot_templates_return_html(self):
+        t = render.T['Wellyboot Games']
+        for html in (t['gcover']('Meet the studio', 'Sub', 1080, 1350), t['gslide'](0, 3, 'Head', 'Body', 1080, 1350),
+                     t['gend']('Follow along.', 1080, 1350), t['vtitle']('Hook', 1080, 1920), t['vbeat'](0, 3, 'Beat', 1080, 1920),
+                     t['vend']('Close', 1080, 1920), t['tcard']('Text', 1080, 1350), t['scard']('12', 'label', 1080, 1350),
+                     t['qcard']('Quote', 'By', 1080, 1350)):
+            self.assertIn('#13261b', html)

@@ -153,6 +153,37 @@ def cg_vbeat(i,n,t,w,h):
     return cg_bg()+f'<div class="cap" style="position:absolute;left:96px;top:300px;font-size:30px">{i+1} of {n}</div><div style="position:absolute;right:96px;top:286px">{cg_mark(64,"b")}</div><div style="position:absolute;left:96px;right:110px;top:420px;bottom:420px;display:flex;flex-direction:column;justify-content:center;gap:48px"><div style="font-weight:700;font-size:200px;line-height:.9;letter-spacing:-.04em;background:linear-gradient(135deg,#7C3AED,#EC4899);-webkit-background-clip:text;color:transparent;width:fit-content">{i+1}</div><h1 style="font-size:{sz}px;text-wrap:balance">{esc(t)}</h1></div><div style="position:absolute;left:96px;bottom:260px;display:flex;gap:12px">{dots(i,n)}</div>'
 T['CreatrGrid']=dict(css=CG_CSS,gcover=cg_gcover,gslide=cg_gslide,gend=lambda t,w,h:cg_end(t,w,h,300 if h<1500 else 420),vtitle=cg_vtitle,vbeat=cg_vbeat,vend=lambda t,w,h:cg_end(t,w,h,420))
 
+# ---------- Wellyboot Games templates (tokens from the design system: G:\ideasquared\Design Systems\Wellyboot Games, studio theme)
+WB_BG,WB_SURF,WB_TX,WB_MUTED,WB_ACC,WB_MUD,WB_TILE='#13261b','#1d3a29','#f6f1e4','#9fb3a6','#f2b632','#6b4a2f','#f6f1e4'
+def wb_mark(size):
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="{size}" height="{size}"><path d="M30 14 Q30 10 34 10 H56 Q60 10 60 14 V58 Q60 62 64 63 L80 67 Q88 69 88 77 V82 H26 V70 Q26 66 28 62 Z" fill="#2f7d4a"/><rect x="28" y="10" width="34" height="10" rx="3" fill="#f2b632"/><rect x="22" y="80" width="70" height="9" rx="3" fill="#13261b"/><path d="M36 26 V54" stroke="#4fa36a" stroke-width="5" stroke-linecap="round"/><circle cx="18" cy="88" r="4" fill="#6b4a2f"/><circle cx="96" cy="86" r="3" fill="#6b4a2f"/><circle cx="12" cy="80" r="2.5" fill="#6b4a2f"/></svg>'
+def wb_tile(s): return f'<div style="width:{s}px;height:{s}px;border-radius:22%;background:{WB_TILE};display:flex;align-items:center;justify-content:center;flex:none">{wb_mark(int(s*.8))}</div>'
+def wb_lock(s,fs): return f'<div style="display:flex;align-items:center;gap:{int(s*.3)}px">{wb_tile(s)}<span class="wd" style="font-size:{fs}px;color:{WB_TX}">Wellyboot Games</span></div>'
+WB_CSS='.wd,h1{font-family:"Arial Black","Inter Tight","Helvetica Neue",Arial,sans-serif;font-weight:900;letter-spacing:0}.wl{font-family:"Helvetica Neue",Arial,"Inter",sans-serif;font-weight:700;letter-spacing:.12em;text-transform:uppercase}p{font-family:"Helvetica Neue",Arial,"Inter",sans-serif}'
+def wb_bg(w,h,mark=True):
+    splat=''.join(f'<div style="position:absolute;left:{int(w*x)}px;top:{int(h*y)}px;width:{r}px;height:{r}px;border-radius:50%;background:{WB_MUD};opacity:.55"></div>' for x,y,r in ((.07,.9,34),(.13,.94,18),(.91,.08,26),(.86,.13,14),(.95,.88,20)))
+    big=f'<div style="position:absolute;left:{int(w*.5)}px;top:{int(h*.04)}px;opacity:.08">{wb_mark(int(w*.75))}</div>' if mark else ''
+    return f'<div style="position:absolute;inset:0;background:{WB_BG}"></div>{big}{splat}'
+def wb_rule(): return f'<div style="width:120px;height:10px;border-radius:999px;background:{WB_ACC};flex:none"></div>'
+def wb_gcover(t,sub,w,h):
+    sz=pick(t,[(24,128),(40,108),(64,88),(100,74),(999,62)])
+    return wb_bg(w,h)+f'<div class="wl" style="position:absolute;left:96px;top:{S(h,110,260)}px;color:{WB_ACC};font-size:26px">From the studio</div><div style="position:absolute;left:96px;width:{w-260}px;top:{S(h,250,400)}px;bottom:{S(h,300,420)}px;display:flex;flex-direction:column;justify-content:center;gap:44px"><h1 style="font-size:{sz}px;line-height:1.05;color:{WB_TX};text-wrap:balance">{esc(t)}</h1>{wb_rule()}'+(f'<p style="font-size:42px;line-height:1.3;color:{WB_MUTED}">{esc(sub)}</p>' if sub else '')+f'</div><div style="position:absolute;left:96px;bottom:{S(h,96,300)}px">{wb_lock(72,34)}</div><div class="wl" style="position:absolute;right:96px;bottom:{S(h,118,322)}px;font-size:22px;color:{WB_MUTED}">Swipe</div>'
+def wb_gslide(i,n,head,body,w,h):
+    hs=pick(head or '',[(14,150),(26,116),(44,88),(999,70)]) if head else 0
+    bs=pick(body,[(90,54),(150,46),(220,40),(999,36)]) if head else pick(body,[(60,84),(110,70),(170,58),(999,48)])
+    prog=''.join(f'<div style="flex:1;height:8px;border-radius:999px;background:{WB_ACC if j<=i else WB_SURF}"></div>' for j in range(n))
+    inner=(f'<h1 style="font-size:{hs}px;line-height:1.05;color:{WB_TX};text-wrap:balance">{esc(head)}</h1>' if head else '')+wb_rule()
+    bst=f'font-weight:400;color:{WB_MUTED}' if head else f'font-weight:700;color:{WB_TX}'
+    return wb_bg(w,h,False)+f'<div style="position:absolute;left:96px;right:96px;top:{S(h,96,250)}px;display:flex;justify-content:space-between;align-items:center"><span class="wl" style="color:{WB_ACC};font-size:24px">{(str(i+1)+" of "+str(n)) if n>1 else "From the studio"}</span>{wb_tile(64)}</div><div style="position:absolute;left:96px;right:110px;top:{S(h,240,400)}px;bottom:{S(h,240,420)}px;display:flex;flex-direction:column;justify-content:center;gap:42px">{inner}<p style="font-size:{bs}px;line-height:1.3;{bst};text-wrap:pretty">{esc(body)}</p></div><div style="position:absolute;left:96px;right:96px;bottom:{S(h,120,330)}px;display:flex;gap:12px">{prog}</div>'
+def wb_end(text,w,h,ptop):
+    return wb_bg(w,h)+f'<div style="position:absolute;left:96px;right:130px;top:{ptop}px;bottom:{ptop+140}px;display:flex;flex-direction:column;justify-content:center;gap:64px"><h1 style="font-size:{pick(text,[(30,96),(60,80),(110,66),(999,56)])}px;line-height:1.08;color:{WB_TX};text-wrap:balance">{esc(text)}</h1><p style="font-size:40px;color:{WB_ACC}">Games with mud on their boots.</p>{wb_lock(96,44)}</div>'
+def wb_vtitle(t,w,h):
+    sz=pick(t,[(30,132),(50,112),(80,92),(120,78),(999,66)])
+    return wb_bg(w,h)+f'<div class="wl" style="position:absolute;left:96px;top:300px;color:{WB_ACC};font-size:30px">Wellyboot Games</div><div style="position:absolute;left:96px;width:{w-240}px;top:420px;bottom:420px;display:flex;flex-direction:column;justify-content:center;gap:56px"><h1 style="font-size:{sz}px;line-height:1.05;color:{WB_TX};text-wrap:balance">{esc(t)}</h1>{wb_rule()}</div>'
+def wb_vbeat(i,n,t,w,h):
+    sz=pick(t,[(30,104),(55,88),(90,74),(140,62),(999,54)])
+    return wb_bg(w,h,False)+f'<div class="wl" style="position:absolute;left:96px;top:300px;color:{WB_MUTED};font-size:30px">{i+1} of {n}</div><div class="wd" style="position:absolute;left:88px;top:380px;font-size:300px;line-height:1;color:{WB_ACC}">{i+1}</div><div style="position:absolute;left:96px;right:120px;top:760px;bottom:300px;display:flex;flex-direction:column;gap:48px">{wb_rule()}<h1 style="font-size:{sz}px;line-height:1.1;color:{WB_TX};text-wrap:balance">{esc(t)}</h1></div>'
+T['Wellyboot Games']=dict(css=WB_CSS,gcover=wb_gcover,gslide=wb_gslide,gend=lambda t,w,h:wb_end(t,w,h,300 if h<1500 else 420),vtitle=wb_vtitle,vbeat=wb_vbeat,vend=lambda t,w,h:wb_end(t,w,h,420),cta='Get stuck in.')
 # ---------- single-image cards (Text / Stat / Quote), 1080x1350
 def paras(t): return '<br><br>'.join(esc(p) for p in t.split('\n') if p.strip())
 def fit_stat(stat,w,k,cap=360): return min(cap,int((w-192)/(k*max(len(stat),1))))
@@ -183,7 +214,16 @@ def cg_scard(stat,label,w,h):
 def cg_qcard(quote,by,w,h):
     sz=pick(quote,[(60,92),(110,76),(180,64),(280,54),(999,44)])
     return cg_bg()+f'<div style="position:absolute;left:96px;top:90px;font-weight:700;font-size:340px;line-height:1;background:linear-gradient(135deg,#7C3AED,#EC4899);-webkit-background-clip:text;color:transparent;height:200px;overflow:hidden;width:fit-content">“</div><div style="position:absolute;left:96px;right:110px;top:320px;bottom:260px;display:flex;flex-direction:column;justify-content:center;gap:48px"><h1 style="font-weight:700;font-size:{sz}px;line-height:1.2;text-wrap:pretty">{paras(quote)}</h1>'+(f'<div class="cap" style="font-size:28px">{esc(by)}</div>' if by else '')+f'</div><div style="position:absolute;left:96px;bottom:96px">{cg_lock(56,38,"l")}</div>'
-for _b,_f in (('ideaSquared',(isq_tcard,isq_scard,isq_qcard)),('AdoptDontShop',(ads_tcard,ads_scard,ads_qcard)),('CreatrGrid',(cg_tcard,cg_scard,cg_qcard))): T[_b].update(tcard=_f[0],scard=_f[1],qcard=_f[2])
+def wb_tcard(text,w,h):
+    sz=pick(text,[(80,76),(160,62),(260,52),(999,44)])
+    return wb_bg(w,h,False)+f'<div style="position:absolute;left:96px;right:96px;top:96px;display:flex;justify-content:space-between;align-items:center"><span class="wl" style="color:{WB_ACC};font-size:24px">From the studio</span>{wb_tile(64)}</div><div style="position:absolute;left:96px;right:110px;top:220px;bottom:250px;display:flex;flex-direction:column;justify-content:center;gap:48px">{wb_rule()}<p style="font-weight:700;font-size:{sz}px;line-height:1.2;color:{WB_TX};text-wrap:pretty">{paras(text)}</p></div><div style="position:absolute;left:96px;bottom:96px">{wb_lock(64,30)}</div>'
+def wb_scard(stat,label,w,h):
+    sz=fit_stat(stat,w,.78,300); ls=pick(label,[(60,50),(120,42),(999,36)])
+    return wb_bg(w,h)+f'<div class="wl" style="position:absolute;left:96px;top:110px;color:{WB_ACC};font-size:26px">From the studio</div><div style="position:absolute;left:96px;right:96px;top:250px;bottom:300px;display:flex;flex-direction:column;justify-content:center;gap:44px"><div class="wd" style="font-size:{sz}px;line-height:1;color:{WB_ACC};white-space:nowrap">{esc(stat)}</div>{wb_rule()}<p style="font-size:{ls}px;line-height:1.3;color:{WB_TX};text-wrap:balance">{esc(label)}</p></div><div style="position:absolute;left:96px;bottom:96px">{wb_lock(72,34)}</div>'
+def wb_qcard(quote,by,w,h):
+    sz=pick(quote,[(80,70),(160,58),(260,48),(999,42)])
+    return wb_bg(w,h,False)+f'<div class="wd" style="position:absolute;left:88px;top:110px;font-size:300px;line-height:1;color:{WB_ACC};height:200px;overflow:hidden">“</div><div style="position:absolute;left:96px;right:110px;top:330px;bottom:260px;display:flex;flex-direction:column;justify-content:center;gap:52px"><p style="font-weight:700;font-size:{sz}px;line-height:1.2;color:{WB_TX};text-wrap:pretty">{paras(quote)}</p>'+(f'<div class="wl" style="color:{WB_MUTED};font-size:26px">{esc(by)}</div>' if by else '')+f'</div><div style="position:absolute;left:96px;bottom:96px">{wb_lock(64,30)}</div>'
+for _b,_f in (('ideaSquared',(isq_tcard,isq_scard,isq_qcard)),('AdoptDontShop',(ads_tcard,ads_scard,ads_qcard)),('CreatrGrid',(cg_tcard,cg_scard,cg_qcard)),('Wellyboot Games',(wb_tcard,wb_scard,wb_qcard))): T[_b].update(tcard=_f[0],scard=_f[1],qcard=_f[2])
 CARD_FORMATS={'text card':'text','stat card':'stat','quote card':'quote'}
 
 # ---------- sheet -> frames (no AI: the sheet is the only input)
