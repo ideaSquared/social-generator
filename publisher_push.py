@@ -620,8 +620,11 @@ def show_check(who, use, say):
 
 # ---------------------------------------------------------------- the run
 def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run=False, check=False,
-        transport=urllib_transport, sleep=time.sleep, say=None):
-    """Returns the exit code: 0 all good, 1 something was refused or failed."""
+        transport=urllib_transport, sleep=time.sleep, say=None, outcomes=None):
+    """Returns the exit code: 0 all good, 1 something was refused or failed.
+
+    `outcomes`, if given, is a list that gets one (key, word, [lines]) per post as it is dealt with, where word is a key of WORDS
+    ('created', 'refused', 'skipped', 'not sent', ...) and the lines are the ones printed under the post. pull.py reads it."""
     say = say or Say(key or '')
     with open(csv_path, newline='', encoding='utf-8-sig') as f:
         rows = list(csv.DictReader(f))
@@ -808,17 +811,24 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
         if aborted:
             counts['not sent'] = len(posts) - index
             say(f'{p.key}  not sent')
+            if outcomes is not None:
+                outcomes.append((p.key, 'not sent', [aborted]))
             break
         counts[word] = counts.get(word, 0) + 1
         say(f'{p.key}  {WORDS[word]}  ({", ".join(p.platforms)})')
-        for line in [d for d in detail if d] + [f'note: {n}' for n in p.notes]:
+        lines = [d for d in detail if d] + [f'note: {n}' for n in p.notes]
+        for line in lines:
             say(f'    {line}')
+        if outcomes is not None:
+            outcomes.append((p.key, word, lines))
         if word in ('refused', 'errored'):
             refused.append(p.key)
     if aborted:
         say(aborted)
     for k, reason in skipped:
         say(f'{k}  skipped: {reason}')
+        if outcomes is not None:
+            outcomes.append((k, 'skipped', [reason]))
     counts['skipped'] = len(skipped)
     shown = [f'{counts[w]} {WORDS[w]}' for w in ('created', 'updated', 'unchanged', 'reopened_for_approval', 'refused', 'errored',
                                                   'not sent', 'skipped') if counts.get(w)]
@@ -829,6 +839,19 @@ def run(csv_path, out_dir, url, key, only=None, brand=None, force=False, dry_run
         shown.append(f'{images_sent} image{"s" if images_sent != 1 else ""} sent')
     say(f'\nSent to {url}: ' + ', '.join(shown) if shown else '\nNothing to send.')
     return 1 if refused or aborted else 0
+
+
+def settings_problem(url, key):
+    """The plain-English problem with PUBLISHER_URL / PUBLISHER_IMPORT_KEY, or None when both are usable."""
+    missing = [n for n, v in (('PUBLISHER_URL', url), ('PUBLISHER_IMPORT_KEY', key)) if not v]
+    if missing:
+        return f'set {" and ".join(missing)} (see docs/publisher.md)'
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != 'https' and not (parts.scheme == 'http' and parts.hostname in ('localhost', '127.0.0.1', '::1')):
+        return 'PUBLISHER_URL must start with https:// (the key is sent with every request)'
+    if not parts.hostname or parts.path.strip('/') or parts.query:
+        return 'PUBLISHER_URL should be just the address, for example https://social.ideasquared.co.uk'
+    return None
 
 
 def main(argv=None, env=None, transport=urllib_transport, sleep=time.sleep):
@@ -847,14 +870,9 @@ def main(argv=None, env=None, transport=urllib_transport, sleep=time.sleep):
         print(f'error: {a.csv} not found', file=sys.stderr); return 2
     url, key = (env.get('PUBLISHER_URL') or '').strip(), (env.get('PUBLISHER_IMPORT_KEY') or '').strip()
     if not a.dry_run:
-        missing = [n for n, v in (('PUBLISHER_URL', url), ('PUBLISHER_IMPORT_KEY', key)) if not v]
-        if missing:
-            print(f'error: set {" and ".join(missing)} (see docs/publisher.md)', file=sys.stderr); return 2
-        parts = urllib.parse.urlsplit(url)
-        if parts.scheme != 'https' and not (parts.scheme == 'http' and parts.hostname in ('localhost', '127.0.0.1', '::1')):
-            print('error: PUBLISHER_URL must start with https:// (the key is sent with every request)', file=sys.stderr); return 2
-        if not parts.hostname or parts.path.strip('/') or parts.query:
-            print('error: PUBLISHER_URL should be just the address, for example https://social.ideasquared.co.uk', file=sys.stderr); return 2
+        problem = settings_problem(url, key)
+        if problem:
+            print(f'error: {problem}', file=sys.stderr); return 2
     try:
         return run(a.csv, a.out, url.rstrip('/'), key, only, a.brand or None, a.force, a.dry_run, a.check, transport, sleep, Say(key))
     except OSError as e:
