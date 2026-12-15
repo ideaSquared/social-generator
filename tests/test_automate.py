@@ -59,6 +59,7 @@ class FakeRun:
 
 ENV = {'SHEET_ID': 'abc', 'GOOGLE_CREDENTIALS': '/nowhere.json'}
 DAY = datetime.date(2026, 11, 23)
+PUBLISHER = {'PUBLISHER_URL': 'https://social.example.com', 'PUBLISHER_IMPORT_KEY': 'secret-key'}
 
 
 class Pure(unittest.TestCase):
@@ -196,6 +197,37 @@ class Runs(unittest.TestCase):
         with self.assertRaises(automate.Failed):
             self.go(None, session=session, run=FakeRun(self.out, fail='visual_check.py'))
         self.assertEqual(session.posts, [])
+
+    def test_nothing_is_sent_to_social_publisher_unless_both_settings_are_there(self):
+        for env in (ENV, dict(ENV, PUBLISHER_URL='https://social.example.com'), dict(ENV, PUBLISHER_IMPORT_KEY='k')):
+            self.tmp.cleanup(); self.tmp = tempfile.TemporaryDirectory(); self.out = Path(self.tmp.name) / 'out'
+            _, _, run = self.go(table(CAROUSEL), env=env)
+            self.assertNotIn('publisher_push.py', run.scripts())
+
+    def test_posts_are_sent_after_packaging_when_configured(self):
+        status, _, run = self.go(table(CAROUSEL), env=dict(ENV, **PUBLISHER))
+        self.assertEqual(run.scripts()[-2:], ['package.py', 'publisher_push.py'])
+        self.assertTrue(status['ok']); self.assertIn('sent to social-publisher', status['message'])
+        args = run.calls[-1][1]
+        self.assertEqual(args[0], str(self.out / 'posts.csv')); self.assertEqual(args[1:], ['--out', str(self.out)])
+        self.assertNotIn('secret-key', json.dumps(status) + (self.out / '.state.json').read_text())
+
+    def test_a_failed_send_never_fails_the_pass_and_is_retried_without_rendering(self):
+        status, _, _ = self.go(table(CAROUSEL), env=dict(ENV, **PUBLISHER), run=FakeRun(self.out, fail='publisher_push.py'))
+        self.assertTrue(status['ok']); self.assertIn('had a problem', status['message'])
+        self.assertTrue((self.out / 'index.html').is_file())                    # the render and the review page were not blocked
+        status, _, run = self.go(table(CAROUSEL + ['2026-11-23']), env=dict(ENV, **PUBLISHER))
+        self.assertEqual(run.scripts(), ['publisher_push.py']); self.assertIn('sent to social-publisher', status['message'])
+        _, _, run = self.go(table(CAROUSEL + ['2026-11-23']), env=dict(ENV, **PUBLISHER))
+        self.assertEqual(run.calls, [])                                         # sent once, not on every pass
+
+    def test_a_send_that_cannot_even_start_is_reported_not_raised(self):
+        class Boom(FakeRun):
+            def __call__(self, cmd, cwd=None):
+                if Path(cmd[1]).name == 'publisher_push.py': raise OSError('no python')
+                return super().__call__(cmd, cwd)
+        status, _, _ = self.go(table(CAROUSEL), env=dict(ENV, **PUBLISHER), run=Boom(self.out))
+        self.assertTrue(status['ok']); self.assertIn('OSError', status['message'])
 
     def test_write_back_can_be_turned_off(self):
         _, session, _ = self.go(table(CAROUSEL), env=dict(ENV, SHEET_WRITE_BACK='0'))

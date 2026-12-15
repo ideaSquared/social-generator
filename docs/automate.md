@@ -14,7 +14,11 @@
    and finds each row by Asset ID, so sorting or inserting rows while it renders is safe. A row edited in that time is left
    blank and rendered again on the next pass. If the write fails, it is tried again on later passes without rendering again.
 
-It removes the output of rows you delete from the sheet. It never posts anything and never changes any cell except **Assets made**.
+8. If `PUBLISHER_URL` and `PUBLISHER_IMPORT_KEY` are both set, sends the posts to social-publisher for approval
+   (`docs/publisher.md`). A problem there is written in the status message and tried again on the next pass; it never
+   fails the pass or holds back anything above.
+
+It removes the output of rows you delete from the sheet. It never posts to a platform and never changes any cell except **Assets made**.
 
 ## Settings
 
@@ -24,6 +28,7 @@ It removes the output of rows you delete from the sheet. It never posts anything
 | `GOOGLE_CREDENTIALS` | Path to the service account key file. The compose file sets this for you |
 | `SHEET_TAB` | Tab to read. Default `Social posts` |
 | `SHEET_WRITE_BACK` | `0` stops it filling in "Assets made". Default on |
+| `PUBLISHER_URL`, `PUBLISHER_IMPORT_KEY` | Optional. Both set: send the posts to social-publisher after packaging. Put them in `deploy/.env` |
 | `SHEET_CSV_URL` | Use instead of the service account: a "Publish to web" CSV link. Read-only, so "Assets made" is not filled in |
 
 ## Options

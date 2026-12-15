@@ -1,0 +1,546 @@
+"""Tests for publisher_push.py: rows to posts, what is sent, and every answer the app can give. No network: a fake app
+runs on 127.0.0.1 and the real urllib code talks to it."""
+import contextlib, csv, hashlib, io, json, os, sys, tempfile, threading, unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from PIL import Image
+import automate, publisher_push as pp, week
+from captions import caption_for, captions_in
+
+KEY = 'sp_import_SECRETSECRETSECRETSECRETSECRETSECRETSECRET'
+HEAD = ['Week / day', 'Brand', 'Campaign', 'Platform', 'Also post to', 'Format', 'Asset ID', 'Pillar', 'Title', 'Content',
+        'Check before posting', 'Link', 'Scheduled for']
+CARD = ['Week 3 · Tue', 'ideaSquared', 'Spring launch', 'LinkedIn', 'Instagram', 'Stat card', 'ISQ-S01', 'Education', 'Three tips',
+        'Caption: Plan the week.\nRead more at ideasquared.co.uk\n\n#a #b #c #d #e #f #g', 'Check the link opens.', 'https://ideasquared.co.uk/tips', '']
+CAROUSEL = ['Week 3 · Wed', 'ideaSquared', '', 'LinkedIn', '', 'Graphic / carousel', 'ISQ-C01', 'Studio', 'A carousel',
+            'Slides:\n1. One: two\n\nCaption: A carousel caption.', '', '', '']
+VIDEO = ['Week 4 · Sun', 'CreatrGrid', '', 'TikTok', 'Instagram', 'Text-on-screen video', 'CG-V01', 'Demo', 'A video',
+         'Hook: hi\n\nCaption: Watch this.', '', '', '']
+TEXT = ['', 'AdoptDontShop', 'Seasonal', 'Facebook', '', 'Text post', 'ADS-T01', 'Care', 'Christmas pets', 'Be kind this Christmas.',
+        'Post with the image christmas.png.', '', '24/12/2026']
+WHO = {'organisation': {'name': 'Example'}, 'workspaces': [
+    {'id': 'w1', 'name': 'Studio', 'timezone': 'Europe/London', 'scheduleSettingsSaved': True, 'brands': [
+        {'id': 'b1', 'name': 'ideaSquared', 'accounts': [
+            {'platform': 'instagram', 'platformLabel': 'Instagram', 'name': 'isq', 'displayName': '@isq'},
+            {'platform': 'linkedin', 'platformLabel': 'LinkedIn', 'name': 'ISQ Page', 'displayName': 'ISQ Page'}]},
+        {'id': 'b2', 'name': 'CreatrGrid', 'accounts': [
+            {'platform': 'tiktok', 'platformLabel': 'TikTok', 'name': 'one', 'displayName': '@one'},
+            {'platform': 'tiktok', 'platformLabel': 'TikTok', 'name': 'two', 'displayName': '@two'}]}]}]}
+
+
+class FakeApp:
+    """Scripted answers first (`force`), then a small honest imitation of the import API."""
+    def __init__(self):
+        self.requests, self.forced, self.posts, self.who = [], [], {}, WHO
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), self._handler())
+        self.url = f'http://127.0.0.1:{self.server.server_address[1]}'
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
+
+    def close(self): self.server.shutdown(); self.server.server_close()
+
+    def force(self, method, prefix, status, body=None, headers=None, times=1, drop=False):
+        self.forced.append([method, prefix, status, body or {}, headers or {}, times, drop])
+
+    def of(self, method, prefix=''): return [r for r in self.requests if r['method'] == method and r['path'].startswith(prefix)]
+
+    def answer(self, method, path, headers, body):
+        for f in self.forced:
+            if f[0] == method and path.startswith(f[1]) and f[5] > 0:
+                f[5] -= 1
+                return (None if f[6] else (f[2], f[4], f[3]))
+        if path == '/api/v1/import/whoami': return 200, {}, self.who
+        if path.startswith('/api/v1/import/media'):
+            return 201, {}, {'mediaAssetId': 'media-' + hashlib.sha256(body).hexdigest()[:8], 'reused': False}
+        if path.startswith('/api/v1/import/posts/') and method == 'PUT':
+            key, data = path.rsplit('/', 1)[1], json.loads(body)
+            mark = hashlib.sha256(body).hexdigest()
+            old = self.posts.get(key)
+            outcome = 'created' if old is None else 'unchanged' if old == mark else 'updated'
+            self.posts[key] = mark
+            return (201 if outcome == 'created' else 200), {}, {
+                'outcome': outcome, 'key': key, 'webPath': f'/workspaces/w1/posts/{key}', 'message': f'{outcome.title()}.',
+                'variants': [{'platform': v['platform'].lower(), 'status': 'imported', 'skipReason': None, 'warnings': []} for v in data['variants']],
+                'warnings': []}
+        return 404, {}, {'error': {'code': 'not_found', 'message': 'No such route.'}}
+
+    def _handler(app):
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def serve(self, method):
+                n = int(self.headers.get('Content-Length') or 0)
+                body = self.rfile.read(n) if n else b''
+                app.requests.append({'method': method, 'path': self.path, 'headers': {k.lower(): v for k, v in self.headers.items()}, 'body': body})
+                got = app.answer(method, self.path, self.headers, body)
+                if got is None:
+                    self.connection.close(); return
+                status, headers, obj = got
+                raw = json.dumps(obj).encode()
+                self.send_response(status)
+                for k, v in headers.items(): self.send_header(k, v)
+                self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(raw)))
+                self.end_headers(); self.wfile.write(raw)
+            do_GET = lambda self: self.serve('GET')
+            do_PUT = lambda self: self.serve('PUT')
+            do_POST = lambda self: self.serve('POST')
+            do_DELETE = lambda self: self.serve('DELETE')
+        return H
+
+
+def error(status, code, message, fields=None):
+    return {'error': dict(code=code, message=message, **({'fields': fields} if fields else {}))}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name); self.out = self.dir / 'out'; self.csv = self.dir / 'posts.csv'
+        self.app = FakeApp(); self.addCleanup(self.app.close)
+        self.sleeps = []
+
+    def sheet(self, *rows, head=HEAD):
+        with open(self.csv, 'w', newline='', encoding='utf-8') as f:
+            w = csv.writer(f); w.writerow(head); w.writerows(rows)
+
+    def pack(self, brand, platform, aid, png=True, color=(200, 30, 30)):
+        d = self.out / 'posts' / brand / platform / aid
+        d.mkdir(parents=True, exist_ok=True)
+        if png: Image.new('RGB', (8, 8), color).save(d / f'{aid}_{platform}.png')
+        (d / f'{aid}_{platform}_caption.txt').write_text('x', encoding='utf-8')
+        return d
+
+    def pack_all(self):
+        self.pack('ideaSquared', 'LinkedIn', 'ISQ-S01', color=(1, 2, 3)); self.pack('ideaSquared', 'Instagram', 'ISQ-S01', color=(9, 9, 9))
+        self.pack('ideaSquared', 'LinkedIn', 'ISQ-C01', png=False)
+        self.pack('CreatrGrid', 'TikTok', 'CG-V01', png=False); self.pack('CreatrGrid', 'Instagram', 'CG-V01', png=False)
+        self.pack('AdoptDontShop', 'Facebook', 'ADS-T01', png=False)
+        (self.out / 'product-shots').mkdir(parents=True, exist_ok=True)
+        Image.new('RGB', (8, 8), (5, 5, 5)).save(self.out / 'product-shots' / 'christmas.png')
+
+    def go(self, *args, env=True, key=KEY):
+        argv = [str(self.csv), '--out', str(self.out), *args]
+        env = {'PUBLISHER_URL': self.app.url, 'PUBLISHER_IMPORT_KEY': key} if env is True else (env or {})
+        o, e = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):
+            code = pp.main(argv, env=env, sleep=self.sleeps.append)
+        self.assertNotIn(key, o.getvalue() + e.getvalue())
+        return code, o.getvalue() + e.getvalue()
+
+    def build(self, *rows, **kw):
+        self.sheet(*rows); self.pack_all()
+        with open(self.csv, newline='', encoding='utf-8') as f:
+            return pp.build_posts(list(csv.DictReader(f)), self.out, **kw)
+
+
+class Mapping(Base):
+    def test_a_card_row_becomes_one_post_with_a_variant_per_platform(self):
+        (post,), skipped = self.build(CARD)
+        self.assertEqual(skipped, [])
+        self.assertEqual(post.key, 'ISQ-S01')
+        b = post.body
+        self.assertEqual({k: b[k] for k in ('brand', 'campaign', 'title', 'format', 'pillar', 'checkNotes', 'link', 'plannedWeek', 'plannedWeekday')},
+                         dict(brand='ideaSquared', campaign='Spring launch', title='Three tips', format='card', pillar='Education',
+                              checkNotes='Check the link opens.', link='https://ideasquared.co.uk/tips', plannedWeek=3, plannedWeekday=2))
+        self.assertEqual([v['platform'] for v in b['variants']], ['LinkedIn', 'Instagram'])
+        self.assertNotIn('mediaAssetId', b)
+
+    def test_captions_are_the_generators_own(self):
+        (post,), _ = self.build(CARD)
+        caps = captions_in(CARD[9], False)
+        for v in post.body['variants']:
+            self.assertEqual(v['caption'], caption_for(v['platform'], caps)[0].strip())
+        self.assertIn('Link in bio.', post.body['variants'][1]['caption'])       # Instagram: the link swapped
+        self.assertIn('ideasquared.co.uk', post.body['variants'][0]['caption'])  # LinkedIn keeps it
+
+    def test_week_and_day_become_week_and_weekday_one_to_seven(self):
+        for text, want in (('Week 3 · Tue', (3, 2)), ('Week 12 · Sun', (12, 7)), ('Week 1 · Mon', (1, 1)), ('week 2 - Fri', (2, 5))):
+            self.assertEqual(pp.slot_for({'Week / day': text})[0], {'plannedWeek': want[0], 'plannedWeekday': want[1]}, text)
+
+    def test_seasonal_rows_send_the_fixed_date(self):
+        for text in ('2026-12-24', '24/12/2026', '24 Dec 2026', 'Dec 24, 2026', '24th December 2026', '2026-12-24 09:00'):
+            self.assertEqual(pp.slot_for({'Scheduled for': text})[0], {'plannedDate': '2026-12-24'}, text)
+        (post,), _ = self.build(TEXT)
+        self.assertEqual(post.body['plannedDate'], '2026-12-24'); self.assertNotIn('plannedWeek', post.body)
+
+    def test_a_slot_that_cannot_be_read_is_left_out_with_a_note(self):
+        for row in ({'Scheduled for': 'sometime soon'}, {'Week / day': 'Week 3'}, {}):
+            slot, note = pp.slot_for(row)
+            self.assertEqual(slot, {}); self.assertTrue(note)
+        self.assertEqual(pp.slot_for({'Scheduled for': '31/02/2026'})[0], {})
+
+    def test_week_wins_over_a_date_when_both_are_there(self):
+        self.assertEqual(pp.slot_for({'Week / day': 'Week 2 · Mon', 'Scheduled for': '2026-12-24'})[0], {'plannedWeek': 2, 'plannedWeekday': 1})
+
+    def test_card_image_is_the_instagram_one_else_the_first_platform(self):
+        (post,), _ = self.build(CARD)
+        self.assertEqual(post.image, self.out / 'posts/ideaSquared/Instagram/ISQ-S01/ISQ-S01_Instagram.png')
+        import shutil; shutil.rmtree(self.out / 'posts/ideaSquared/Instagram')
+        with open(self.csv, newline='') as f:
+            (post,), _ = pp.build_posts(list(csv.DictReader(f)), self.out)
+        self.assertEqual([v['platform'] for v in post.body['variants']], ['LinkedIn'])
+        self.assertEqual(post.image.name, 'ISQ-S01_LinkedIn.png')
+
+    def test_text_post_sends_the_product_shot_named_in_the_notes(self):
+        (post,), _ = self.build(TEXT)
+        self.assertEqual(post.image, self.out / 'product-shots' / 'christmas.png')
+        self.assertEqual(post.body['format'], 'text')
+
+    def test_text_post_without_a_shot_note_or_with_a_missing_file_has_no_image(self):
+        (post,), _ = self.build(TEXT[:10] + ['Nothing here.'] + TEXT[11:])
+        self.assertIsNone(post.image); self.assertEqual(post.notes, [])
+        (post,), _ = self.build(TEXT[:10] + ['Post with the image gone.png'] + TEXT[11:])
+        self.assertIsNone(post.image); self.assertTrue(any('gone.png' in n for n in post.notes))
+
+    def test_a_shot_name_cannot_point_outside_the_shots_folder(self):
+        (self.dir / 'secret.png').write_bytes(b'x')
+        (post,), _ = self.build(TEXT[:10] + ['Post with the image ../../secret.png'] + TEXT[11:])
+        self.assertIsNone(post.image)
+
+    def test_carousels_and_videos_send_no_media_and_keep_their_format(self):
+        posts, _ = self.build(CAROUSEL, VIDEO)
+        self.assertEqual([(p.key, p.body['format'], p.image) for p in posts], [('ISQ-C01', 'carousel', None), ('CG-V01', 'video', None)])
+        self.assertEqual([v['platform'] for v in posts[1].body['variants']], ['TikTok', 'Instagram'])
+
+    def test_rows_that_cannot_be_sent_are_reported_with_a_reason(self):
+        bad_id = ['', 'ideaSquared', '', 'LinkedIn', '', 'Text post', 'bad id!', '', 'T', 'x', '', '', '']
+        text_only = ['', 'ideaSquared', '', 'LinkedIn', '', 'Text post', 'Text only', '', 'T', 'x', '', '', '']
+        unpacked = ['Week 1 · Mon', 'ideaSquared', '', 'LinkedIn', '', 'Text post', 'ISQ-L99', '', 'T', 'x', '', '', '']
+        odd = ['', 'ideaSquared', '', 'LinkedIn', '', 'Podcast', 'ISQ-P01', '', 'T', 'x', '', '', '']
+        posts, skipped = self.build(CARD, CARD, bad_id, text_only, unpacked, odd)
+        self.assertEqual([p.key for p in posts], ['ISQ-S01'])
+        reasons = dict(skipped)
+        self.assertIn('more than one row', reasons['ISQ-S01']); self.assertIn('no usable Asset ID', reasons['bad id!'])
+        self.assertIn('no usable Asset ID', reasons['Text only']); self.assertIn('not packaged', reasons['ISQ-L99'])
+        self.assertIn('Podcast', reasons['ISQ-P01'])
+
+    def test_a_card_whose_image_is_missing_is_skipped(self):
+        self.sheet(CARD); self.pack('ideaSquared', 'LinkedIn', 'ISQ-S01', png=False)
+        with open(self.csv, newline='') as f:
+            posts, skipped = pp.build_posts(list(csv.DictReader(f)), self.out)
+        self.assertEqual(posts, []); self.assertIn('card image not found', skipped[0][1])
+
+    def test_missing_optional_columns_are_tolerated(self):
+        head = ['Brand', 'Platform', 'Format', 'Asset ID', 'Title', 'Content']
+        row = ['ideaSquared', 'LinkedIn', 'Graphic / carousel', 'ISQ-C01', 'T', 'Caption: Hello.']
+        self.sheet(row, head=head); self.pack('ideaSquared', 'LinkedIn', 'ISQ-C01', png=False)
+        with open(self.csv, newline='') as f:
+            (post,), _ = pp.build_posts(list(csv.DictReader(f)), self.out)
+        self.assertEqual(sorted(post.body), ['brand', 'format', 'title', 'variants'])
+        self.assertTrue(post.notes)                                              # no slot, said plainly
+
+    def test_a_link_that_is_not_https_is_left_out(self):
+        (post,), _ = self.build(CARD[:11] + ['http://example.com'] + CARD[12:])
+        self.assertNotIn('link', post.body); self.assertTrue(any('https' in n for n in post.notes))
+
+    def test_a_platform_without_a_caption_is_left_out_and_a_post_with_none_is_skipped(self):
+        row = CAROUSEL[:9] + ['Slides:\n1. One: two'] + CAROUSEL[10:]
+        posts, skipped = self.build(row)
+        self.assertEqual(posts, []); self.assertIn('no caption', skipped[0][1])
+
+    def test_only_and_brand_filters(self):
+        posts, _ = self.build(CARD, CAROUSEL, VIDEO, only={'ISQ-C01', 'CG-V01'})
+        self.assertEqual([p.key for p in posts], ['ISQ-C01', 'CG-V01'])
+        posts, _ = self.build(CARD, CAROUSEL, VIDEO, brand_filter='creatrgrid')
+        self.assertEqual([p.key for p in posts], ['CG-V01'])
+
+    def test_an_x_caption_over_the_limit_carries_the_generators_warning(self):
+        row = ['', 'ideaSquared', '', 'X', '', 'Text post', 'ISQ-X01', '', 'T', 'a' * 300, '', '', '']
+        self.sheet(row); self.pack('ideaSquared', 'X', 'ISQ-X01', png=False)
+        with open(self.csv, newline='') as f:
+            (post,), _ = pp.build_posts(list(csv.DictReader(f)), self.out)
+        self.assertTrue(any('over the 280 limit' in n for n in post.notes))
+
+
+class Sending(Base):
+    def test_first_send_creates_each_post_and_uploads_only_what_cards_and_shots_need(self):
+        self.sheet(CARD, CAROUSEL, VIDEO, TEXT); self.pack_all()
+        code, text = self.go()
+        self.assertEqual(code, 0, text)
+        self.assertEqual(len(self.app.of('GET', '/api/v1/import/whoami')), 1)
+        self.assertEqual(len(self.app.of('POST', '/api/v1/import/media')), 2)          # the card and the product shot
+        puts = {r['path'].rsplit('/', 1)[1]: json.loads(r['body']) for r in self.app.of('PUT')}
+        self.assertEqual(sorted(puts), ['ADS-T01', 'CG-V01', 'ISQ-C01', 'ISQ-S01'])
+        self.assertTrue(puts['ISQ-S01']['mediaAssetId'].startswith('media-') and puts['ADS-T01']['mediaAssetId'].startswith('media-'))
+        self.assertNotIn('mediaAssetId', puts['ISQ-C01']); self.assertNotIn('mediaAssetId', puts['CG-V01'])
+        self.assertIn('4 created', text)
+
+    def test_requests_carry_the_key_and_the_right_headers(self):
+        self.sheet(CARD); self.pack_all(); self.go()
+        up, = self.app.of('POST')
+        self.assertEqual(up['headers']['authorization'], f'Bearer {KEY}')
+        self.assertEqual(up['headers']['content-type'], 'image/png'); self.assertEqual(up['headers']['x-filename'], 'ISQ-S01_Instagram.png')
+        self.assertEqual(up['path'], '/api/v1/import/media?brand=ideaSquared')
+        self.assertEqual(up['body'][:4], b'\x89PNG')
+        put, = self.app.of('PUT')
+        self.assertEqual(put['headers']['content-type'], 'application/json'); self.assertEqual(put['headers']['authorization'], f'Bearer {KEY}')
+
+    def test_a_second_run_sends_nothing_and_force_sends_again(self):
+        self.sheet(CARD, CAROUSEL); self.pack_all(); self.go()
+        before = len(self.app.requests)
+        code, text = self.go()
+        self.assertEqual(code, 0); self.assertIn('2 unchanged', text)
+        self.assertEqual(len(self.app.requests) - before, 1)                          # only whoami
+        code, text = self.go('--force')
+        self.assertIn('2 unchanged', text)                                            # the app says unchanged too
+        self.assertEqual(len(self.app.of('PUT')), 4)
+
+    def test_state_file_holds_hashes_and_never_the_key(self):
+        self.sheet(CARD); self.pack_all(); self.go()
+        raw = (self.out / '.publisher.json').read_text()
+        state = json.loads(raw)
+        self.assertEqual(state['url'], self.app.url); self.assertEqual(list(state['posts']), ['ISQ-S01'])
+        self.assertEqual(len(state['posts']['ISQ-S01']['hash']), 64)
+        self.assertNotIn(KEY, raw); self.assertNotIn('Plan the week', raw)
+
+    def test_a_changed_caption_title_or_image_is_sent_again(self):
+        self.sheet(CARD); self.pack_all(); self.go()
+        self.sheet(CARD[:8] + ['New title'] + CARD[9:]); code, text = self.go()
+        self.assertIn('1 updated', text)
+        self.pack('ideaSquared', 'Instagram', 'ISQ-S01', color=(77, 77, 77)); code, text = self.go()
+        self.assertIn('1 updated', text); self.assertEqual(len(self.app.of('PUT')), 3)
+
+    def test_a_change_of_address_starts_again(self):
+        self.sheet(CARD); self.pack_all(); self.go()
+        state = json.loads((self.out / '.publisher.json').read_text()); state['url'] = 'https://elsewhere.example'
+        (self.out / '.publisher.json').write_text(json.dumps(state))
+        self.go(); self.assertEqual(len(self.app.of('PUT')), 2)
+
+    def test_a_damaged_state_file_is_ignored(self):
+        self.sheet(CARD); self.pack_all(); self.out.mkdir(exist_ok=True); (self.out / '.publisher.json').write_text('{nope')
+        code, _ = self.go(); self.assertEqual(code, 0); self.assertEqual(len(self.app.of('PUT')), 1)
+
+    def test_a_refused_post_is_not_remembered_so_it_is_tried_again(self):
+        self.sheet(CARD); self.pack_all()
+        self.app.force('PUT', '/api/v1/import/posts/', 409, error(409, 'conflict', 'It has been published.'))
+        self.assertEqual(self.go()[0], 1)
+        self.assertEqual(self.go()[0], 0)
+        self.assertEqual(len(self.app.of('PUT')), 2)
+
+    def test_reopened_and_updated_outcomes_are_named_plainly(self):
+        self.sheet(CARD, CAROUSEL); self.pack_all()
+        self.app.force('PUT', '/api/v1/import/posts/ISQ-S01', 200, {'outcome': 'reopened_for_approval', 'message': 'Back to approval.', 'variants': []})
+        self.app.force('PUT', '/api/v1/import/posts/ISQ-C01', 200, {'outcome': 'updated', 'message': 'Updated.', 'webPath': '/workspaces/w1/posts/1', 'variants': []})
+        code, text = self.go()
+        self.assertEqual(code, 0)
+        self.assertIn('ISQ-S01  reopened for approval', text); self.assertIn('ISQ-C01  updated', text)
+        self.assertIn(self.app.url + '/workspaces/w1/posts/1', text)
+        self.assertIn('1 reopened for approval', text)
+
+    def test_variant_skips_and_warnings_are_printed(self):
+        self.sheet(CARD); self.pack_all()
+        self.app.force('PUT', '/api/v1/import/posts/', 201, {'outcome': 'created', 'message': 'Created.', 'warnings': ['No schedule settings saved.'], 'variants': [
+            {'platform': 'linkedin', 'status': 'skipped', 'skipReason': 'no LinkedIn account for ideaSquared', 'warnings': []},
+            {'platform': 'instagram', 'status': 'imported', 'warnings': ['The caption is 2400 characters. Instagram allows 2200.']}]})
+        code, text = self.go()
+        self.assertEqual(code, 0)
+        self.assertIn('linkedin: skipped, no LinkedIn account for ideaSquared', text)
+        self.assertIn('instagram: warning, The caption is 2400 characters', text); self.assertIn('warning: No schedule settings saved.', text)
+
+    def test_409_is_reported_not_retried_and_the_other_posts_still_go(self):
+        self.sheet(CARD, CAROUSEL); self.pack_all()
+        self.app.force('PUT', '/api/v1/import/posts/ISQ-S01', 409, error(409, 'conflict', 'A post made in the app has this code.'))
+        code, text = self.go()
+        self.assertEqual(code, 1)
+        self.assertEqual(len(self.app.of('PUT', '/api/v1/import/posts/ISQ-S01')), 1); self.assertEqual(self.sleeps, [])
+        self.assertIn('ISQ-S01  refused', text); self.assertIn('A post made in the app has this code.', text)
+        self.assertIn('1 created, 1 refused', text)
+
+    def test_422_prints_the_apis_field_messages(self):
+        self.sheet(CARD); self.pack_all()
+        self.app.force('PUT', '/api/v1/import/posts/', 422, error(422, 'validation_failed', 'Cannot place this post.',
+                       [{'path': 'brand', 'message': 'No brand matches "ideaSquared".'}, {'path': 'variants.0.account', 'message': 'Name one of: one, two.'}]))
+        code, text = self.go()
+        self.assertEqual(code, 1)
+        self.assertIn('brand: No brand matches', text); self.assertIn('variants.0.account: Name one of: one, two.', text)
+
+    def test_a_refused_upload_refuses_the_post(self):
+        self.sheet(CARD); self.pack_all()
+        self.app.force('POST', '/api/v1/import/media', 415, error(415, 'unsupported_media', 'Interlaced PNGs are not supported.'))
+        code, text = self.go()
+        self.assertEqual(code, 1); self.assertIn('Interlaced PNGs', text); self.assertEqual(self.app.of('PUT'), [])
+
+    def test_a_bad_key_stops_the_run_and_says_so(self):
+        self.sheet(CARD); self.pack_all()
+        self.app.force('GET', '/api/v1/import/whoami', 401, error(401, 'unauthenticated', 'A valid import key is needed.'), times=5)
+        code, text = self.go()
+        self.assertEqual(code, 1); self.assertIn('401', text); self.assertIn('System > Import keys', text)
+        self.assertEqual(len(self.app.requests), 1)
+
+    def test_a_key_revoked_midway_stops_the_rest(self):
+        self.sheet(CARD, CAROUSEL); self.pack_all()
+        self.app.force('PUT', '/api/v1/import/posts/', 401, error(401, 'unauthenticated', 'x'))
+        code, text = self.go()
+        self.assertEqual(code, 1); self.assertIn('refused (401)', text); self.assertIn('2 not sent', text)
+
+    def test_429_waits_for_retry_after_then_carries_on(self):
+        self.sheet(CARD); self.pack_all()
+        self.app.force('PUT', '/api/v1/import/posts/', 429, error(429, 'too_many_attempts', 'Slow down.'), {'Retry-After': '7'})
+        code, text = self.go()
+        self.assertEqual(code, 0); self.assertEqual(self.sleeps, [7]); self.assertIn('1 created', text)
+
+    def test_429_with_a_long_wait_stops_without_waiting(self):
+        self.sheet(CARD, CAROUSEL); self.pack_all()
+        self.app.force('PUT', '/api/v1/import/posts/', 429, error(429, 'too_many_attempts', 'Slow down.'), {'Retry-After': '900'}, times=9)
+        code, text = self.go()
+        self.assertEqual(code, 1); self.assertEqual(self.sleeps, []); self.assertIn('900 seconds', text); self.assertIn('2 not sent', text)
+        self.assertEqual(len(self.app.of('PUT')), 1)
+
+    def test_429_that_keeps_coming_stops_after_two_waits(self):
+        self.sheet(CARD); self.pack_all()
+        self.app.force('PUT', '/api/v1/import/posts/', 429, error(429, 'x', 'x'), {'Retry-After': '3'}, times=9)
+        code, _ = self.go()
+        self.assertEqual(code, 1); self.assertEqual(self.sleeps, [3, 3]); self.assertEqual(len(self.app.of('PUT')), 3)
+
+    def test_a_5xx_is_retried_with_backoff_then_succeeds(self):
+        self.sheet(CARD); self.pack_all()
+        self.app.force('PUT', '/api/v1/import/posts/', 500, error(500, 'internal_error', 'Something went wrong.'), times=2)
+        code, text = self.go()
+        self.assertEqual(code, 0); self.assertEqual(self.sleeps, [2, 4])
+
+    def test_a_5xx_that_persists_is_an_error_for_that_post_only(self):
+        self.sheet(CARD, CAROUSEL); self.pack_all()
+        self.app.force('PUT', '/api/v1/import/posts/ISQ-S01', 500, error(500, 'internal_error', 'Something went wrong.'), times=9)
+        code, text = self.go()
+        self.assertEqual(code, 1); self.assertIn('ISQ-S01  errored', text); self.assertIn('1 created, 1 errored', text)
+        self.assertEqual(len(self.app.of('PUT', '/api/v1/import/posts/ISQ-S01')), 3)
+
+    def test_a_dropped_connection_is_retried_then_the_run_stops(self):
+        self.sheet(CARD, CAROUSEL); self.pack_all()
+        self.app.force('PUT', '/api/v1/import/posts/', 0, drop=True, times=9)
+        code, text = self.go()
+        self.assertEqual(code, 1); self.assertEqual(self.sleeps, [2, 4]); self.assertIn('lost contact', text); self.assertIn('2 not sent', text)
+
+    def test_an_unreachable_app_is_reported_and_sends_nothing(self):
+        self.sheet(CARD); self.pack_all(); self.app.close()
+        code, text = self.go()
+        self.assertEqual(code, 1); self.assertIn('Could not reach', text); self.assertEqual(self.sleeps, [2, 4])
+
+    def test_a_redirect_is_not_followed(self):
+        self.sheet(CARD); self.pack_all()
+        self.app.force('GET', '/api/v1/import/whoami', 302, {}, {'Location': 'https://evil.example/'})
+        code, text = self.go()
+        self.assertEqual(code, 1); self.assertIn('redirect', text.lower()); self.assertEqual(len(self.app.requests), 1)
+
+    def test_the_key_is_hidden_even_if_the_app_echoes_it(self):
+        self.sheet(CARD); self.pack_all()
+        self.app.force('PUT', '/api/v1/import/posts/', 409, error(409, 'conflict', f'Bad key {KEY}'))
+        code, text = self.go()
+        self.assertIn('[key]', text)
+
+    def test_unmatched_brands_are_warned_about_before_sending(self):
+        self.sheet(CARD, TEXT); self.pack_all()
+        _, text = self.go()
+        self.assertIn("warning: brand 'AdoptDontShop'", text)
+
+    def test_only_and_brand_limit_what_is_sent(self):
+        self.sheet(CARD, CAROUSEL, VIDEO); self.pack_all()
+        self.go('--only', 'ISQ-C01'); self.assertEqual([r['path'][-7:] for r in self.app.of('PUT')], ['ISQ-C01'])
+        self.go('--brand', 'creatrgrid'); self.assertEqual(self.app.of('PUT')[-1]['path'][-6:], 'CG-V01')
+
+    def test_skipped_rows_are_listed_and_do_not_fail_the_run(self):
+        self.sheet(CARD, ['', 'ideaSquared', '', 'LinkedIn', '', 'Text post', 'Text only', '', 'T', 'x', '', '', '']); self.pack_all()
+        code, text = self.go()
+        self.assertEqual(code, 0); self.assertIn('Text only  skipped', text); self.assertIn('1 skipped', text)
+
+    def test_an_empty_run_says_so(self):
+        self.sheet(); code, text = self.go()
+        self.assertEqual(code, 0); self.assertIn('Nothing to send', text)
+
+
+class DryRunAndCheck(Base):
+    def test_dry_run_prints_what_would_be_sent_and_calls_nothing(self):
+        self.sheet(CARD, CAROUSEL, TEXT); self.pack_all()
+        code, text = self.go('--dry-run', env=False)                                   # no settings needed
+        self.assertEqual(code, 0); self.assertEqual(self.app.requests, [])
+        for want in ('ISQ-S01  brand=ideaSquared  campaign=Spring launch  format=card  slot=week 3, Tue',
+                     'LinkedIn %d chars, Instagram %d chars' % tuple(len(v['caption']) for v in self.build(CARD)[0][0].body['variants']),
+                     'ISQ-S01_Instagram.png', 'format=carousel', 'image: none', 'slot=2026-12-24', 'christmas.png'):
+            self.assertIn(want, text)
+        self.assertFalse((self.out / '.publisher.json').exists())
+
+    def test_dry_run_marks_what_is_unchanged_since_the_last_send(self):
+        self.sheet(CARD); self.pack_all(); self.go()
+        _, text = self.go('--dry-run'); self.assertIn('would not be sent again', text)
+        _, text = self.go('--dry-run', '--force'); self.assertNotIn('would not be sent again', text)
+
+    def test_dry_run_lists_skips(self):
+        self.sheet(CARD); _, text = self.go('--dry-run')                               # nothing packaged
+        self.assertIn('not packaged', text)
+
+    def test_check_shows_the_mapping_and_flags_what_has_no_match(self):
+        self.sheet(CARD, VIDEO, TEXT, ['', 'Ghost Brand', '', 'LinkedIn', '', 'Text post', 'GH-1', '', 'T', 'x', '', '', ''])
+        code, text = self.go('--check')
+        self.assertEqual(code, 1); self.assertEqual([r['method'] for r in self.app.requests], ['GET'])
+        self.assertIn('Brand ideaSquared: Instagram @isq, LinkedIn ISQ Page', text)
+        self.assertIn('ideaSquared -> workspace Studio / brand ideaSquared (Instagram: @isq; LinkedIn: ISQ Page)', text)
+        self.assertIn("brand 'AdoptDontShop': no brand", text); self.assertIn("brand 'Ghost Brand': no brand", text)
+        self.assertIn("brand 'CreatrGrid': 2 TikTok accounts (one, two)", text)
+        self.assertIn("brand 'CreatrGrid': no Instagram account", text); self.assertIn('AdoptDontShop -> NO MATCH', text)
+
+    def test_check_passes_when_everything_matches(self):
+        self.sheet(CARD)
+        code, text = self.go('--check')
+        self.assertEqual(code, 0); self.assertIn('Everything in the sheet has a match.', text)
+
+    def test_check_matches_names_the_way_the_app_does(self):
+        who = {'workspaces': [{'name': 'Solo Workspace', 'brands': [{'name': 'Only', 'accounts': []}]}, {'name': 'Two', 'brands': [{'name': 'A'}, {'name': 'B'}]}]}
+        self.assertEqual(len(pp.match_brand('ONLY', who)), 1); self.assertEqual(len(pp.match_brand('solo-workspace', who)), 1)
+        self.assertEqual(pp.match_brand('Two', who), [])                               # a workspace with two brands is not a name for either
+
+    def test_check_with_a_bad_key(self):
+        self.sheet(CARD); self.app.force('GET', '/', 401, error(401, 'unauthenticated', 'x'))
+        code, text = self.go('--check'); self.assertEqual(code, 1); self.assertIn('401', text)
+
+
+class Settings(Base):
+    def test_missing_settings_exit_2_and_name_what_is_missing(self):
+        self.sheet(CARD)
+        for env, word in (({}, 'PUBLISHER_URL and PUBLISHER_IMPORT_KEY'), ({'PUBLISHER_URL': self.app.url}, 'PUBLISHER_IMPORT_KEY'),
+                          ({'PUBLISHER_IMPORT_KEY': KEY}, 'PUBLISHER_URL')):
+            code, text = self.go(env=env)
+            self.assertEqual(code, 2); self.assertIn(word, text)
+        self.assertEqual(self.app.requests, [])
+
+    def test_a_plain_http_address_is_refused_except_on_this_computer(self):
+        self.sheet(CARD)
+        code, text = self.go(env={'PUBLISHER_URL': 'http://social.example.com', 'PUBLISHER_IMPORT_KEY': KEY})
+        self.assertEqual(code, 2); self.assertIn('https://', text)
+        code, text = self.go(env={'PUBLISHER_URL': 'https://social.example.com/some/path', 'PUBLISHER_IMPORT_KEY': KEY})
+        self.assertEqual(code, 2)
+
+    def test_missing_csv(self):
+        o, e = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):
+            self.assertEqual(pp.main([str(self.dir / 'nope.csv')], env={}), 2)
+
+    def test_the_key_is_not_in_the_source_of_the_output_for_any_path(self):
+        self.sheet(CARD, CAROUSEL); self.pack_all()
+        self.app.force('PUT', '/api/v1/import/posts/ISQ-C01', 500, error(500, 'internal_error', 'Something went wrong.'), times=9)
+        self.go(); self.go('--force'); self.go('--dry-run'); self.go('--check')       # go() asserts the key never appears
+
+
+class Wiring(unittest.TestCase):
+    def test_week_adds_the_step_only_when_asked(self):
+        names = lambda **kw: [n for n, _, _ in week.steps(Path('p.csv'), Path('out'), **kw)]
+        self.assertNotIn('Sending to social-publisher', names())
+        self.assertIn('Sending to social-publisher', names(publish=True))
+        step = next(s for s in week.steps(Path('p.csv'), Path('out'), publish=True) if s[0].startswith('Sending'))
+        self.assertFalse(step[1]); self.assertTrue((week.HERE / step[2][0]).is_file())     # an extra: a failure does not stop the run
+
+    def test_week_needs_both_settings(self):
+        self.assertTrue(week.publisher_configured({'PUBLISHER_URL': 'https://x', 'PUBLISHER_IMPORT_KEY': 'k'}))
+        for env in ({}, {'PUBLISHER_URL': 'https://x'}, {'PUBLISHER_IMPORT_KEY': 'k'}, {'PUBLISHER_URL': ' ', 'PUBLISHER_IMPORT_KEY': 'k'}):
+            self.assertFalse(week.publisher_configured(env))
+
+    def test_a_failed_send_does_not_stop_the_other_steps(self):
+        todo = week.steps(Path('p.csv'), Path('out'), motion=True, publish=True)
+        seen = []
+        def run(cmd):
+            seen.append(Path(cmd[1]).name)
+            return type('R', (), {'returncode': int(Path(cmd[1]).name == 'publisher_push.py')})()
+        self.assertEqual(week.run_all(todo, run), (None, ['Sending to social-publisher']))
+        self.assertIn('motion.py', seen)
+
+
+if __name__ == '__main__':
+    unittest.main()

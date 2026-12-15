@@ -10,6 +10,9 @@ Settings come from the environment:
   SHEET_TAB           tab to read. Default "Social posts".
   SHEET_WRITE_BACK    "0" to stop it filling in "Assets made". Default on when a service account is used.
   SHEET_CSV_URL       instead of the two above: a "Publish to web" CSV link. Read-only, so no write-back.
+  PUBLISHER_URL, PUBLISHER_IMPORT_KEY
+                      both set: after packaging, send the posts to social-publisher for approval (docs/publisher.md).
+                      A problem there is reported but never stops the pass.
 """
 import argparse, csv, datetime, hashlib, io, json, os, shutil, subprocess, sys, time, urllib.parse, urllib.request
 from pathlib import Path
@@ -199,6 +202,22 @@ def step(name, script, *args, run=subprocess.run):
         raise Failed(f'{name} failed (exit {code}). The lines above say which rows.')
 
 
+def publisher_on(env):
+    return bool((env.get('PUBLISHER_URL') or '').strip() and (env.get('PUBLISHER_IMPORT_KEY') or '').strip())
+
+
+def publish_step(csv_path, out, run=subprocess.run):
+    """Send the posts to social-publisher. -> (worked, a note for the status message). Never raises: the render is done."""
+    log('Sending to social-publisher...')
+    try:
+        code = run([sys.executable, str(HERE / 'publisher_push.py'), str(csv_path), '--out', str(out)], cwd=str(HERE)).returncode
+    except Exception as e:                                   # noqa: BLE001 - nothing here may stop the pass
+        return False, f'; sending to social-publisher failed ({type(e).__name__}), will try again'
+    if code:
+        return False, f'; sending to social-publisher had a problem (exit {code}, see the lines above), will try again'
+    return True, '; sent to social-publisher'
+
+
 def read_sheet(session, sheet_id, tab, url):
     return table_to_csv(fetch_table(session, sheet_id, tab)) if session else fetch_csv_url(url)
 
@@ -245,16 +264,23 @@ def run_once(out, env=os.environ, force=False, run=subprocess.run, session=None,
     mark = fingerprint(rows)
 
     posts = state.get('posts')
+    publish = publisher_on(env)
+    unsent = bool(state.get('unsent')) and publish           # the last send to social-publisher did not finish
 
     def save(sheet, hashes):
-        state_path.write_text(json.dumps({'sheet': sheet, 'rows': hashes, 'pending': pending, 'posts': posts}), encoding='utf-8')
+        state_path.write_text(json.dumps({'sheet': sheet, 'rows': hashes, 'pending': pending, 'posts': posts, 'unsent': unsent}),
+                              encoding='utf-8')
 
     # Nothing to do only if the sheet is the same AND everything the last pass made is still on disk.
     intact = (out / 'index.html').is_file() and posts is not None and all((out / f).is_file() for f in posts)
     if state.get('sheet') == mark and not todo and not gone and intact:
-        note = ''
+        note, had_pending = '', bool(pending)
         if pending:              # a write-back that failed earlier: try again without rendering anything
             pending, note = flush_pending(session, sheet_id, tab, rows, pending, stamp)
+        if unsent:               # sending failed last time: try again, it is cheap when nothing changed
+            worked, sent_note = publish_step(out / 'posts.csv', out, run)
+            unsent, note = not worked, note + sent_note
+        if had_pending or note:
             save(mark, current)
         return {'ok': True, 'changed': bool(note), 'rendered': [], 'message': 'sheet unchanged, nothing to do' + note}
 
@@ -274,12 +300,16 @@ def run_once(out, env=os.environ, force=False, run=subprocess.run, session=None,
         step('PDFs and alt text', 'postprocess.py', 'all', out, '--only', only, run=run)
     step('Building the review page', 'gallery.py', out, '--csv', csv_path, run=run)
     step('Sorting into post folders', 'package.py', out, '--csv', csv_path, run=run)
+    sent_note = ''
+    if publish:
+        worked, sent_note = publish_step(csv_path, out, run)
+        unsent = not worked
 
     if can_write:
         pending.update({a: current[a] for a in todo})
     posts = packaged_files(out)
     save(mark, current)
-    status = {'ok': True, 'changed': True, 'rendered': todo, 'message': f'{len(todo)} rendered, {len(gone)} removed'}
+    status = {'ok': True, 'changed': True, 'rendered': todo, 'message': f'{len(todo)} rendered, {len(gone)} removed' + sent_note}
     if pending:
         # Rendering takes minutes and the sheet may have been sorted or edited meanwhile, so read it again and
         # find each row by Asset ID before writing.
