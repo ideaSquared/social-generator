@@ -134,6 +134,89 @@ with the video and the cover. A post has a video or images, never both.
 Options: `--only ISQ-C01,CG-X03` sends just those posts. `--brand ideaSquared` sends just that brand. `--force` sends
 every post again, even if it is the same as last time.
 
+## Build drafts from the app (pull.py)
+
+```
+python pull.py                          # claim up to 10 waiting drafts, build them, send the posts, report each result
+python pull.py --dry-run                # list what is waiting; claims nothing
+python pull.py --limit 3                # claim at most 3 (1 to 20)
+python pull.py --only ISQ-C07,CG-V02    # just these drafts
+```
+
+In this flow the draft is written in the app, not in the sheet. `pull.py` asks the app for drafts, builds them with the same
+steps as the sheet flow, sends each finished post with the code described above, and tells the app how it went. Nothing is
+approved, scheduled, published or deleted from here: the post waits in **Needs approval**.
+
+The import key must have the **build** scope (or **full**). A key with the **drafts** scope, which can only write drafts, is
+refused with a 403 and `pull.py` says so. Settings and safety are the same as above: `https://` only (except
+`http://localhost`), redirects are never followed, 401 stops the run, 429 waits for `Retry-After`, and the key is never printed.
+
+### What it does for each draft
+
+1. **Claim.** `POST /api/v1/import/drafts/claim` with the limit and this computer's name. The app marks the drafts `building`
+   and lends them for 30 minutes. A draft whose lease ran out is offered again. If none are waiting it prints `Nothing to build.`
+2. **Make a row.** The draft becomes one row with the sheet's columns, written to `out-drafts/<key>/posts.csv`:
+
+   | Draft | Row |
+   |---|---|
+   | planned week and weekday | **Week / day**, for example `Week 3 · Tue` |
+   | planned date | **Scheduled for** |
+   | brand, campaign, platform, also post to | **Brand**, **Campaign**, **Platform**, **Also post to** |
+   | format `text`, `carousel`, `video` | **Format** `Text post`, `Graphic / carousel`, `Text-on-screen video` |
+   | format `card` | `Stat card` if the content has a `Stat:` line, `Quote card` if it has `Quote:`, otherwise `Text card` |
+   | key | **Asset ID** |
+   | pillar, title, content, link | **Pillar**, **Title**, **Content**, **Link** |
+   | check notes and sources | **Check before posting**: the check notes, then `Sources:` and one line `claim -> source` for each source. Because it is not empty, the claims check counts it as evidence for the figures |
+   | music | **Music** (see below) |
+
+3. **Run the steps** on that row alone, in this order: claims check, render, image check, PDFs and alt text, packaging. Each is
+   the same script `week.py` runs. Their `ERROR` and `FAIL` lines become messages with level `error`; their `WARNING` and `WARN`
+   lines become messages with level `warning`. A message has the level, the rule (for example `unevidenced-figure` or `size`) and
+   the detail. A step that stops without saying why becomes one error naming the step, with the last lines it printed.
+   The lease is extended before rendering (a video can take minutes) and again just before the post is sent.
+4. **If the checks pass**, the post is sent with `publisher_push.py`'s own code: the same images, carousel slides, or video in
+   parts with its cover, the same captions and the same outcomes. Then `POST /api/v1/import/drafts/<key>/result` is sent with
+   `outcome: built` and the warnings. The app links the post to the draft.
+5. **If a check or the render fails**, or the app refuses the post (for example a 422 for a brand it does not know, or a 409 because the
+   post was already published), no post is sent for a check failure, and the result is `outcome: failed` with the messages.
+   A refusal by the app is reported as a message with the rule `publish` and the app's own words.
+
+### Outcomes
+
+| What you see | Meaning |
+|---|---|
+| `built, sent for approval` | Passed. The post is in **Needs approval**. Warnings (for example `american-spelling`) are listed and stored on the draft |
+| `failed, not sent` | At least one error. The reasons are printed and stored on the draft. The owner edits the draft or uses **Build again** |
+| `changed in the app while it was being built (stale claim)` | The app answered 409 `stale_claim`: the draft was edited, or the lease ran out, so it ignored this result. Nothing else is done. The draft is claimed again on the next run. If the post had already been sent, the next build replaces it |
+| `Stopped: ...` and `Not built: ...` | The key was refused, the app could not be reached or kept answering 429 or 5xx. The drafts not yet done stay claimed until their 30 minutes end, then are offered again |
+
+Exit code: `0` if every claimed draft was built or went stale (or none were waiting), `1` if any draft failed, if the run
+stopped, or if the app would not take a result, `2` for a missing or unsafe `PUBLISHER_URL` or `PUBLISHER_IMPORT_KEY` or a bad option.
+
+### Music for a video
+
+The sheet flow gives each video the next track in its brand's posting order (`music.py`, `docs/music.md`). A draft is built alone, so
+that order does not apply. Instead: if the draft's **music** says `No` (or `off`, `none`, `silent`), the video is silent; if it names a track
+of the brand (file name with or without the extension), that track is used; otherwise the track is chosen from the draft key, so
+building the same draft again gives the same track. If the music names a track that does not exist, a warning says so and the choice
+from the key is used. Adding or removing tracks for a brand can change the choice.
+
+### Where it keeps its files
+
+Everything is under `out-drafts/` (`--out` changes it), in one folder per draft: `posts.csv`, the rendered files, `posts/` and
+`.publisher.json`. A draft's folder is emptied and made again each time it is built. The sheet flow's `out/` and its
+`.publisher.json` are never read or written, so the two flows cannot corrupt each other. The app holds the real state of every draft;
+there is no local list of what was built.
+
+### Limits of this version
+
+1. `--only` asks the app to claim just those keys (`keys` in the claim request). If the app does not know that field it answers 400
+   or 422, `pull.py` says so and claims nothing. If it ignores the field, anything it hands out that was not asked for is left unbuilt, is named,
+   and stays claimed until its 30 minutes end.
+2. `--dry-run` lists drafts in the `queued` state. A draft whose lease ran out (state `building`) is not listed, but a real run does pick it up.
+3. Video, carousel and card posts are sent as described earlier in this document. The product shot of a text post is not available in this flow.
+4. Nothing here uses the sheet: no **Assets made** write-back, and the review page and posting tabs are not made.
+
 ## What the words mean
 
 | Word | Meaning |
