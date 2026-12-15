@@ -196,6 +196,61 @@ same convention as `publisher_push.py`. Running it again is safe: a draft that w
 or built again from the app. A video draft picks its music from the draft key, so building it again gives the same track.
 More detail, including every message, is in `docs/publisher.md`.
 
+## Move the sheet into the app (one time)
+
+Use this once, to retire the Google Sheet. It puts the sheet's campaigns into social-publisher and records the posts you already
+scheduled by hand as "external posts", so the app knows they exist and the weekly drafting does not repeat them. The app never
+publishes an external post, so nothing is posted twice. Rows that are still drafts are sent with the existing tool.
+
+1. In the sheet, export two tabs as CSV: **Campaigns** (save it as `campaigns.csv`) and **Social posts** (save it as `posts.csv`).
+2. In the app, open **System > Import keys** and make a key with the **Full** scope. Set the two settings for the open window
+   (see `docs/publisher.md` for Windows and Mac): `PUBLISHER_URL` and `PUBLISHER_IMPORT_KEY`.
+3. Do a dry run. It only reads from the app and prints a plan:
+
+   ```
+   python migrate_sheet.py --posts posts.csv --campaigns campaigns.csv
+   ```
+
+4. Read the plan. It lists the campaigns to create, update, leave alone or skip (with the reason), the Scheduled rows it will
+   record, the Draft rows, and every skipped row. Fix anything under `PROBLEMS` in the sheet and run the dry run again.
+5. Write it:
+
+   ```
+   python migrate_sheet.py --posts posts.csv --campaigns campaigns.csv --apply
+   ```
+
+   It prints a result for each campaign and external post, then a count check. Running it again is safe: the second time everything
+   says `unchanged`.
+6. Send the Draft rows with the command the script prints at the end. It needs the rendered files (`python week.py` first):
+
+   ```
+   python publisher_push.py posts.csv --out out --only-status Draft
+   ```
+
+7. Check the counts. This only reads, and it needs every Draft row to be in the app now:
+
+   ```
+   python migrate_sheet.py --posts posts.csv --campaigns campaigns.csv --final-check
+   ```
+
+   It exits with `0` when the sheet and the app agree.
+
+| Word | Meaning |
+|---|---|
+| `to create`, `to update`, `unchanged` | In the plan: what `--apply` would do to that campaign or post |
+| `created`, `updated`, `unchanged` | In the results: what the app did |
+| `skipped` | Not sent, with the reason: the brand is not in the app, no Asset ID or `Text only`, no platform, no Status, or a repeated Asset ID. Skipped rows are not errors |
+| `not possible` | The app already has a post or draft with that code, so it cannot also be an external post |
+| `refused` | The app said no. The reason is printed under it and the run goes on with the next item |
+| `errored` | The app failed (a 5xx) three times in a row. Run it again later |
+| `PROBLEMS` | A stage word is not one the script knows, or a type or text is too long for the app. That campaign is not sent, and the exit code is `1` |
+
+The sheet's words are changed like this (the table is at the top of `migrate_sheet.py`): Stage `Awareness`, `Consideration` and `Conversion` become the app's stages; `Advocacy` and `Retention` do not exist in the app, so no stage is sent and the plan lists those campaigns under "Stage not supported by the app (left empty)" (not an error). Type is sent as written (up to 60 characters). The campaign's status is always `planned`; if the sheet's Status says anything other than "In the plan", that sentence is added to **What to watch** as a line `Sheet status: ...` (once, and cut to the app's limit). An external post's title is cut to 120 characters with an ellipsis, and the plan lists each one.
+
+Rows with Status `Draft` are never sent by `migrate_sheet.py`. Rows with any other Status (normally `Scheduled`) are only ever sent
+as external posts, never as posts. The exit code is `0` only if nothing was refused, nothing had a problem and the counts match.
+More detail is in `docs/publisher.md`.
+
 ## Posting
 
 Posts are scheduled by hand, in one sitting a week, using each platform's own scheduler. Nothing in this repo posts for you.
@@ -329,6 +384,7 @@ Each is a separate script with its own notes in `docs/`.
 | `checks/claims_check.py posts.csv` | Flags figures with no source, banned phrases and rows that would not render | `docs/checks.md` |
 | `checks/visual_check.py out` | Flags wrong sizes, unpainted corners, text at the edge and stale videos | `docs/checks.md` |
 | `publisher_push.py posts.csv --out out` | Sends each packaged post (images, or the video and its cover) to social-publisher, where the owner approves it. Needs `PUBLISHER_URL` and `PUBLISHER_IMPORT_KEY`. `--check` and `--dry-run` first | `docs/publisher.md` |
+| `migrate_sheet.py --posts posts.csv --campaigns campaigns.csv` | One-off move of the retired sheet into the app: campaigns, and scheduled rows as external posts. Dry run unless `--apply`. Needs a Full key | `docs/publisher.md` |
 | `pull.py` | Claims the drafts waiting in social-publisher, builds each one with the steps above, sends the finished post back and reports built or failed. Needs a `build` key. `--dry-run` first | `docs/publisher.md` |
 | `automate.py --out out --every 60` | Does all the weekly steps on a timer, rendering only rows that changed | `docs/automate.md` |
 
