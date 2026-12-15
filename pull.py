@@ -34,6 +34,9 @@ With --clean, a draft's folder (out-drafts/<key>/) is deleted as soon as the app
 At the start of a run, --clean also deletes any draft folder that has not changed for 24 hours. Only folders directly inside
 the work folder are ever deleted. Without --clean nothing is deleted, except a draft's own folder when it is built again.
 
+Drafts that need game footage (the draft's "buildOn" is "local") are never claimed here: the claim asks for buildOn "any".
+trend_build.py builds those on the owner's PC.
+
 Exit code: 0 if every claimed draft was built (or was edited in the app meanwhile, which is not a fault) or there was nothing to
 build, 1 if a draft failed or the app could not be reached or refused something, 2 for missing settings or bad options.
 """
@@ -67,8 +70,10 @@ class DraftClient(pp.Client):
     def list_queued(self):
         return self._call('GET', '/drafts?state=queued')
 
-    def claim(self, limit, builder, keys=None):
-        body = {'limit': limit, 'builder': builder}
+    def claim(self, limit, builder, keys=None, build_on='any'):
+        """build_on 'any' takes only drafts any computer can build (pull.py); 'local' only drafts that need the owner's PC
+        (game footage, trend_build.py). The app's default is 'any', but it is always sent, so it is plain which is asked for."""
+        body = {'limit': limit, 'builder': builder, 'buildOn': build_on}
         if keys:
             body['keys'] = keys
         return self._call('POST', '/drafts/claim', json.dumps(body).encode('utf-8'), 'application/json')
@@ -380,6 +385,12 @@ def build_draft(b, draft):
             messages += [message('warning', 'package', ln[len('warning: '):]) for ln in text.splitlines() if ln.startswith('warning: ')]
 
     extend_lease(b, key, token)               # also proves the draft was not edited while it was building
+    return send_post(b, key, sheet, folder, messages)
+
+
+def send_post(b, key, sheet, folder, messages):
+    """Send the packaged post in `folder` with publisher_push's own code. -> (built?, messages). Raises Stop.
+    trend_build.py sends its game trend videos with this too."""
     outs = []
 
     def indented(text=''):
@@ -459,6 +470,11 @@ def slot_text(d):
     return str(d.get('plannedDate') or 'none')
 
 
+def needs_local(draft):
+    """True for a draft that only the owner's PC can build (its buildOn is 'local': it needs game footage)."""
+    return str(draft.get('buildOn') or 'any').strip().lower() == 'local'
+
+
 def wanted_key(only, key):
     return not only or str(key).lower() in only
 
@@ -481,6 +497,11 @@ def run(url, key, work=WORK, limit=DEFAULT_LIMIT, only=None, dry_run=False, tran
                 say('The app did not answer with a list of drafts. Is it the right version of the app?')
                 return 1
             waiting = [d for d in waiting if isinstance(d, dict) and wanted_key(only, d.get('key'))]
+            local = [d for d in waiting if needs_local(d)]
+            waiting = [d for d in waiting if not needs_local(d)]
+            if local:
+                say(f'{len(local)} draft(s) need game footage from the owner\'s PC, so they are built by trend_build.py, '
+                    f'not here: {", ".join(str(d.get("key")) for d in local)}')
             if not waiting:
                 say('Dry run: no drafts are waiting to be built. Nothing was claimed.')
                 return 0
@@ -493,7 +514,7 @@ def run(url, key, work=WORK, limit=DEFAULT_LIMIT, only=None, dry_run=False, tran
         if only:
             limit = min(limit, len(only))
         try:
-            claimed = client.claim(limit, builder or socket.gethostname()[:100], sorted(only) if only else None).get('drafts')
+            claimed = client.claim(limit, builder or socket.gethostname()[:100], sorted(only) if only else None, 'any').get('drafts')
         except pp.ApiError as e:
             if only and e.status in (400, 422) and not isinstance(e, pp.Unauthorized):
                 say(f'The app would not take --only ({e.message}). Run without it, or update the app. Nothing was claimed.')

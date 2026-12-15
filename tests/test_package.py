@@ -173,6 +173,22 @@ class Folders(unittest.TestCase):
         self.assertEqual((written, skipped), (0, 2))
         self.assertTrue((victim / 'keep.txt').is_file())
 
+    def test_a_brand_with_a_space_in_its_name_is_packaged_and_odd_spacing_is_not(self):
+        vid = self.out / 'Wellyboot Games' / 'WB-V01_x'; vid.mkdir(parents=True)
+        (vid / 'video.mp4').write_bytes(b'mp4')
+        (self.out / 'manifest.json').write_text(json.dumps([{'asset': 'WB-V01', 'brand': 'Wellyboot Games', 'title': 'x',
+                                                             'folder': 'Wellyboot Games/WB-V01_x', 'frames': 1, 'video': True,
+                                                             'text': ['A'], 'footnote': ''}]))
+        self.csv.write_text(HEAD + 'Wellyboot Games,TikTok,,Text-on-screen video,WB-V01,T,"Hook: h\n\nCaption: Cap.",,\n'
+                            + 'Wellyboot  Games,X,,Text post,WB-X01,T,Hello,,\n'
+                            + 'Wellyboot/Games,X,,Text post,WB-X02,T,Hello,,\n', encoding='utf-8')
+        written, skipped, _ = package.run(self.out, self.csv)
+        self.assertEqual((written, skipped), (1, 2))
+        self.assertEqual(self.names('Wellyboot Games', 'TikTok', 'WB-V01'),
+                         ['WB-V01_TikTok.mp4', 'WB-V01_TikTok_alt.txt', 'WB-V01_TikTok_caption.txt'])
+        package.run(self.out, self.csv)                    # a full run again: the spaced brand's folder is its own, and is rebuilt
+        self.assertTrue((self.out / 'posts' / 'Wellyboot Games' / 'TikTok' / 'WB-V01' / 'WB-V01_TikTok.mp4').is_file())
+
     def test_text_post_override(self):
         self.csv.write_text(HEAD + 'CreatrGrid,X,LinkedIn,Text post,CG-X01,T,"General text.\nCaption: still text\n\nCaption for X: Short text",Week 1 · Tue,\n', encoding='utf-8')
         package.run(self.out, self.csv)

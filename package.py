@@ -21,6 +21,7 @@ import gallery
 import postprocess
 
 SAFE_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]*$')      # one plain folder name: no slashes, dots or drive letters
+SAFE_BRAND = re.compile(r'^[A-Za-z0-9](?:[A-Za-z0-9_-]| (?! ))*(?<! )$')   # the same, with single spaces inside ("Wellyboot Games")
 
 from captions import PLATFORMS, caption_for, captions_in  # noqa: F401  (re-exported for callers and tests)
 
@@ -103,7 +104,7 @@ def remove_post(root, aid):
     if not root.is_dir():
         return
     for brand in root.iterdir():
-        if not (brand.is_dir() and SAFE_ID.match(brand.name) and is_platform_tree(brand)):
+        if not (brand.is_dir() and SAFE_BRAND.match(brand.name) and is_platform_tree(brand)):
             continue
         for platform in brand.iterdir():
             if (platform / aid).is_dir():
@@ -119,7 +120,7 @@ def prune(root, current):
     if not root.is_dir():
         return
     for brand in list(root.iterdir()):
-        if not (brand.is_dir() and SAFE_ID.match(brand.name) and is_platform_tree(brand)):
+        if not (brand.is_dir() and SAFE_BRAND.match(brand.name) and is_platform_tree(brand)):
             continue
         for platform in list(brand.iterdir()):
             for post in list(platform.iterdir()):
@@ -155,8 +156,8 @@ def run(out_dir, csv_path, only=None):
         if not SAFE_ID.match(aid):
             warn(f'{aid!r}: not a usable Asset ID (letters, numbers, - and _ only), skipped'); skipped += 1; continue
         brand = (row.get('Brand') or '').strip()
-        if not SAFE_ID.match(brand):
-            warn(f'{aid}: {brand!r} is not a usable Brand (letters, numbers, - and _ only), skipped'); skipped += 1; continue
+        if not SAFE_BRAND.match(brand):
+            warn(f'{aid}: {brand!r} is not a usable Brand (letters, numbers, - and _ and single spaces only), skipped'); skipped += 1; continue
         if aid in seen:
             warn(f'{aid}: Asset ID used by more than one row, later row skipped'); skipped += 1; continue
         seen.add(aid)

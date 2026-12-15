@@ -58,6 +58,7 @@ class FakeApp:
         self.queue = list(drafts)            # drafts waiting to be claimed
         self.requests, self.posts, self.results, self.extends, self.claims, self.listed = [], {}, [], [], [], 0
         self.stale_keys, self.stale_results, self.refuse_posts, self.claim_error = set(), set(), {}, None
+        self.keys_honoured, self.videos = False, []
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), self._handler())
         self.url = f'http://127.0.0.1:{self.server.server_address[1]}'
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -97,6 +98,16 @@ class FakeApp:
                     return self.send(200, WHO)
                 if path == base + '/media' and method == 'POST':
                     return self.send(201, {'mediaAssetId': f'm{len(raw)}-{len(app.requests)}'})
+                if path == base + '/media/video/start' and method == 'POST':
+                    app.videos.append(dict(body, bytes=0))
+                    total = max(1, -(-body['fileSize'] // (8 * 1024 * 1024)))
+                    return self.send(201, {'uploadId': f'u{len(app.videos)}', 'partSize': 8 * 1024 * 1024, 'totalParts': total,
+                                           'parts': [], 'state': 'uploading'})
+                if path.startswith(base + '/media/video/u') and '/parts/' in path and method == 'PUT':
+                    app.videos[-1]['bytes'] += len(raw)
+                    return self.send(200, {'partNumber': int(path.rsplit('/', 1)[1]), 'size': len(raw)})
+                if path.startswith(base + '/media/video/u') and path.endswith('/complete') and method == 'POST':
+                    return self.send(200, {'mediaAssetId': f'v{len(app.videos)}', 'fastStart': True, 'warnings': []})
                 if path.startswith(base + '/posts/') and method == 'PUT':
                     key = path.rsplit('/', 1)[1]
                     if key in app.refuse_posts:
@@ -112,7 +123,13 @@ class FakeApp:
                     app.claims.append(body)
                     if app.claim_error:
                         return self.fail(*app.claim_error)
-                    take, app.queue = app.queue[:body.get('limit', 10)], app.queue[body.get('limit', 10):]
+                    # Like the app: only drafts for this kind of builder (buildOn, default 'any'). It ignores `keys`, so the
+                    # tests can see what a builder does with drafts it did not ask for; keys_honoured turns that on.
+                    want = body.get('buildOn', 'any')
+                    keys = {k.lower() for k in body['keys']} if body.get('keys') and app.keys_honoured else None
+                    fits = [d for d in app.queue if d.get('buildOn', 'any') == want and (keys is None or d['key'].lower() in keys)]
+                    take = fits[:body.get('limit', 10)]
+                    app.queue = [d for d in app.queue if all(d is not t for t in take)]
                     return self.send(200, {'drafts': take})
                 m = path.split('/')
                 if len(m) == 7 and m[-3] == 'drafts' and m[-1] in ('extend', 'result') and method == 'POST':
@@ -327,7 +344,7 @@ class Building(Base):
         self.assertIn('mediaAssetId', post)
         self.assertEqual(post['checkNotes'], 'Nothing to check.')
         self.assertIn('ISQ-D01  built, sent for approval', text)
-        self.assertEqual(self.app.claims, [{'limit': 10, 'builder': self.app.claims[0]['builder']}])
+        self.assertEqual(self.app.claims, [{'limit': 10, 'builder': self.app.claims[0]['builder'], 'buildOn': 'any'}])
         self.assertTrue(self.app.claims[0]['builder'])
         self.assertEqual(self.steps.calls, ['checks/claims_check.py', 'render.py', 'checks/visual_check.py', 'postprocess.py', 'package.py'])
 
@@ -536,6 +553,17 @@ class DryRunAndNothing(Base):
         self.assertIn('ISQ-D02  brand=ideaSquared  format=carousel  slot=2026-12-24', text)
         self.assertEqual(self.steps.calls, [])
         self.assertNotIn('claim', ' '.join(p for _, p, _ in self.app.requests))
+
+    def test_drafts_that_need_game_footage_are_never_claimed_or_built_here_and_dry_run_names_them(self):
+        local = trend_video('WB-T01', brand='Wellyboot Games', buildOn='local', claimToken='t-local')
+        code, text = self.go(drafts=[local, card()])
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.app.claims[0]['buildOn'], 'any')
+        self.assertEqual(list(self.app.posts), ['ISQ-D01'])
+        self.assertEqual([d['key'] for d in self.app.queue], ['WB-T01'])
+        code, text = self.go('--dry-run')
+        self.assertIn("1 draft(s) need game footage from the owner's PC, so they are built by trend_build.py, not here: WB-T01", text)
+        self.assertIn('no drafts are waiting', text)
 
     def test_dry_run_with_nothing_waiting_and_with_only(self):
         code, text = self.go('--dry-run', drafts=[])
