@@ -111,3 +111,10 @@ A CC0 track meets all three. Record where each track came from in `music/README.
 
 Some free libraries register their tracks with the platforms' copyright matching. A video using one can be
 muted or claimed even though the licence allows it. Post one video as a test before using a new track everywhere.
+
+## Drafts from the app
+
+`pull.py` builds one draft at a time, so the posting-order rotation does not apply. A draft's own music is used if it names one of the
+brand's tracks (or says `No`); otherwise the track is chosen from the draft key, so the same draft always gets the same track. It does this by
+writing a **Music slot** number in the row it builds, which `music.rotation` uses as that video's place and does not count towards the
+others. The sheet has no such column, so the sheet flow is unchanged. See `docs/publisher.md`.

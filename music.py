@@ -106,14 +106,18 @@ def rotation(rows):
     Counted over the whole sheet, in calendar order then sheet order, so a video gets the same track whether
     render.py is run on every row or on a few with --only. Adding a post in the middle moves the posts after
     it along by one; they keep their old audio until they are rendered again."""
-    order = []
+    order, fixed = [], {}
     for index, row in enumerate(rows):
         aid = (row.get('Asset ID') or '').strip()
         brand = (row.get('Brand') or '').strip()
         fmt = (row.get('Format') or '').strip().lower()
         if aid and brand and fmt.startswith(VIDEO_FORMAT) and wants_music(row):
+            slot = (row.get('Music slot') or '').strip()
+            if slot.isdigit():                     # pull.py names the place itself (see its module notes); not counted
+                fixed.setdefault(aid, int(slot))
+                continue
             order.append((_calendar_key(row.get('Week / day')), index, brand, aid))
-    counts, places = {}, {}
+    counts, places = {}, dict(fixed)
     for _, _, brand, aid in sorted(order):
         if aid in places:
             continue                               # a repeated Asset ID keeps its first place
