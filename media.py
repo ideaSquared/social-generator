@@ -36,6 +36,38 @@ UA = 'social-generator/1.0'
 PIXABAY_LICENCE = 'Pixabay Content License (pixabay.com/service/license-summary)'
 
 
+# Animals a search can name. A stock hit for "dog ..." must be tagged as a dog: Pixabay's search alone returns a cow.
+ANIMALS = {
+    'dog': ('dog', 'dogs', 'puppy', 'puppies', 'pup', 'pups', 'doggy', 'hound'),
+    'cat': ('cat', 'cats', 'kitten', 'kittens', 'kitty', 'feline'),
+    'rabbit': ('rabbit', 'rabbits', 'bunny', 'bunnies'),
+    'horse': ('horse', 'horses', 'pony', 'ponies', 'foal'),
+    'guinea pig': ('guinea pig', 'guinea pigs', 'cavy'),
+    'hamster': ('hamster', 'hamsters'),
+    'bird': ('bird', 'birds', 'parrot', 'budgie'),
+}
+
+
+FARM = ('cow', 'cows', 'cattle', 'donkey', 'chicken', 'chickens', 'rooster', 'hen', 'sheep', 'pig', 'goat', 'duck')
+
+
+def animals_in(text):
+    """The animal families a piece of text names, for example 'dog and cat' -> {'dog', 'cat'}."""
+    low = ' ' + re.sub(r'[^a-z ]+', ' ', (text or '').lower()) + ' '
+    return {fam for fam, words in ANIMALS.items() if any(f' {w} ' in low for w in words)}
+
+
+def fits_query(query, hit):
+    """True unless the query names an animal that the hit's tags do not show."""
+    want = animals_in(query)
+    if not want:
+        return True
+    tags = ' '.join(re.split(r'\s*,\s*', hit.get('tags') or ''))
+    low = ' ' + re.sub(r'[^a-z ]+', ' ', tags.lower()) + ' '
+    farm = any(f' {w} ' in low for w in FARM) and not any(f' {w} ' in ' ' + re.sub(r'[^a-z ]+', ' ', query.lower()) + ' ' for w in FARM)
+    return want <= animals_in(tags) and not farm              # no cow or donkey in a picture for a dog
+
+
 def media_dir():
     """The media library: MEDIA_DIR if set, else media/ next to this file."""
     return Path(os.environ.get('MEDIA_DIR') or Path(__file__).resolve().parent / 'media')
@@ -268,7 +300,7 @@ class Pixabay:
             for kind in ('video', 'photo'):
                 for hit in self._search(kind, query):
                     hid = f'{kind}-{hit.get("id")}'
-                    if hid in self.taken:
+                    if hid in self.taken or not fits_query(query, hit):
                         continue
                     if kind == 'video':
                         if (hit.get('duration') or 0) < MIN_CLIP:
