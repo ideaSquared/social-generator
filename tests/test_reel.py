@@ -126,8 +126,10 @@ class Command(unittest.TestCase):
             self.assertTrue(style['bg']())
 
 
-@unittest.skipUnless(shutil.which('ffmpeg') and shutil.which(os.path.basename(render.CHROME)) or os.path.exists(render.CHROME),
-                     'needs Chrome and ffmpeg')
+HAVE_CHROME = bool(shutil.which(render.CHROME)) or os.path.exists(render.CHROME)
+
+
+@unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe') and HAVE_CHROME, 'needs Chrome, ffmpeg and ffprobe')
 class EndToEnd(unittest.TestCase):
     def test_build(self):
         tmp = Path(tempfile.mkdtemp())
