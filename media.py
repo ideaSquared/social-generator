@@ -24,7 +24,7 @@ PIXABAY_API_KEY a stock line falls back to the library, with a warning.
 
 Standard library only.
 """
-import hashlib, json, os, re, shutil, urllib.error, urllib.parse, urllib.request
+import hashlib, json, os, re, shutil, urllib.error, urllib.parse, urllib.request, uuid
 from pathlib import Path
 
 VIDEO_EXTS = ('.mp4', '.mov', '.webm', '.mkv')
@@ -34,6 +34,38 @@ STOCK_DIR = '.stock'
 MIN_CLIP = 3.0                  # seconds: shorter stock clips are passed over
 UA = 'social-generator/1.0'
 PIXABAY_LICENCE = 'Pixabay Content License (pixabay.com/service/license-summary)'
+
+
+# Animals a search can name. A stock hit for "dog ..." must be tagged as a dog: Pixabay's search alone returns a cow.
+ANIMALS = {
+    'dog': ('dog', 'dogs', 'puppy', 'puppies', 'pup', 'pups', 'doggy', 'hound'),
+    'cat': ('cat', 'cats', 'kitten', 'kittens', 'kitty', 'feline'),
+    'rabbit': ('rabbit', 'rabbits', 'bunny', 'bunnies'),
+    'horse': ('horse', 'horses', 'pony', 'ponies', 'foal'),
+    'guinea pig': ('guinea pig', 'guinea pigs', 'cavy'),
+    'hamster': ('hamster', 'hamsters'),
+    'bird': ('bird', 'birds', 'parrot', 'budgie'),
+}
+
+
+FARM = ('cow', 'cows', 'cattle', 'donkey', 'chicken', 'chickens', 'rooster', 'hen', 'sheep', 'pig', 'goat', 'duck')
+
+
+def animals_in(text):
+    """The animal families a piece of text names, for example 'dog and cat' -> {'dog', 'cat'}."""
+    low = ' ' + re.sub(r'[^a-z ]+', ' ', (text or '').lower()) + ' '
+    return {fam for fam, words in ANIMALS.items() if any(f' {w} ' in low for w in words)}
+
+
+def fits_query(query, hit):
+    """True unless the query names an animal that the hit's tags do not show."""
+    want = animals_in(query)
+    if not want:
+        return True
+    tags = ' '.join(re.split(r'\s*,\s*', hit.get('tags') or ''))
+    low = ' ' + re.sub(r'[^a-z ]+', ' ', tags.lower()) + ' '
+    farm = any(f' {w} ' in low for w in FARM) and not any(f' {w} ' in ' ' + re.sub(r'[^a-z ]+', ' ', query.lower()) + ' ' for w in FARM)
+    return want <= animals_in(tags) and not farm              # no cow or donkey in a picture for a dog
 
 
 def media_dir():
@@ -251,9 +283,14 @@ class Pixabay:
         path = self.cache / name
         if not path.is_file() or path.stat().st_size == 0:
             self.cache.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(path.suffix + '.part')
+            tmp = path.with_suffix(f'{path.suffix}.{uuid.uuid4().hex[:8]}.part')     # videos build in parallel and can want the same file
             tmp.write_bytes(self.get(url, timeout=300))
-            os.replace(tmp, path)
+            try:
+                os.replace(tmp, path)
+            except OSError:                         # another build put the same file there first (Windows refuses the swap)
+                tmp.unlink(missing_ok=True)
+                if not path.is_file() or path.stat().st_size == 0:
+                    raise
         return path
 
     def find(self, query, scene=0):
@@ -263,7 +300,7 @@ class Pixabay:
             for kind in ('video', 'photo'):
                 for hit in self._search(kind, query):
                     hid = f'{kind}-{hit.get("id")}'
-                    if hid in self.taken:
+                    if hid in self.taken or not fits_query(query, hit):
                         continue
                     if kind == 'video':
                         if (hit.get('duration') or 0) < MIN_CLIP:

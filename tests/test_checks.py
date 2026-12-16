@@ -164,6 +164,12 @@ class Warnings(unittest.TestCase):
         self.assertIn(('WARNING', 'too-many-beats'), rules(video(Content="Hook: h\nBeats:\n" + six + "Close: c")))
         self.assertNotIn(('WARNING', 'too-many-beats'), rules(video(Content="Hook: h\nBeats:\n" + six[:-len('- beat 5\n')] + "Close: c")))
 
+    def test_weak_hook(self):
+        for hook in ('Welcome to AdoptDontShop', 'Today we launched a thing', "Introducing CreatrGrid", 'Did you know dogs wait?'):
+            self.assertIn(('WARNING', 'weak-hook'), rules(video(Content=f"Hook: {hook}\nBeats:\n- b\nClose: c")), hook)
+        for hook in ('Would you adopt the dog in the back?', 'Your content calendar is lying to you.', 'Hilary the pig wins.'):
+            self.assertNotIn(('WARNING', 'weak-hook'), rules(video(Content=f"Hook: {hook}\nBeats:\n- b\nClose: c")), hook)
+
     def test_visuals_are_not_beats(self):
         sys.path.insert(0, ROOT)
         import render

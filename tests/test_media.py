@@ -118,6 +118,26 @@ class Choose(unittest.TestCase):
 
 
 class PixabayTests(unittest.TestCase):
+    def test_an_animal_in_the_query_must_be_in_the_tags(self):
+        cow = {'id': 1, 'duration': 9, 'tags': 'cow, highland, animal',
+               'videos': {'large': {'url': 'https://cdn/cow.mp4', 'width': 1920, 'height': 1080}}}
+        puppy = {'id': 7, 'tags': 'puppies, pet', 'largeImageURL': 'https://cdn/pup.jpg'}
+        px = media.Pixabay('K', self.cache, self.get_for([cow], [puppy]))
+        got = px.find('shy dog in a kennel')
+        self.assertEqual((got.kind, got.credit['id']), ('image', 7))        # not the cow clip
+        self.assertIsNone(media.Pixabay('K', self.cache, self.get_for([cow], [])).find('lonely dog'))
+        self.assertFalse(media.fits_query('dog and cat', {'tags': 'dog, cat, donkey, chicken'}))
+        self.assertEqual(media.animals_in('dog and cat on a sofa'), {'dog', 'cat'})
+        self.assertEqual(media.animals_in('laptop code at night'), set())
+
+    def test_parallel_builds_can_download_the_same_file(self):
+        from concurrent.futures import ThreadPoolExecutor
+        px = media.Pixabay('K', self.cache, lambda url, timeout=60: b'x' * 1000)
+        with ThreadPoolExecutor(8) as pool:
+            paths = list(pool.map(lambda _: px._download('https://example.test/a.mp4', 'a.mp4'), range(16)))
+        self.assertEqual({p.name for p in paths}, {'a.mp4'})
+        self.assertEqual([p.name for p in self.cache.iterdir()], ['a.mp4'])      # no .part left behind
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.cache = Path(self.tmp.name) / '.stock'
@@ -137,8 +157,8 @@ class PixabayTests(unittest.TestCase):
         return get
 
     def test_prefers_a_long_enough_clip_and_caches(self):
-        videos = [{'id': 1, 'duration': 2, 'videos': {'large': {'url': 'https://cdn/v1.mp4', 'width': 1920, 'height': 1080}}},
-                  {'id': 2, 'duration': 9, 'pageURL': 'https://pixabay.com/videos/2', 'user': 'ann',
+        videos = [{'id': 1, 'duration': 2, 'tags': 'dog, pet', 'videos': {'large': {'url': 'https://cdn/v1.mp4', 'width': 1920, 'height': 1080}}},
+                  {'id': 2, 'duration': 9, 'tags': 'dog, pet', 'pageURL': 'https://pixabay.com/videos/2', 'user': 'ann',
                    'videos': {'large': {'url': 'https://cdn/v2-large.mp4', 'width': 3840, 'height': 2160},
                               'medium': {'url': 'https://cdn/v2-medium.mp4', 'width': 1920, 'height': 1080},
                               'small': {'url': 'https://cdn/v2-small.mp4', 'width': 1280, 'height': 720}}}]
@@ -155,7 +175,7 @@ class PixabayTests(unittest.TestCase):
         self.assertFalse(any('SECRET' in p.read_text(errors='ignore') for p in self.cache.glob('*.json')))
 
     def test_falls_back_to_photo_and_skips_used(self):
-        photos = [{'id': 7, 'largeImageURL': 'https://cdn/p7.jpg'}, {'id': 8, 'largeImageURL': 'https://cdn/p8.jpg'}]
+        photos = [{'id': 7, 'tags': 'cat', 'largeImageURL': 'https://cdn/p7.jpg'}, {'id': 8, 'tags': 'cat, kitten', 'largeImageURL': 'https://cdn/p8.jpg'}]
         px = media.Pixabay('K', self.cache, self.get_for([], photos))
         a, b = px.find('cat'), px.find('cat')
         self.assertEqual((a.kind, b.kind), ('image', 'image'))
