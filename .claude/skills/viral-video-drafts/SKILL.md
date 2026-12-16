@@ -1,0 +1,62 @@
+---
+name: viral-video-drafts
+description: Write, render and review text-on-screen video drafts (Hook / Beats / Close / Visuals / Caption) built to get watched and commented on, for AdoptDontShop, ideaSquared, CreatrGrid and Wellyboot Games. Use when asked for video ideas, hooks, examples to review, "make these more viral", or "get me some examples going".
+---
+
+# Viral video drafts
+
+Make drafts people stop for, render them with real pictures, and put them in a review page. The theory is in
+`docs/virality.md` (read it first: hook shapes, beats, loop or next-step close, caption question, per-brand angles).
+`examples.csv` next to this file is the approved set of nine (3 per brand): copy its style, never its stories.
+
+## 1. Write the drafts
+
+One row per video. Columns: `Asset ID,Brand,Format,Title,Content,Platform,Pillar,Week,Check before posting`.
+`Format` is `Text-on-screen video`. Content is:
+
+```
+Hook: <up to 10 words>
+Beats:
+- <up to 8 words each, 3 or 4 of them>
+Close: <a loop, or one verb and one place>
+Visuals:
+- stock: <one search per scene, hook first>
+Caption: <first line is its own hook>. <ends in ONE easy question> #tags
+```
+
+- Hook shapes: open loop, callout, choice question, contrarian, specific and concrete. Never a greeting, "Introducing",
+  "Did you know" (the claims check warns: `weak-hook`).
+- A brand with no footage gets flat colour, so give every scene a `Visuals:` line. Search for something you can see.
+- No figures unless real and sourced (`Footnote on asset:`); no invented stories posted as true. If a story is made up for
+  an example, say so in `Check before posting`.
+- CreatrGrid: no emoji. Never present a stock animal as one that is up for adoption.
+
+## 2. Stock searches that show the right thing
+
+- Name the animal in the search for AdoptDontShop (`dog`, `cat`, `puppy and kitten`...). `media.py` then only takes hits
+  tagged with that animal, and never one tagged cow, donkey, chicken and so on. If nothing fits the scene falls back to
+  the library with a warning: reword the search, do not drop the animal.
+- Prefer a specific breed or action (`golden retriever playing with ball`) over a scene description (`muddy dog running
+  fetch` returned an empty beach).
+- Needs `PIXABAY_API_KEY`. On Windows it is a user variable: set `$env:PIXABAY_API_KEY` from it in PowerShell before
+  rendering, as Git Bash does not see it.
+
+## 3. Check, render, review
+
+```
+python checks/claims_check.py <drafts>.csv             # 0 errors, 0 warnings
+python render.py <drafts>.csv --out out/examples        # --only ID,ID to redo some
+python gallery.py out/examples --csv <drafts>.csv       # out/examples/index.html
+```
+
+Then LOOK before handing over: read `out/examples/manifest.json` (every scene's `visuals` source and query, and any
+warning), open a frame from each video (`frames/frame_0N.png`), and confirm the picture matches the words and the animal.
+Fix the search and re-render with `--only`. Renders in parallel, so allow several minutes.
+
+Audio: the music start is chosen to be steady (no fade-in from silence, no dropout). If a video still sounds like it stops
+and starts, check `music_start` in the manifest and `docs/music.md`.
+
+## 4. Hand over
+
+Give the user `out/examples/index.html` and a table of ID, hook and angle. Say which stories are illustrative. `out/` and
+`posts.csv` are gitignored, so nothing here is committed unless the user asks.
