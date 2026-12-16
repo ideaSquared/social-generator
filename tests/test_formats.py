@@ -47,6 +47,13 @@ class BrandTemplateTests(unittest.TestCase):
             self.assertIn(brand, render.T)
             self.assertTrue(need <= set(render.T[brand]), brand)
 
+    def test_a_slide_with_one_line_renders_for_every_brand(self):
+        # A carousel slide may have words but no separate heading (the app accepts it).
+        for brand, t in render.T.items():
+            for head, body in ((None, 'The problem'), ('The problem', 'Body')):
+                html = t['gslide'](0, 3, head, body, 1080, 1350)
+                self.assertIn('the problem', html.lower(), brand)
+
     def test_wellyboot_templates_return_html(self):
         t = render.T['Wellyboot Games']
         for html in (t['gcover']('Meet the studio', 'Sub', 1080, 1350), t['gslide'](0, 3, 'Head', 'Body', 1080, 1350),
