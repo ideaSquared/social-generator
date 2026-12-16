@@ -24,7 +24,7 @@ PIXABAY_API_KEY a stock line falls back to the library, with a warning.
 
 Standard library only.
 """
-import hashlib, json, os, re, shutil, urllib.error, urllib.parse, urllib.request
+import hashlib, json, os, re, shutil, urllib.error, urllib.parse, urllib.request, uuid
 from pathlib import Path
 
 VIDEO_EXTS = ('.mp4', '.mov', '.webm', '.mkv')
@@ -251,9 +251,14 @@ class Pixabay:
         path = self.cache / name
         if not path.is_file() or path.stat().st_size == 0:
             self.cache.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(path.suffix + '.part')
+            tmp = path.with_suffix(f'{path.suffix}.{uuid.uuid4().hex[:8]}.part')     # videos build in parallel and can want the same file
             tmp.write_bytes(self.get(url, timeout=300))
-            os.replace(tmp, path)
+            try:
+                os.replace(tmp, path)
+            except OSError:                         # another build put the same file there first (Windows refuses the swap)
+                tmp.unlink(missing_ok=True)
+                if not path.is_file() or path.stat().st_size == 0:
+                    raise
         return path
 
     def find(self, query, scene=0):

@@ -118,6 +118,14 @@ class Choose(unittest.TestCase):
 
 
 class PixabayTests(unittest.TestCase):
+    def test_parallel_builds_can_download_the_same_file(self):
+        from concurrent.futures import ThreadPoolExecutor
+        px = media.Pixabay('K', self.cache, lambda url, timeout=60: b'x' * 1000)
+        with ThreadPoolExecutor(8) as pool:
+            paths = list(pool.map(lambda _: px._download('https://example.test/a.mp4', 'a.mp4'), range(16)))
+        self.assertEqual({p.name for p in paths}, {'a.mp4'})
+        self.assertEqual([p.name for p in self.cache.iterdir()], ['a.mp4'])      # no .part left behind
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.cache = Path(self.tmp.name) / '.stock'
