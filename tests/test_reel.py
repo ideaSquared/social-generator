@@ -92,7 +92,7 @@ class Command(unittest.TestCase):
         self.assertIn(f'-i {P("/m/a.jpg")}', joined)
         self.assertIn(f'-i {P("/w/bg.png")}', joined)
         self.assertIn(f'-i {P("/w/end.png")}', joined)
-        self.assertIn(f'-f concat -safe 0 -i {P("/w/text.txt")}', joined)
+        self.assertIn('-f concat -safe 0 -i /w/text.txt', joined)          # given as text, so kept as it is
         graph = cmd[cmd.index('-filter_complex') + 1]
         self.assertIn('concat=n=4:v=1:a=0[bg]', graph)
         self.assertIn('[bg][tx]overlay', graph)
