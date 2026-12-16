@@ -260,17 +260,39 @@ def probe(path, run=subprocess.run):
 
 # ---------------------------------------------------------------- the text on top (Wellyboot Games style)
 OVERLAY_CSS = render.WB_CSS + 'html,body{background:transparent}'
+CAPTION_LINE = 24                                    # characters a caption line may hold, as in the game's promo videos
+
+
+def caption_lines(text):
+    """Break the text into as few lines of at most CAPTION_LINE characters as it needs, as even in length as possible
+    (a word longer than a line keeps a line of its own)."""
+    words = text.split() or ['']
+    best = {0: (0, [])}                              # words used -> (longest line, lines), fewest lines first
+    for _ in range(len(words)):
+        nxt = {}
+        for used, (longest, lines) in best.items():
+            for end in range(used + 1, len(words) + 1):
+                line = ' '.join(words[used:end])
+                if len(line) > CAPTION_LINE and end > used + 1:
+                    break
+                cand = (max(longest, len(line)), lines + [line])
+                if end not in nxt or cand[0] < nxt[end][0]:
+                    nxt[end] = cand
+        if len(words) in nxt:
+            return nxt[len(words)][1]
+        best = nxt
+    return words
 
 
 def overlay_body(text, last):
-    """One text panel near the top of the frame, clear of TikTok's own buttons; the last one has the Wellyboot Games lock-up."""
-    sz = render.pick(text, [(24, 92), (50, 78), (90, 66), (140, 56), (999, 48)])
-    panel = (f'<div style="position:absolute;left:72px;right:72px;top:240px;background:rgba(19,38,27,.88);border-radius:36px;'
-             f'padding:44px 52px;display:flex;flex-direction:column;gap:30px">{render.wb_rule()}'
-             f'<h1 style="font-size:{sz}px;line-height:1.08;color:{render.WB_TX};text-wrap:balance">{render.esc(text)}</h1></div>')
-    lock = (f'<div style="position:absolute;left:72px;bottom:420px;background:rgba(19,38,27,.88);border-radius:24px;'
-            f'padding:16px 28px 16px 16px">{render.wb_lock(64, 30)}</div>') if last else ''
-    return panel + lock
+    """The caption in the style of the game's own promo videos: white Fredoka with a thick mud-brown outline and a soft
+    drop shadow, centred near the top, clear of TikTok's own buttons. No panel and no lock-up."""
+    lines = caption_lines(text)
+    sz = min(98, int(2050 / max(len(l) for l in lines)))
+    rows = ''.join(f'<div style="height:118px;line-height:118px;white-space:nowrap">{render.esc(l)}</div>' for l in lines)
+    return (f'<div style="position:absolute;left:0;right:0;top:300px;text-align:center;font-family:Fredoka,sans-serif;'
+            f'font-weight:600;font-size:{sz}px;color:#fff;-webkit-text-stroke:18px #5a3a1e;paint-order:stroke fill;'
+            f'text-shadow:0 8px 0 rgba(0,0,0,.35)">{rows}</div>')
 
 
 def chrome_overlay(text, last, png, run=subprocess.run):
