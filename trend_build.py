@@ -275,7 +275,8 @@ def overlay_body(text, last):
 
 def chrome_overlay(text, last, png, run=subprocess.run):
     """Render one transparent 1080x1920 PNG with Chrome (render.py's fonts and Wellyboot Games tokens)."""
-    page = Path(png).with_suffix('.html')
+    png = Path(png).resolve()                       # Chrome reads a relative --screenshot path from its own folder
+    page = png.with_suffix('.html')
     page.write_text(render.page_html(OVERLAY_CSS, overlay_body(text, last), W, H), encoding='utf-8')
     profile = tempfile.mkdtemp(prefix='trend-chrome-')
     try:

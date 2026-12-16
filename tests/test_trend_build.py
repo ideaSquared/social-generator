@@ -343,6 +343,19 @@ class RealOverlay(unittest.TestCase):
                 self.assertEqual(im.getpixel((5, 5))[3], 0)                  # the game shows through
                 self.assertGreater(im.getpixel((100, 260))[3], 150)          # the panel
 
+    def test_a_relative_path_is_written_where_the_script_runs(self):
+        # Chrome resolves a relative --screenshot path from its own folder, not ours, so the default
+        # out-trends/ work folder failed with "Chrome could not make text_01.png".
+        with tempfile.TemporaryDirectory() as d:
+            here = os.getcwd()
+            os.chdir(d)
+            try:
+                Path('overlays').mkdir()
+                tb.chrome_overlay('Except the pig.', False, Path('overlays') / 'text_01.png')
+                self.assertTrue((Path(d) / 'overlays' / 'text_01.png').is_file())
+            finally:
+                os.chdir(here)
+
 
 if __name__ == '__main__':
     unittest.main()
