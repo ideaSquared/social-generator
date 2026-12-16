@@ -56,7 +56,23 @@ Fix the search and re-render with `--only`. Renders in parallel, so allow severa
 Audio: the music start is chosen to be steady (no fade-in from silence, no dropout). If a video still sounds like it stops
 and starts, check `music_start` in the manifest and `docs/music.md`.
 
-## 4. Hand over
+## 4. Send to the app (only when the user has approved the batch)
+
+Add a `Scheduled for` column (dd/mm/yyyy) to the csv: the app has no "week 1" saved for AdoptDontShop, so `Week / day`
+gets no dates. Week N starts Mon 30 Nov 2026 + 7 days each, plus 14 days from 21 Dec (the Christmas break). Then:
+
+```
+python package.py out/<batch> --csv out/<batch>/<batch>.csv
+python -c "import os, publisher_push as pp; pp.run('out/<batch>/<batch>.csv', 'out/<batch>', os.environ['PUBLISHER_URL'], os.environ['PUBLISHER_IMPORT_KEY'])"
+```
+
+Posts land in Needs approval: nothing is scheduled or published. Check that the keys are new first (`GET /posts/<key>` is a
+404). `GET /posts?unscheduled=true` lists posts with nothing scheduled or published.
+
+Stock still lets weak scenes through (a beach with no dog, a person's legs): look at the contact sheet of every frame, fix
+the search words, and re-render before sending. About 80% of scenes are right first time.
+
+## 5. Hand over
 
 Give the user `out/examples/index.html` and a table of ID, hook and angle. Say which stories are illustrative. `out/` and
 `posts.csv` are gitignored, so nothing here is committed unless the user asks.
