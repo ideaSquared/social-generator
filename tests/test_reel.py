@@ -87,11 +87,12 @@ class Command(unittest.TestCase):
     def test_inputs_and_graph(self):
         cmd = reel.command(self.scenes(), '/w/text.txt', '/o/video.mp4', 0, None)
         joined = ' '.join(cmd)
-        self.assertIn('-ss 1.000 -t 2.0000 -i /m/b.mp4', joined)
-        self.assertIn('-i /m/a.jpg', joined)
-        self.assertIn('-i /w/bg.png', joined)
-        self.assertIn('-i /w/end.png', joined)
-        self.assertIn('-f concat -safe 0 -i /w/text.txt', joined)
+        P = lambda p: str(Path(p))                       # \\m\\b.mp4 on Windows
+        self.assertIn(f'-ss 1.000 -t 2.0000 -i {P("/m/b.mp4")}', joined)
+        self.assertIn(f'-i {P("/m/a.jpg")}', joined)
+        self.assertIn(f'-i {P("/w/bg.png")}', joined)
+        self.assertIn(f'-i {P("/w/end.png")}', joined)
+        self.assertIn(f'-f concat -safe 0 -i {P("/w/text.txt")}', joined)
         graph = cmd[cmd.index('-filter_complex') + 1]
         self.assertIn('concat=n=4:v=1:a=0[bg]', graph)
         self.assertIn('[bg][tx]overlay', graph)

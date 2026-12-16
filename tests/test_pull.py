@@ -768,7 +768,8 @@ class Clean(Base):
         long_ago = time.time() - pull.PRUNE_AGE - 60
         for p in (outside / 'keep', outside / 'keep' / 'file.txt'):
             os.utime(p, (long_ago, long_ago))
-        os.utime(link, (long_ago, long_ago), follow_symlinks=False)
+        if os.utime in os.supports_follow_symlinks:      # Windows cannot date a link itself; the rest still holds there
+            os.utime(link, (long_ago, long_ago), follow_symlinks=False)
         self.assertEqual(pull.prune_old(self.work, now=time.time() + 2 * pull.PRUNE_AGE), ['ISQ-D01'])
         self.assertTrue((outside / 'keep' / 'file.txt').is_file())
         self.assertTrue(link.is_symlink())

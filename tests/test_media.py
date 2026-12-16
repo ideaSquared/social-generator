@@ -73,8 +73,8 @@ class Choose(unittest.TestCase):
 
     def test_file_and_folder_and_brand(self):
         picks = self.choose(['- file: c.png', '- cats', '- brand'], 3)
-        self.assertEqual(picks[0].path, self.lib / 'c.png')
-        self.assertEqual(picks[1].path, self.lib / 'cats' / 'tom.jpg')
+        self.assertEqual(picks[0].path.resolve(), (self.lib / 'c.png').resolve())      # Windows: RUNNER~1 vs runneradmin
+        self.assertEqual(picks[1].path.resolve(), (self.lib / 'cats' / 'tom.jpg').resolve())
         self.assertIsNone(picks[2].path)
         self.assertIsNone(picks[2].kind)
         self.assertEqual(self.said, [])
@@ -87,7 +87,7 @@ class Choose(unittest.TestCase):
     def test_no_escape_from_library(self):
         touch(self.root / 'secret.jpg')
         picks = self.choose(['- file: ../secret.jpg'], 1)
-        self.assertNotEqual(picks[0].path, self.root / 'secret.jpg')
+        self.assertNotEqual(picks[0].path.resolve(), (self.root / 'secret.jpg').resolve())
 
     def test_stock_without_key_warns(self):
         picks = self.choose(['- stock: puppy'], 1)
