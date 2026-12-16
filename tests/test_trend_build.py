@@ -334,14 +334,35 @@ class Building(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which(os.path.basename(tb.render.CHROME)) or os.path.exists(tb.render.CHROME), 'needs Chrome')
 class RealOverlay(unittest.TestCase):
-    def test_chrome_draws_a_transparent_wellyboot_panel(self):
+    def test_chrome_draws_an_outlined_caption_with_no_panel(self):
         with tempfile.TemporaryDirectory() as d:
             png = Path(d) / 'text_01.png'
             tb.chrome_overlay('Only staying for one drink.', True, png)
             with Image.open(png) as im:
                 self.assertEqual((im.mode, im.size), ('RGBA', (1080, 1920)))
                 self.assertEqual(im.getpixel((5, 5))[3], 0)                  # the game shows through
-                self.assertGreater(im.getpixel((100, 260))[3], 150)          # the panel
+                self.assertEqual(im.getpixel((100, 260))[3], 0)              # no panel behind the text
+                band = im.crop((0, 300, 1080, 540)).getdata()
+                self.assertTrue(any(a > 200 and r > 240 and g > 240 for r, g, b, a in band))      # white letters
+                self.assertTrue(any(a > 200 and r < 120 and 40 < g < 80 for r, g, b, a in band))  # brown outline
+
+    def test_captions_wrap_at_24_characters(self):
+        self.assertEqual(tb.caption_lines('The crops: just sitting there.'), ['The crops: just', 'sitting there.'])
+        self.assertEqual(tb.caption_lines('Except the pig.'), ['Except the pig.'])
+        self.assertTrue(all(len(l) <= 24 for l in tb.caption_lines('The elves have tried to kidnap me 3x this week.')))
+
+    def test_a_relative_path_is_written_where_the_script_runs(self):
+        # Chrome resolves a relative --screenshot path from its own folder, not ours, so the default
+        # out-trends/ work folder failed with "Chrome could not make text_01.png".
+        with tempfile.TemporaryDirectory() as d:
+            here = os.getcwd()
+            os.chdir(d)
+            try:
+                Path('overlays').mkdir()
+                tb.chrome_overlay('Except the pig.', False, Path('overlays') / 'text_01.png')
+                self.assertTrue((Path(d) / 'overlays' / 'text_01.png').is_file())
+            finally:
+                os.chdir(here)
 
 
 if __name__ == '__main__':
