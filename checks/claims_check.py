@@ -208,8 +208,10 @@ def check_row(r, seen_ids):
             err('video-no-hook', title)
         if not d['beats']:
             err('video-no-beats', title)
-        if not d['keys'].get('close'):
-            err('video-no-close', title)
+        # A missing close is a warning: the video ends on "Follow along." instead. A trend has no
+        # close at all, because it copies a format and its last beat is the punchline.
+        if not d['keys'].get('close') and (r.get('Kind') or '').strip().lower() != 'trend':
+            warn('video-no-close', title)
     if kind == 'carousel':
         if not d['slides']:
             err('carousel-no-slides', title)
