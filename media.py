@@ -38,8 +38,10 @@ PIXABAY_LICENCE = 'Pixabay Content License (pixabay.com/service/license-summary)
 
 # Animals a search can name. A stock hit for "dog ..." must be tagged as a dog: Pixabay's search alone returns a cow.
 ANIMALS = {
-    'dog': ('dog', 'dogs', 'puppy', 'puppies', 'pup', 'pups', 'doggy', 'hound'),
-    'cat': ('cat', 'cats', 'kitten', 'kittens', 'kitty', 'feline'),
+    'dog': ('dog', 'dogs', 'puppy', 'puppies', 'pup', 'pups', 'doggy', 'hound', 'greyhound', 'whippet', 'lurcher', 'labrador', 'retriever',
+            'spaniel', 'terrier', 'collie', 'husky', 'pug', 'poodle', 'beagle', 'dachshund', 'corgi', 'chihuahua', 'bulldog', 'staffie',
+            'shepherd', 'boxer', 'rottweiler'),
+    'cat': ('cat', 'cats', 'kitten', 'kittens', 'kitty', 'feline', 'tabby', 'ginger cat'),
     'rabbit': ('rabbit', 'rabbits', 'bunny', 'bunnies'),
     'horse': ('horse', 'horses', 'pony', 'ponies', 'foal'),
     'guinea pig': ('guinea pig', 'guinea pigs', 'cavy'),
@@ -51,7 +53,7 @@ ANIMALS = {
 NOT_LIVE = ('cartoon', 'animation', 'animated', 'anime', 'illustration', 'vector', '3d', 'render', 'drawing', 'comic', 'mascot',
             'greenscreen', 'green screen', 'chroma', 'ai generated', 'ai art', 'digital art')
 SEASONAL = ('christmas', 'xmas', 'santa', 'halloween', 'easter')       # a Christmas tree behind a post that is not about Christmas
-FARM = ('cow', 'cows', 'cattle', 'donkey', 'chicken', 'chickens', 'rooster', 'hen', 'sheep', 'pig', 'goat', 'duck')
+FARM = ('lion', 'lions', 'tiger', 'leopard', 'cheetah', 'lynx', 'wolf', 'wolves', 'fox', 'cow', 'cows', 'cattle', 'donkey', 'chicken', 'chickens', 'rooster', 'hen', 'sheep', 'pig', 'goat', 'duck')
 
 
 def animals_in(text):

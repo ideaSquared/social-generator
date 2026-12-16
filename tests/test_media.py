@@ -131,6 +131,8 @@ class PixabayTests(unittest.TestCase):
         self.assertFalse(media.fits_query('shy dog', {'tags': 'dog, green screen'}))
         self.assertFalse(media.fits_query('big dog sleeping', {'tags': 'cat, dog, sleeping'}))
         self.assertTrue(media.fits_query('big dog sleeping', {'tags': 'dog, sleeping, pet'}))
+        self.assertFalse(media.fits_query('cat drinking water', {'tags': 'cat, lion, water'}))
+        self.assertEqual(media.animals_in('greyhound sleeping on a sofa'), {'dog'})
         self.assertEqual(media.animals_in('dog and cat on a sofa'), {'dog', 'cat'})
         self.assertEqual(media.animals_in('laptop code at night'), set())
 
