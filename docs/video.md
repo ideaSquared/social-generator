@@ -46,7 +46,7 @@ Each scene (hook and beats) gets one picture or clip, chosen in this order:
    | anything else | A file or folder of that name if there is one, else a stock search. |
 
 2. **The brand's media library**, `media/<Brand>/` (set `MEDIA_DIR` to keep it elsewhere). Photos (`.jpg`, `.jpeg`,
-   `.png`, `.webp`) and clips (`.mp4`, `.mov`, `.webm`, `.mkv`), in subfolders if you like (`media/AdoptDontShop/dogs/`).
+   `.png`, `.webp`), drawings (`.svg`: logos and the like, drawn on the brand's background) and clips (`.mp4`, `.mov`, `.webm`, `.mkv`), in subfolders if you like (`media/AdoptDontShop/dogs/`).
    A scene with no line of its own gets the next file, starting at a place chosen from the draft key: the same draft always
    gets the same files, and two drafts do not start on the same one. Nothing in `media/` is committed: this repo is public.
 3. **Nothing**: the brand's moving background.

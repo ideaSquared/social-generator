@@ -144,16 +144,17 @@ class EndToEnd(unittest.TestCase):
             subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:d=5', str(lib / 'clip.mp4')], check=True)
             from PIL import Image
             Image.new('RGB', (800, 1200), (90, 140, 80)).save(lib / 'photo.jpg')
+            (lib / 'mark.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="red"/></svg>')
             os.environ['MEDIA_DIR'] = str(tmp / 'media')
             d = {'hook': 'Most rescue dogs wait for a home.', 'beats': ['Shelters are full', 'Adopting frees a space'],
-                 'close': 'Find your dog.', 'visuals': ['- file: photo.jpg', '- file: clip.mp4', '- brand']}
+                 'close': 'Find your dog.', 'visuals': ['- file: photo.jpg', '- file: clip.mp4', '- file: mark.svg']}
             out = tmp / 'out'
             out.mkdir()
             said = []
             got = reel.build('AdoptDontShop', 'ADS-V99', d, out, warn=said.append)
             self.assertEqual(said, [])
             self.assertEqual(got['frames'], 4)
-            self.assertEqual([v['source'] for v in got['visuals']], ['library', 'library', 'brand'])
+            self.assertEqual([v['source'] for v in got['visuals']], ['library', 'library', 'library'])
             p = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration:stream=width,height', '-of', 'json',
                                 str(out / 'video.mp4')], capture_output=True, text=True, check=True)
             info = json.loads(p.stdout)
@@ -161,6 +162,8 @@ class EndToEnd(unittest.TestCase):
             self.assertAlmostEqual(float(info['format']['duration']), sum(got['scenes']), delta=0.1)
             self.assertEqual(sorted(x.name for x in (out / 'frames').iterdir()), [f'frame_0{i}.png' for i in range(1, 5)])
             self.assertTrue((out / 'cover.png').is_file())
+            red = Image.open(out / 'frames' / 'frame_03.png').convert('RGB').getpixel((540, 960))
+            self.assertGreater(red[0], red[1] + 80)               # the svg's red circle is drawn at the centre
             newest = max(x.stat().st_mtime for x in (out / 'frames').iterdir())
             self.assertGreaterEqual((out / 'video.mp4').stat().st_mtime, newest)
         finally:

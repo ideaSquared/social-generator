@@ -135,6 +135,12 @@ def beat_size(text):
     return render.pick(text, [(18, 112), (32, 100), (55, 88), (90, 76), (999, 64)])
 
 
+def svg_body(path):
+    """An svg drawn whole, centred, as large as fits with a margin."""
+    return ('<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">'
+            f'<img src="{Path(path).resolve().as_uri()}" style="width:{W * 3 // 4}px;height:{H * 3 // 4}px;object-fit:contain"></div>')
+
+
 def page(css, body, path):
     Path(path).write_text(render.page_html(css, body, W, H), encoding='utf-8')
     return Path(path).resolve().as_uri()
@@ -206,7 +212,7 @@ def command(scenes, text_list, out, seed=0, track=None, start=0.0):
             cmd += ['-ss', f'{s.clip_start:.3f}', '-t', L, '-i', str(s.visual.path)]
             parts.append(f'[{i}:v]{cover()},fps={FPS},tpad=stop_mode=clone:stop_duration={L}{tail}')
         else:
-            src = s.visual.path if s.visual.kind == 'image' else s.background
+            src = s.background or s.visual.path
             cmd += ['-loop', '1', '-framerate', str(FPS), '-t', L, '-i', str(src)]
             parts.append(f'[{i}:v]{cover(PAN)},{motion(i, s.length, seed)}{tail}')
     n = len(scenes)
@@ -270,6 +276,10 @@ def build(brand, key, d, folder, track=None, track_name=None, start=0.0, tempos=
                     bg_png = work / 'bg.png'
                     pages.append((page(t['css'], style['bg'](), work / 'bg.html'), [(None, bg_png)]))
                 s.background = bg_png
+            elif s.visual.kind == 'image' and s.visual.path.suffix.lower() == '.svg':
+                s.background = work / f'svg_{i:02d}.png'      # ffmpeg cannot read an svg: Chrome draws it on the brand's background
+                pages.append((page(t['css'], style['bg']() + svg_body(s.visual.path), work / f'svg_{i:02d}.html'),
+                              [(None, s.background)]))
             elif s.visual.kind == 'video':
                 have = probe_length(s.visual.path)
                 s.clip_start = CLIP_SKIP if have >= s.length + CLIP_SKIP + 0.5 else 0.0

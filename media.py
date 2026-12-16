@@ -12,7 +12,7 @@ this order:
          - brand                                no picture: the brand's moving background
 
      A line with no "stock:" or "file:" in front is a stock search, unless it names a file or folder that exists.
-  2. The brand's media library, media/<Brand>/ (MEDIA_DIR to keep it elsewhere): photos (.jpg, .jpeg, .png, .webp) and
+  2. The brand's media library, media/<Brand>/ (MEDIA_DIR to keep it elsewhere): photos (.jpg, .jpeg, .png, .webp), drawings (.svg: logos and the like, shown on the brand's background) and
      clips (.mp4, .mov, .webm, .mkv). A scene with no line of its own gets the next file from it, starting at a place
      chosen from the draft key, so the same draft always gets the same files and two drafts in a row do not.
   3. Nothing: the brand's moving background.
@@ -28,7 +28,7 @@ import hashlib, json, os, re, shutil, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 VIDEO_EXTS = ('.mp4', '.mov', '.webm', '.mkv')
-IMAGE_EXTS = ('.jpg', '.jpeg', '.png', '.webp')
+IMAGE_EXTS = ('.jpg', '.jpeg', '.png', '.webp', '.svg')
 SAFE_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]*( [A-Za-z0-9_-]+)*$')
 STOCK_DIR = '.stock'
 MIN_CLIP = 3.0                  # seconds: shorter stock clips are passed over
