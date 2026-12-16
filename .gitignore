@@ -1,5 +1,7 @@
 out/
 out-drafts/
+out-trends/
+footage/
 __pycache__/
 posts.csv
 *.pyc

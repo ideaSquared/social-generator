@@ -74,5 +74,6 @@ A post's folders are deleted and rebuilt each run, so removing a platform from t
 leaves no old copy behind. A full run (no `--only`) also removes folders for rows that are no longer in the sheet,
 removes the older `out/posts/<post>/<platform>/` layout, and rewrites `schedule.csv` in calendar order.
 It only ever deletes folders shaped like its own output; anything else you put under `out/posts` is left alone.
-Asset IDs and brand names may only use letters, numbers, `-` and `_`; a row with any other brand is skipped with a warning.
+Asset IDs may only use letters, numbers, `-` and `_`. Brand names may also have single spaces inside (`Wellyboot Games`); a row
+with any other brand is skipped with a warning.
 Rows that have not been rendered yet are skipped with a warning.

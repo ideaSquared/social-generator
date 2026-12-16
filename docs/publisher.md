@@ -41,7 +41,8 @@ refused with a 403 and `pull.py` says so. Safety: `https://` only (except
 
 ### What it does for each draft
 
-1. **Claim.** `POST /api/v1/import/drafts/claim` with the limit and this computer's name. The app marks the drafts `building`
+1. **Claim.** `POST /api/v1/import/drafts/claim` with the limit, this computer's name and `buildOn: "any"`, so drafts that
+   need game footage (`buildOn: "local"`) are never taken here (see "Game trend videos"). The app marks the drafts `building`
    and lends them for 30 minutes. A draft whose lease ran out is offered again. If none are waiting it prints `Nothing to build.`
 2. **Make a row.** The draft becomes one row with the columns `render.py` reads, written to `out-drafts/<key>/posts.csv`:
 
@@ -112,6 +113,55 @@ these differences:
    and marks each account as posted. A trend usually has no planned slot, so the step's note "no planned slot was sent" is expected.
 4. The app also makes the post a trend from the draft on its own, so an older copy of this generator that does not send `kind`
    still gives a trend post (its video would have music, though).
+
+### Game trend videos (trend_build.py, on the owner's PC)
+
+A draft with `buildOn: "local"` needs footage from the game Muck In, which only the owner's Windows PC can make. The app shows
+it as **Needs game footage**, with its shot list. `pull.py` never claims it (it asks for `buildOn: "any"`, and `--dry-run` names
+such drafts but does not list them as waiting). `trend_build.py` builds it on the PC, with the same settings as `pull.py`.
+
+Its content has the usual `Hook:`, `Beats:` and `Close:` (the text on screen) and a `Shots:` list, one line per shot:
+`- 0–3 s: paddocks — the pig wallows` (start and end in the video in seconds, the game's shot name, then what happens). The
+shot names the game knows today are `overview`, `fields`, `orchard`, `yard`, `paddocks` and `shop`. For each draft:
+
+1. **Footage.** One clip per shot, from one of three sources:
+   - `--game`: the game's capture mode, once per shot, recording the shot's length rounded up to whole seconds (at least 1).
+     Settings: `MUCKIN_EXE` (MuckIn.exe) and, on Windows, `MUCKIN_CAPTURE_SCRIPT` (the game repo's `tools\capture-shot.ps1`).
+     With both on Windows it runs `powershell -ExecutionPolicy Bypass -File <script> -Exe <exe> -Shot <name> -Seconds <n>
+     -Out <file>`; otherwise `<exe> -muckin-capture <name> -muckin-capture-seconds <n> -muckin-capture-out <file>`. The script
+     exits 1 with one line `Capture failed: <reason>`, which is shown; the draft is left as below. A missing `MUCKIN_EXE` is a
+     setting error (exit 2).
+   - `--clips DIR` (default `footage`): `DIR/<key>/shot-01.mp4`, `shot-02.mp4`, ... (`.mp4`, `.mov`, `.mkv`, `.webm`, `.avi`),
+     recorded by hand. With no `shot-NN` files at all, the first video files in the folder, in name order (`take 2` before
+     `take 10`). Before claiming, the run lists the waiting `local` drafts (`GET /drafts?state=queued`) and claims only those
+     whose clips are all there (`keys` and `buildOn: "local"`). For the others it prints each missing file with its length and
+     description; they are not claimed and stay waiting in the app.
+   - `--capture "<command>"`: the drafts are claimed (`buildOn: "local"`), then the command is run once per shot with
+     `{shot}` (the shot name), `{n}` (1, 2, ...), `{seconds}` (whole seconds, as for `--game`), `{description}`, `{key}` and
+     `{out}` filled in; it must write the clip to `{out}`
+     (`out-trends/<key>/capture/shot-NN.mp4`). The template is split into arguments first and each placeholder is filled inside
+     its own argument, so no shell is involved. A command that fails, takes longer than `--capture-timeout` (600 s) or writes
+     nothing leaves the draft: nothing is reported, and the claim runs out after 30 minutes, so it is offered again.
+   A clip ffprobe cannot read also leaves the draft, naming the file to record again.
+2. **Video.** Each clip is cut to its shot's length (end minus start), scaled to fill 1080x1920 and cropped in the middle;
+   a clip that is too short holds its last frame (a `footage` warning). The clips are joined in order. The hook, each beat and
+   the close are drawn in the Wellyboot Games style (Chrome, render.py's fonts and colours) as panels near the top, each for an
+   equal share of the video; the last has the Wellyboot Games lock-up. `motion.py`'s progress bar runs along the top. H.264,
+   30 fps, fast start, **no audio**. The cover is the frame at half a second.
+3. **Send.** The row, `package.py` and `publisher_push` exactly as for `pull.py`: the video in parts and its cover, then the post
+   with `kind: "trend"`, `trendSound` and `trendUseBy`, then `outcome: built` (or `failed` with the messages). The post is on
+   **Trends**.
+
+| What you see | Meaning |
+|---|---|
+| `waiting for footage. Record these clips ...` | The listed files are missing. Record them and run again. Nothing was claimed or sent |
+| `waiting for footage: the game capture did not make every clip` | The capture failed; its `Capture failed:` line (or its last lines) is shown. The draft is offered again after 30 minutes |
+| `built, sent to Trends, to post by hand with its sound` | On the Trends page |
+| `failed, not sent` | The draft has no usable `Shots:` list, is not a video, or ffmpeg failed. The app has the reasons |
+
+Exit code as for `pull.py`; a draft waiting for footage is not a failure (`0`). `--dry-run` lists each `local` draft with its
+trend, text, shots and whether its footage is ready, and claims nothing. `--only`, `--limit` and `--clean` (work folder
+`out-trends/`) work as in `pull.py`. The recordings in `footage/` are never deleted.
 
 ### Where it keeps its files
 
