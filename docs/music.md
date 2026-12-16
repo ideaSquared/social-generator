@@ -1,6 +1,6 @@
 # Music under the videos
 
-The text videos have no speech. `render.py` and `motion.py` put one quiet music track under each of them, taken
+The text videos have no speech. `render.py` and `motion.py` put one music track under each of them, taken
 from a small pool for the brand, so an account sounds consistent without every post sounding the same.
 
 ## Set it up
@@ -79,7 +79,7 @@ You can also edit `cuts.json` by hand: any list of seconds works.
 |---|---|
 | Starts at the chosen start point | 0.03 seconds before the beat, so the hit is not clipped |
 | Cut to the video's length | A track that runs out loops from its beginning |
-| Levelled | Aimed at -18 LUFS, so a loud track and a quiet one come out close to the same |
+| Levelled | Aimed at -14 LUFS, the level TikTok, Reels and Shorts play at, so a loud track and a quiet one come out close to the same |
 | Faded | 0.03 seconds in, only to avoid a click; 1 second out |
 | Encoded | AAC, 160 kbit/s, 48 kHz |
 
@@ -121,3 +121,12 @@ others. See `docs/publisher.md`.
 A draft can also take its music from another folder in `music/` that is not a brand, such as `music/Muck In/` (the game's own
 soundtrack): put `Muck In` in its music to have a track chosen from there, or `Muck In/autumn-valley` for that track. `pull.py`
 writes the folder's name in the row's **Music** cell, and `music.choose` takes the track from that folder.
+
+## Cutting on the beat
+
+`find_cuts.py` also writes each track's tempo to `music/tempo.json`. `reel.py` uses it to put every cut from one scene to the
+next on a beat (on the half beat for tracks slower than about 110 beats a minute, so scenes do not drag). A track missing
+from `tempo.json` still works: its cuts just fall where the words say. Run `python find_cuts.py` after adding or changing
+tracks: it rewrites both files.
+
+The shipped tracks are calm (68 to 108 beats a minute). Faster tracks make faster, punchier videos.

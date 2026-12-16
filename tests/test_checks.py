@@ -157,9 +157,24 @@ class Structure(unittest.TestCase):
 
 
 class Warnings(unittest.TestCase):
+    def test_long_hook_and_too_many_beats(self):
+        self.assertIn(('WARNING', 'long-hook'), rules(video(Content="Hook: " + 'word ' * 11 + "\nBeats:\n- b\nClose: c")))
+        self.assertNotIn(('WARNING', 'long-hook'), rules(video(Content="Hook: " + 'word ' * 10 + "\nBeats:\n- b\nClose: c")))
+        six = ''.join(f'- beat {i}\n' for i in range(6))
+        self.assertIn(('WARNING', 'too-many-beats'), rules(video(Content="Hook: h\nBeats:\n" + six + "Close: c")))
+        self.assertNotIn(('WARNING', 'too-many-beats'), rules(video(Content="Hook: h\nBeats:\n" + six[:-len('- beat 5\n')] + "Close: c")))
+
+    def test_visuals_are_not_beats(self):
+        sys.path.insert(0, ROOT)
+        import render
+        d = cc.parse("Hook: h\nBeats:\n- one\nVisuals:\n- stock: dog\n- brand\nClose: c")
+        self.assertEqual(d['beats'], ['one'])
+        self.assertEqual(render.parse("Hook: h\nBeats:\n- one\nVisuals:\n- stock: dog\n- brand\nClose: c")['beats'], ['one'])
+        self.assertEqual(render.parse("Hook: h\nBeats:\n- one\nVisuals:\n- stock: dog\n- brand\nClose: c")['visuals'], ['- stock: dog', '- brand'])
+
     def test_long_beat_and_heading(self):
-        self.assertIn(('WARNING', 'long-beat'), rules(video(Content="Hook: h\nBeats:\n- " + 'word ' * 15 + "\nClose: c")))
-        self.assertNotIn(('WARNING', 'long-beat'), rules(video(Content="Hook: h\nBeats:\n- " + 'word ' * 14 + "\nClose: c")))
+        self.assertIn(('WARNING', 'long-beat'), rules(video(Content="Hook: h\nBeats:\n- " + 'word ' * 11 + "\nClose: c")))
+        self.assertNotIn(('WARNING', 'long-beat'), rules(video(Content="Hook: h\nBeats:\n- " + 'word ' * 10 + "\nClose: c")))
         self.assertIn(('WARNING', 'long-slide-heading'), rules(carousel(Content="Slides:\n1. " + 'w ' * 9 + ": body\nEnd: e")))
         self.assertNotIn(('WARNING', 'long-slide-heading'), rules(carousel(Content="Slides:\n1. " + 'w ' * 8 + ": body\nEnd: e")))
 

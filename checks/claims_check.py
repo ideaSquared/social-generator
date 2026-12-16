@@ -65,7 +65,9 @@ STRIP_FOR_STATS = [
 ]
 
 # Limits for the warnings.
-MAX_BEAT_WORDS = 14
+MAX_HOOK_WORDS = 10            # the hook is read in the first second or two: past this it is skimmed
+MAX_BEAT_WORDS = 10            # each beat lands word by word in about two seconds
+MAX_BEATS = 5                  # more makes a video over about 15 seconds, and people swipe
 MAX_HEADING_WORDS = 8
 MAX_HASHTAGS = 6
 X_LIMIT = 280
@@ -110,6 +112,8 @@ def parse(content):
             mode = 'b'; d['has_beats'] = True; continue
         if re.match(r'^Slides\s*:', ln):
             mode = 's'; d['has_slides'] = True; continue
+        if re.match(r'^Visuals\s*:', ln):
+            mode = 'v'; continue                              # pictures behind the video (media.py): not checked here
         if mode == 'b':
             d['beats'].append(re.sub(r'^[-•]\s*', '', ln))
         elif mode == 's':
@@ -256,9 +260,14 @@ def check_row(r, seen_ids):
             err('unevidenced-figure', f'{name} "{public[s:e]}" in: ' + excerpt(public, s, e))
 
     # --- warnings
+    hook = d['keys'].get('hook') or ''
+    if kind == 'video' and len(hook.split()) > MAX_HOOK_WORDS:
+        warn('long-hook', f'{len(hook.split())} words (keep it to {MAX_HOOK_WORDS}): {hook}')
+    if kind == 'video' and len(d['beats']) > MAX_BEATS:
+        warn('too-many-beats', f'{len(d["beats"])} beats (keep it to {MAX_BEATS}, or the video runs long)')
     for b in d['beats']:
         if len(b.split()) > MAX_BEAT_WORDS:
-            warn('long-beat', f'{len(b.split())} words: {b}')
+            warn('long-beat', f'{len(b.split())} words (keep it to {MAX_BEAT_WORDS}): {b}')
     for hd, _ in d['slides']:
         if hd and len(hd.split()) > MAX_HEADING_WORDS:
             warn('long-slide-heading', f'{len(hd.split())} words: {hd}')

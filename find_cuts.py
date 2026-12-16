@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Find clean places to start each music track, and write them to music/cuts.json.
+"""Find clean places to start each music track, and each track's tempo: music/cuts.json and music/tempo.json.
 
     pip install librosa
     python find_cuts.py [--music music] [--count 5] [--need 40]
@@ -10,7 +10,7 @@ rendering stays fast and needs nothing beyond ffmpeg.
 A video does not always start its track at the beginning. To give more variety from the same tracks, it can
 start at any of that track's cut points. A cut point is the first beat of a four-bar phrase, found by beat
 tracking, so a video never comes in halfway through a beat or a phrase. The start of the track is always one
-of them. See docs/music.md.
+of them. The tempo (beats a minute) lets render.py cut from one scene to the next on a beat. See docs/music.md.
 
 librosa is only needed here. It is not in requirements.txt.
 """
@@ -108,14 +108,16 @@ def main(argv=None):
     tracks = sorted(p for p in folder.rglob('*') if p.is_file() and p.suffix.lower() in music.EXTS)
     if not tracks:
         print(f'error: no tracks under {folder}', file=sys.stderr); return 2
-    cuts = {}
+    cuts, tempos = {}, {}
     for path in tracks:
         key = path.relative_to(folder).as_posix()
         found, tempo, beats = analyse(path, a.count, a.need)
         cuts[key] = found
+        tempos[key] = round(tempo, 2)
         print(f'{key}: {tempo:.0f} beats a minute, {beats} beats tracked, starts at {", ".join(f"{c:g}" for c in found)}')
     (folder / music.CUTS_FILE).write_text(json.dumps(cuts, indent=1, sort_keys=True) + '\n', encoding='utf-8')
-    print(f'wrote {folder / music.CUTS_FILE}')
+    (folder / music.TEMPO_FILE).write_text(json.dumps(tempos, indent=1, sort_keys=True) + '\n', encoding='utf-8')
+    print(f'wrote {folder / music.CUTS_FILE} and {folder / music.TEMPO_FILE}')
     return 0
 
 

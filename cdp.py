@@ -232,3 +232,37 @@ def screenshot(chrome, profile, url, out_png, width, height, scale, mobile=False
         return laid_out
     finally:
         _shut_down(proc, ws)
+
+
+def screenshots(chrome, profile, pages, width, height, transparent=True, load_timeout=60):
+    """Many screenshots from one Chrome: pages is [(url, [(javascript, out_png), ...]), ...].
+
+    Each page is loaded once, its fonts are waited for, then for each step the JavaScript is run and the page is captured.
+    With transparent=True the page's own empty background is see-through, so the PNG can be laid over a video."""
+    proc = subprocess.Popen(launch_args(chrome, profile), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    ws = None
+    try:
+        port = _debug_port(profile, proc)
+        ws = WebSocket('127.0.0.1', port, _page_socket(port))
+        page = Page(ws)
+        page.call('Page.enable')
+        page.call('Emulation.setDeviceMetricsOverride', metrics(width, height, 1, False))
+        if transparent:
+            page.call('Emulation.setDefaultBackgroundColorOverride', {'color': {'r': 0, 'g': 0, 'b': 0, 'a': 0}})
+        for url, steps in pages:
+            page.events = []
+            nav = page.call('Page.navigate', {'url': url})
+            if nav.get('errorText'):
+                raise CDPError(f"the page did not load ({nav['errorText']})")
+            page.wait_event('Page.loadEventFired', load_timeout)
+            page.call('Runtime.evaluate', {'expression': 'document.fonts.ready.then(() => true)', 'awaitPromise': True})
+            for expression, out_png in steps:
+                if expression:
+                    page.call('Runtime.evaluate', {'expression': expression})
+                page.call('Runtime.evaluate', {'expression': 'new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))',
+                                               'awaitPromise': True})
+                shot = page.call('Page.captureScreenshot', {'format': 'png', 'captureBeyondViewport': False}, timeout=120)
+                with open(out_png, 'wb') as f:
+                    f.write(base64.b64decode(shot['data']))
+    finally:
+        _shut_down(proc, ws)

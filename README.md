@@ -80,6 +80,15 @@ The key is never printed or written to a file. Never commit it: this repo is pub
 
 3. Check it: `python pull.py --dry-run` lists the drafts waiting to be built and changes nothing.
 
+### 6. Pictures for the videos (optional, but this is what makes them watchable)
+
+- Put your own photos and clips in `media/<Brand>/` (for example `media/AdoptDontShop/dogs/bella.jpg`). `python media.py`
+  makes the folders. Nothing in `media/` is committed.
+- For stock footage and photos, get a free key from [pixabay.com/api/docs](https://pixabay.com/api/docs/) and set
+  `PIXABAY_API_KEY` the same way as the settings above.
+
+Without either, videos use each brand's moving background. See `docs/video.md`.
+
 ## Build the drafts
 
 Write drafts in social-publisher (the **Drafts** screen). Then, on this computer:
@@ -226,7 +235,7 @@ Details are in `docs/publisher.md`, "Game trend videos".
 | Draft format | Output in `out-drafts/<key>/<Brand>/<key>_<title>/` |
 |---|---|
 | `carousel` | `slide_01.png` onwards at 1080x1350, and a PDF for LinkedIn |
-| `video` | `video.mp4` at 1080x1920, every frame as a PNG, and `cover.png`. With tracks in `music/<Brand>/`, the video has quiet music under it (`docs/music.md`) |
+| `video` | `video.mp4` at 1080x1920: the hook, then each beat word by word over its own photo or clip, then the brand's end card, cut on the music's beat. A still of each scene in `frames/`, and `cover.png` (`docs/video.md`) |
 | `card` | one `card.png` at 1080x1350: a stat card if the content has a `Stat:` line, a quote card if it has `Quote:`, otherwise a text card |
 | `text` | nothing (the text is the post) |
 
@@ -241,9 +250,16 @@ Beats:
 - Second point
 Close: The closing line.
 Footnote on asset: Source: where the figure came from.
+Visuals:
+- stock: what to show behind the hook
+- file: dogs/bella.jpg
+- brand
 
 Caption: anything from here down is not put on the asset
 ```
+
+`Visuals:` is optional: one line per scene (hook first) saying what goes behind it. Without it each scene gets a photo or
+clip from the brand's library, `media/<Brand>/`. Stock needs `PIXABAY_API_KEY`. See `docs/video.md`.
 
 **Carousel** (the draft's title is the cover headline):
 
@@ -264,7 +280,7 @@ Rules that matter:
 
 - A slide is split into heading and body at the **last** colon followed by a space, so don't put ": " in the body text.
 - "Footnote on asset" is optional. When present it appears small at the bottom of every frame.
-- Text sizes shrink automatically for long lines, but keep beats under about 12 words.
+- Text sizes shrink automatically for long lines. For video: hook up to 10 words, up to 5 beats of up to 10 words each (the claims check warns past these).
 
 ## Extra assets
 
@@ -272,11 +288,11 @@ These are made on their own, not from a draft. Each has its own notes in `docs/`
 
 | Command | What it makes | Notes |
 |---|---|---|
-| `python motion.py out-drafts/<key>` | A `video_motion.mp4` per text video with a progress bar, slow push-in and transitions. Slow: a few minutes per video | `docs/motion.md` |
+| `python motion.py out-drafts/<key>` | Old: a `video_motion.mp4` with a push-in and transitions. Not needed now that the text videos move by themselves | `docs/motion.md` |
 | `python product_shots.py shots.example.json --out out/product-shots` | Screenshots of your own pages in phone or browser frames. Needs internet access | `docs/product-shots.md` |
 | `python walkthrough.py walkthroughs/adoptdontshop.json --out out/walkthroughs` | "Screen recording" videos made by a script tapping through a demo copy of the product (AdoptDontShop and CreatrGrid). Needs the demo product running on your machine. `--check` proves the steps still work without making a video | `docs/walkthroughs.md` |
 | `python brandkit.py --out out` | Banners, avatars, highlight covers and link preview images per brand | `docs/brandkit.md` |
-| `python find_cuts.py` | Clean start points in each music track (`music/cuts.json`). Needs `librosa`. Only run after changing the tracks | `docs/music.md` |
+| `python find_cuts.py` | Clean start points and the tempo of each music track (`music/cuts.json`, `music/tempo.json`). Needs `librosa`. Only run after changing the tracks | `docs/music.md` |
 
 ## The steps pull.py runs
 

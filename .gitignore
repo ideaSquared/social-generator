@@ -7,3 +7,5 @@ posts.csv
 *.pyc
 .venv/
 walkthroughs/photos/
+media/*
+!media/README.md
