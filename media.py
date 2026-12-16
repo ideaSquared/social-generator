@@ -48,6 +48,9 @@ ANIMALS = {
 }
 
 
+NOT_LIVE = ('cartoon', 'animation', 'animated', 'anime', 'illustration', 'vector', '3d', 'render', 'drawing', 'comic', 'mascot',
+            'greenscreen', 'green screen', 'chroma', 'ai generated', 'ai art', 'digital art')
+SEASONAL = ('christmas', 'xmas', 'santa', 'halloween', 'easter')       # a Christmas tree behind a post that is not about Christmas
 FARM = ('cow', 'cows', 'cattle', 'donkey', 'chicken', 'chickens', 'rooster', 'hen', 'sheep', 'pig', 'goat', 'duck')
 
 
@@ -65,7 +68,11 @@ def fits_query(query, hit):
     tags = ' '.join(re.split(r'\s*,\s*', hit.get('tags') or ''))
     low = ' ' + re.sub(r'[^a-z ]+', ' ', tags.lower()) + ' '
     farm = any(f' {w} ' in low for w in FARM) and not any(f' {w} ' in ' ' + re.sub(r'[^a-z ]+', ' ', query.lower()) + ' ' for w in FARM)
-    return want <= animals_in(tags) and not farm              # no cow or donkey in a picture for a dog
+    cartoon = any(f' {w} ' in low for w in NOT_LIVE)
+    qlow = ' ' + re.sub(r'[^a-z ]+', ' ', query.lower()) + ' '
+    seasonal = any(f' {w} ' in low and f' {w} ' not in qlow for w in SEASONAL)
+    other = animals_in(tags) - want                            # a cat in the picture for a dog
+    return want <= animals_in(tags) and not farm and not cartoon and not other and not seasonal
 
 
 def media_dir():
@@ -245,7 +252,7 @@ class Pixabay:
 
     def _search(self, kind, query):
         """The hits for one search, from the cache when it has them."""
-        name = f'pixabay-{kind}-{hashlib.sha1(query.lower().encode("utf-8")).hexdigest()[:16]}.json'
+        name = f'pixabay-{kind}-{hashlib.sha1((query.lower() + "|film").encode("utf-8")).hexdigest()[:16]}.json'
         path = self.cache / name
         if path.is_file():
             try:
@@ -255,6 +262,8 @@ class Pixabay:
         params = {'key': self.key, 'q': query[:100], 'safesearch': 'true', 'per_page': 20}
         if kind == 'photo':
             params.update(image_type='photo', orientation='vertical')
+        else:
+            params.update(video_type='film')                # live action: Pixabay's video search mixes in animations
         url = (self.API + ('videos/' if kind == 'video' else '')) + '?' + urllib.parse.urlencode(params)
         try:
             data = json.loads(self.get(url))
