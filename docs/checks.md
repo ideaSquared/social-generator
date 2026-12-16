@@ -21,10 +21,11 @@ ROW 36 We cut our own claims: ERROR banned-phrase: "waitlist" in: ...
 - **unevidenced-figure**: a percentage, a money amount (£ $ €), a number with three or more digits or a thousands separator, an abbreviated figure (`12k`, `3m`, `2bn`), an `Nx` multiplier, or a year used as a deadline or target (`by 2030`, `a 2030 target`), in a row with neither a `Footnote on asset:` line nor a non-empty "Check before posting" cell. Ignored: slide and beat numbering, `1 of 5`, ratios such as 16:9 and 1:1, hashtags, URLs and domains, and bare years (`early 2027`, `22 Nov 2026`).
 - **banned-phrase**: `waitlist`, `pilot rescue(s)`, `letters of intent`, `most trusted`, `guaranteed for life`, `world-class`, `best-in-class`, `10x`. Whole words, case-insensitive; a plural `s` is tolerated (`waitlists`).
 - **parked-venture**: the word `Pairflix`.
-- **Structure**: `video-no-hook`, `video-no-beats`, `video-no-close`, `carousel-no-slides`, `empty-slide-body`, `missing-asset-id` and `duplicate-asset-id` (video and carousel rows only; `Text only` counts as missing), `unknown-brand`, and `x-post-too-long` (X posts over 280 characters; each URL counts as 23).
+- **Structure**: `video-no-hook`, `video-no-beats`, `carousel-no-slides`, `empty-slide-body`, `missing-asset-id` and `duplicate-asset-id` (video and carousel rows only; `Text only` counts as missing), `unknown-brand`, and `x-post-too-long` (X posts over 280 characters; each URL counts as 23).
 
 ### Warnings
 
+- `video-no-close`: a video without a `Close:` line. Its last frame says "Follow along." instead. Not checked for trend rows (`Kind` is `trend`).
 - `long-beat` (over 14 words), `long-slide-heading` (over 8 words), `too-many-hashtags` (over 6 in a caption, or in a text post).
 - `emoji` in CreatrGrid rows. ideaSquared and AdoptDontShop use emoji as part of their voice, so they are not flagged.
 - `american-spelling`: color, organization, favorite, behavior, center, analyze (and their common forms), outside URLs and hashtags.
