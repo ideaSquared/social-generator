@@ -368,6 +368,8 @@ def build_draft(b, draft):
     code, text = step('render.py', sheet, '--out', folder, '--only', key)
     if code:
         return False, messages + [message('error', 'render', tail(text))]
+    messages += [message('warning', 'render', ln.strip()[len('warning: '):]) for ln in text.splitlines()
+                 if ln.strip().startswith('warning: ')]                 # e.g. a stock picture that could not be found
     manifest_path = folder / 'manifest.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8')) if manifest_path.is_file() else []
     if not is_text and not any(m.get('asset') == key for m in manifest):

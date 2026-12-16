@@ -122,7 +122,7 @@ class Filter(unittest.TestCase):
     def test_cut_to_length_levelled_and_faded(self):
         f = music.audio_filter(4, 12.35)
         self.assertTrue(f.startswith('[4:a]atrim=start=0.000:end=12.350,'))
-        self.assertIn('loudnorm=I=-18:TP=-2', f)
+        self.assertIn('loudnorm=I=-14:TP=-2', f)
         self.assertIn('afade=t=in:st=0:d=0.030', f)
         self.assertIn('afade=t=out:st=11.350:d=1.000', f)
         self.assertTrue(f.endswith('[a]'))

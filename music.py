@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Background music for the text videos: a small pool of tracks per brand, rotated, mixed in quietly.
+"""Background music for the text videos: a small pool of tracks per brand, rotated, mixed in at full social level.
 
 Put each brand's tracks in a folder named after the brand exactly as the sheet writes it:
 
@@ -23,11 +23,12 @@ EXTS = ('.mp3', '.m4a', '.wav', '.ogg', '.flac')
 OFF = {'no', 'n', 'off', 'none', 'false', '0', 'silent'}
 SAFE_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]*( [A-Za-z0-9_-]+)*$')   # words, single spaces between ("Wellyboot Games"); no dots or slashes
 CUTS_FILE = 'cuts.json'     # {"<Brand>/<file>": [start seconds, ...]}, written by find_cuts.py
+TEMPO_FILE = 'tempo.json'   # {"<Brand>/<file>": beats a minute}, written by find_cuts.py
 VIDEO_FORMAT = 'text-on-screen'
 _WEEK_DAY = re.compile(r'week\s*(\d+)(?:\D+([A-Za-z]{3}))?', re.I)
 _DAYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
 
-LUFS = -18          # loudness aimed for: a bed under on-screen text, not a feature
+LUFS = -14          # loudness aimed for: TikTok, Reels and Shorts play at about -14, and the music is the only sound
 TRUE_PEAK = -2
 FADE_IN = 0.03      # seconds: only long enough to avoid a click, so the first beat still lands
 FADE_OUT = 1.0
@@ -68,6 +69,42 @@ def load_cuts(folder=None):
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def load_tempos(folder=None):
+    """{track: beats a minute} from tempo.json. A missing or unreadable file means no beat grid: cuts fall anywhere."""
+    path = (Path(folder) if folder else music_dir()) / TEMPO_FILE
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {k: float(v) for k, v in data.items() if isinstance(v, (int, float)) and not isinstance(v, bool) and 40 <= v <= 240}
+
+
+def beat_seconds(track_name, tempos):
+    """Seconds between beats for a track named as in the manifest ("<Brand>/<file>"), or None when its tempo is unknown."""
+    bpm = tempos.get(track_name) if isinstance(tempos, dict) else None
+    return 60.0 / bpm if bpm else None
+
+
+def snap(durations, beat, minimum=0.0):
+    """Move scene lengths so that every cut lands on a beat (a start point is always on beat one).
+
+    Each cut goes to the beat nearest to where it would have been, but a scene is never shorter than `minimum` seconds.
+    With no beat (None) the lengths come back unchanged."""
+    if not beat:
+        return list(durations)
+    out, at = [], 0.0
+    for d in durations:
+        k = max(1, round((at + d) / beat))
+        while k * beat - at < max(minimum, beat / 2) - 1e-9:
+            k += 1
+        end = round(k * beat, 3)
+        out.append(round(end - at, 3))
+        at = end
+    return out
 
 
 def cuts_for(track, cuts):

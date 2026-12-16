@@ -109,7 +109,8 @@ def shot(job,run=subprocess.run):
         finally: shutil.rmtree(profile,ignore_errors=True)
     raise RuntimeError(f'could not make {png} after {SHOT_TRIES} tries: {why}')
 def video_cmd(job):
-    """The ffmpeg command for one video. job is (pngs, durs, mp4, track, start): track is a music file or None (silent), start is how far into it to begin."""
+    """The old slideshow video (still frames with fades), kept for anything that still calls it; render.py itself uses
+    reel.py. The ffmpeg command for one video. job is (pngs, durs, mp4, track, start): track is a music file or None (silent), start is how far into it to begin."""
     pngs,durs,mp4,track,start=job
     fade=.35; cmd=['ffmpeg','-y','-loglevel','error']
     for p,d in zip(pngs,durs): cmd+=['-loop','1','-t',f'{d+fade:.2f}','-framerate','30','-i',p]
@@ -233,7 +234,7 @@ HERE=os.path.dirname(os.path.abspath(__file__))
 FONT=(FONT+'@font-face{font-family:"Inter";src:url("../fonts/inter-latin-700-normal.woff2") format("woff2");font-weight:700;font-style:normal}').replace('../fonts/',pathlib.Path(HERE,'fonts').as_uri()+'/')
 def parse(content,fmt=''):
     """Content cell format.
-    Video:    Hook: ... / Beats: (one '- ' line each) / Close: ...
+    Video:    Hook: ... / Beats: (one '- ' line each) / Close: ... / Visuals: (optional, one '- ' line per scene, see media.py)
     Carousel: Sub: ... / Slides: (one 'N. Heading: body' line each) / End: ...
     Stat card:  Stat: ... / Label: ...        Quote card: Quote: ... / By: ...
     Text card (pass fmt='Text card'): the whole cell is the post text.
@@ -252,8 +253,14 @@ def parse(content,fmt=''):
         m=re.match(r'^(Hook|Close|Sub|End|Stat|Label|Quote|By|Footnote on asset)\s*:\s*(.*)$',ln)
         if m: d[m.group(1).split()[0].lower()]=m.group(2).strip(); mode=None; continue
         if re.match(r'^Beats\s*:',ln): mode='b'; continue
+        m=re.match(r'^Visuals\s*:\s*(.*)$',ln)
+        if m:
+            mode='v'; d.setdefault('visuals',[])
+            if m.group(1).strip(): d['visuals'].append(m.group(1).strip())
+            continue
         if re.match(r'^Slides\s*:',ln): mode='s'; continue
         if mode=='b': d['beats'].append(re.sub(r'^[-•]\s*','',ln))
+        elif mode=='v': d['visuals'].append(ln)
         elif mode=='s':
             ln=re.sub(r'^\d+[.)]\s*','',ln); i=ln.rfind(': ')
             d['slides'].append((ln[:i].strip(),ln[i+2:].strip()) if i>0 else (None,ln))
@@ -273,8 +280,10 @@ def main():
     ap=argparse.ArgumentParser(description='Render social carousels, text videos and single-image cards from the Social posts sheet (CSV export).')
     ap.add_argument('csv'); ap.add_argument('--out',default='out'); ap.add_argument('--only',default='',help='comma-separated Asset IDs'); ap.add_argument('--dry-run',action='store_true',help='parse the sheet and write manifest.json without rendering'); ap.add_argument('--new-only',action='store_true',help="skip rows whose 'Assets made' cell is filled"); ap.add_argument('--stories',action='store_true',help='also render every carousel slide at 1080x1920 into a stories/ subfolder')
     a=ap.parse_args(); only=set(x for x in a.only.split(',') if x); out=os.path.abspath(a.out); tmp=os.path.join(out,'.html'); os.makedirs(tmp,exist_ok=True)
-    jobs=[];vids=[];man=[];covers=[]
-    rows=list(csv.DictReader(open(a.csv,newline='',encoding='utf-8'))); places=music.rotation(rows); cuts=music.load_cuts()
+    jobs=[];man=[];reels=[]
+    rows=list(csv.DictReader(open(a.csv,newline='',encoding='utf-8'))); places=music.rotation(rows); cuts=music.load_cuts(); tempos=music.load_tempos()
+    import reel, media
+    stock=media.Pixabay.from_env()
     for r in rows:
         aid=(r.get('Asset ID') or '').strip(); brand=(r.get('Brand') or '').strip(); fmt=(r.get('Format') or ''); card=CARD_FORMATS.get(fmt.strip().lower())
         if brand not in T or not aid or aid=='Text only' or not (card or fmt.startswith('Text-on-screen') or fmt.startswith('Graphic')): continue
@@ -285,38 +294,46 @@ def main():
         fr,w,h=frames(title,d); t=T[brand]; vid=h>1500
         fr=[(fn,tuple((('\n'.join(typo(p) for p in x.split('\n')) if fn=='tcard' else typo(x)) if isinstance(x,str) else x) for x in args)) for fn,args in fr]
         dd=os.path.join(out,brand,f"{aid}_{slug(r['Title'])}")
+        if vid:   # a text video: reel.py makes it (pictures behind the words, the words one at a time, cuts on the beat)
+            d=dict(d,hook=typo(d.get('hook') or title),beats=[typo(x) for x in d['beats']],close=typo(d.get('close') or 'Follow along.'))
+            track,name,start=music.choose(r,places,cuts=cuts); extra=dict(cover=True)
+            if track: extra['music']=name; extra['music_start']=start
+            if not a.dry_run: shutil.rmtree(dd,ignore_errors=True); os.makedirs(dd)
+            fh=foot_html(d['footnote'],h,brand) if d.get('footnote') else ''
+            entry=dict(asset=aid,brand=brand,title=r['Title'],folder=os.path.relpath(dd,out),frames=len(fr),video=True,text=[d['hook']]+d['beats']+[d['close']],footnote=d.get('footnote',''),**extra)
+            man.append(entry); reels.append((entry,brand,aid,d,dd,track,name,start,fh)); continue
         if not a.dry_run:
-            shutil.rmtree(dd,ignore_errors=True); os.makedirs(os.path.join(dd,'frames') if vid else dd)
+            shutil.rmtree(dd,ignore_errors=True); os.makedirs(dd)
             if a.stories and fmt.startswith('Graphic'): os.makedirs(os.path.join(dd,'stories'))
         pngs=[];durs=[]; pillar=_html.escape((r.get('Pillar') or brand).strip())
         def build(fn,args,w,h,fb=None): return t[fn](*args,w,h).replace('@@PILLAR@@',pillar).replace('>From the build<','>'+pillar+'<').replace('>Studio notes<','>'+pillar+'<')+(foot_html(d['footnote'],h,brand,fb) if d.get('footnote') else '')
         for k,(fn,args) in enumerate(fr,1):
             body=build(fn,args,w,h)
             hp=os.path.join(tmp,f'{aid}_{k}.html'); open(hp,'w',encoding='utf-8').write(page_html(t['css'],body,w,h))
-            png=os.path.join(dd,'frames','frame_%02d.png'%k) if vid else os.path.join(dd,'card.png') if card else os.path.join(dd,'slide_%02d.png'%k); jobs.append((hp,png,w,h)); pngs.append(png)
-            if vid: durs.append(2.8 if fn=='vtitle' else 3.4 if fn=='vend' else max(2.4,min(5.2,1.4+len(args[-1].split())*.3)))
+            png=os.path.join(dd,'card.png') if card else os.path.join(dd,'slide_%02d.png'%k); jobs.append((hp,png,w,h)); pngs.append(png)
         extra={}
-        if vid:
-            track,name,start=music.choose(r,places,cuts=cuts)
-            vids.append((pngs,durs,os.path.join(dd,'video.mp4'),track,start)); covers.append((pngs[0],os.path.join(dd,'cover.png'))); extra['cover']=True
-            if track: extra['music']=name; extra['music_start']=start
         if card: extra['card']=True
         if a.stories and fmt.startswith('Graphic'):
             sf,sw,sh=frames(title,d,story=True); sf=[(fn,tuple(typo(x) if isinstance(x,str) else x for x in args)) for fn,args in sf]
             for k,(fn,args) in enumerate(sf,1):
                 hp=os.path.join(tmp,f'{aid}_s{k}.html'); open(hp,'w',encoding='utf-8').write(page_html(t['css'],build(fn,args,sw,sh,230),sw,sh)); jobs.append((hp,os.path.join(dd,'stories','story_%02d.png'%k),sw,sh))
             extra['stories']=len(sf)
-        man.append(dict(asset=aid,brand=brand,title=r['Title'],folder=os.path.relpath(dd,out),frames=len(fr),video=vid,text=[' / '.join(x for x in args if isinstance(x,str)) for fn,args in fr],footnote=d.get('footnote',''),**extra))
-    if a.dry_run: jobs=[];vids=[];covers=[]
+        man.append(dict(asset=aid,brand=brand,title=r['Title'],folder=os.path.relpath(dd,out),frames=len(fr),video=vid,text=[' / '.join(x for x in args if isinstance(x,str)) for fn,args in fr],footnote=d.get('footnote',''),**extra))   # video=False here
+    if a.dry_run: jobs=[];reels=[]
     with ThreadPoolExecutor(min(os.cpu_count() or 2,6)) as ex: list(ex.map(shot,jobs))   # more Chromes than this at once makes them hang
-    for src,dst in covers: shutil.copyfile(src,dst)
-    with ThreadPoolExecutor(2) as ex: list(ex.map(video,vids))
+    def make_reel(job):
+        entry,brand,aid,d,dd,track,name,start,fh=job; said=[]
+        entry.update(reel.build(brand,aid,d,dd,track=track,track_name=name,start=start,tempos=tempos,stock=stock,warn=said.append,footnote_html=fh))
+        return said
+    with ThreadPoolExecutor(2) as ex:
+        for said in ex.map(make_reel,reels):
+            for line in said: print(line)
     mp=os.path.join(out,'manifest.json')
     if (only or a.new_only) and os.path.exists(mp):
         keep=[m for m in json.load(open(mp,encoding='utf-8')) if m['asset'] not in {x['asset'] for x in man}]
         man=sorted(keep+man,key=lambda m:m['asset'])
     json.dump(man,open(mp,'w',encoding='utf-8'),indent=1,ensure_ascii=False)
     silent=sorted({m['brand'] for m in man if m.get('video') and not m.get('music') and not music.tracks_for(m['brand'])})
-    if silent and vids: print('no music track for: '+', '.join(silent)+' (videos are silent; see docs/music.md)')
-    print(f'{len(man)} assets, {len(jobs)} frames, {len(vids)} videos -> {out}')
+    if silent and reels: print('no music track for: '+', '.join(silent)+' (videos are silent; see docs/music.md)')
+    print(f'{len(man)} assets, {len(jobs)} images, {len(reels)} videos -> {out}')
 if __name__=='__main__': main()
