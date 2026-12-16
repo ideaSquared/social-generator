@@ -29,7 +29,7 @@ import render
 W, H, FPS = 1080, 1920, 30
 END_SECONDS = 2.4
 MIN_TOTAL = 6.5             # visual_check wants at least 6 seconds
-WORD_STEP = 0.2             # seconds between words appearing
+WORD_STEP = 0.16            # seconds between words appearing
 PAN = 1.16                  # a photo or background is scaled this much bigger than the frame, and moves across the rest
 CLIP_SKIP = 1.0             # seconds skipped at the start of a long clip (fade-ins, titles)
 

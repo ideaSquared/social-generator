@@ -95,8 +95,11 @@ request that added this file for the options.
 
 ## The script rules
 
+For what makes a script worth watching (hooks, loops, captions), see `docs/virality.md`.
+
 The claims check warns (it does not fail) when a video is written in a way that will not hold attention:
 
 - `long-hook`: a hook over 10 words.
 - `too-many-beats`: more than 5 beats.
 - `long-beat`: a beat over 10 words.
+- `weak-hook`: a hook that opens like an ad or a greeting (`Welcome`, `Today`, `Introducing`, `Did you know`...).

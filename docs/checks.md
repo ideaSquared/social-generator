@@ -27,6 +27,7 @@ ROW 36 We cut our own claims: ERROR banned-phrase: "waitlist" in: ...
 
 - `video-no-close`: a video without a `Close:` line. Its last frame says "Follow along." instead. Not checked for trend rows (`Kind` is `trend`).
 - `long-hook` (a video hook over 10 words), `too-many-beats` (over 5), `long-beat` (over 10 words), `long-slide-heading` (over 8 words), `too-many-hashtags` (over 6 in a caption, or in a text post).
+- `weak-hook`: a video hook that opens like an ad or a greeting (`Welcome`, `Hello`, `Today`, `Introducing`, `Did you know`, `Here's`, `We're excited`...). See `docs/virality.md`.
 - `emoji` in CreatrGrid rows. ideaSquared and AdoptDontShop use emoji as part of their voice, so they are not flagged.
 - `american-spelling`: color, organization, favorite, behavior, center, analyze (and their common forms), outside URLs and hashtags.
 - `unresolved-check`: the Check cell contains `CONFLICT` or `NOT confirmed`, so it is not forgotten.

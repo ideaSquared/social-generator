@@ -69,6 +69,9 @@ MAX_HOOK_WORDS = 10            # the hook is read in the first second or two: pa
 MAX_BEAT_WORDS = 10            # each beat lands word by word in about two seconds
 MAX_BEATS = 5                  # more makes a video over about 15 seconds, and people swipe
 MAX_HEADING_WORDS = 8
+# A hook that opens like an ad or a greeting gets swiped: it has to open on the thing itself, a tension or a question.
+WEAK_HOOK = re.compile(r"^\s*(?:welcome|hello|hi|hey|today|in this video|introducing|we(?:'re| are) (?:excited|proud|happy|thrilled)|"
+                       r"did you know|here(?:'s| is| are)|let me|let us|let's|check out)\b", re.I)
 MAX_HASHTAGS = 6
 X_LIMIT = 280
 X_URL_LENGTH = 23               # X counts every URL as 23 characters
@@ -263,6 +266,8 @@ def check_row(r, seen_ids):
     hook = d['keys'].get('hook') or ''
     if kind == 'video' and len(hook.split()) > MAX_HOOK_WORDS:
         warn('long-hook', f'{len(hook.split())} words (keep it to {MAX_HOOK_WORDS}): {hook}')
+    if kind == 'video' and WEAK_HOOK.match(hook):
+        warn('weak-hook', f'opens like an ad or a greeting, so it gets swiped (open on the tension or a question instead): {hook}')
     if kind == 'video' and len(d['beats']) > MAX_BEATS:
         warn('too-many-beats', f'{len(d["beats"])} beats (keep it to {MAX_BEATS}, or the video runs long)')
     for b in d['beats']:
