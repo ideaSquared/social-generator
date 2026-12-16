@@ -62,6 +62,10 @@ Run that once after adding or replacing a track. It rewrites `cuts.json` for eve
 for this script; it is not in `requirements.txt`, and `render.py` never needs it. A track with no entry in
 `cuts.json` always starts at 0, so the script is optional.
 
+At render time `music.py` also listens to the first 15 seconds from the start it picked. A start that creeps in from silence
+(a slow fade-in intro) or stops and starts again (a gap in the music) is passed over for the track's next start that does
+not, because under a 10 second video that sounds like a glitch. When no start of a track is clean the first pick is used.
+
 How it decides, and its limits:
 
 - It tracks the beat, then takes the beat with the most low-end weight as beat one of the bar. That choice is a

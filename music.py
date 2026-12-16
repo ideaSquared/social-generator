@@ -14,9 +14,13 @@ leave one post silent, put No in a "Music" column on its row. See docs/music.md.
 
 No AI and no network: the same sheet and the same tracks always give the same audio.
 """
+import array
 import json
+import math
 import os
 import re
+import statistics
+import subprocess
 from pathlib import Path
 
 EXTS = ('.mp3', '.m4a', '.wav', '.ogg', '.flac')
@@ -172,16 +176,59 @@ def pool_for(row, folder=None):
     return row.get('Brand')
 
 
+# A start is "steady" when the first 15 seconds neither creep in from silence nor drop out part way. Some tracks open on a slow
+# fade-in, or have a one-beat breath: heard under a 10 second video that is audio which stops and starts again.
+CHECK_SECONDS = 15
+CHECK_WINDOW = 0.25
+MAX_SLOW_INTRO = 12         # dB the first half second may sit below the typical level
+MAX_DROP = 15               # dB a later window may fall below the typical level
+
+
+def levels(path, start, seconds=CHECK_SECONDS):
+    """Loudness in dB of each quarter second of the track from `start`, or None when ffmpeg cannot read it."""
+    try:
+        p = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f'{start:.3f}', '-t', str(seconds), '-i', str(path), '-ac', '1', '-ar', '8000',
+                            '-f', 's16le', '-'], capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if p.returncode or not p.stdout:
+        return None
+    pcm = array.array('h')
+    pcm.frombytes(p.stdout[:len(p.stdout) // 2 * 2])
+    n = int(8000 * CHECK_WINDOW)
+    return [20 * math.log10(max(math.sqrt(sum(x * x for x in pcm[i:i + n]) / n), 1) / 32768) for i in range(0, len(pcm) - n + 1, n)]
+
+
+def steady(db):
+    """True when a list of loudness levels has no slow fade-in at the start and no drop-out after it. Unknown counts as steady."""
+    if not db or len(db) < 8:
+        return True
+    typical = statistics.median(db)
+    return sum(db[:2]) / 2 >= typical - MAX_SLOW_INTRO and min(db[2:]) >= typical - MAX_DROP
+
+
+def steady_start(path, track, cuts, start):
+    """`start`, or the track's next start that is steady, or `start` again when none is."""
+    starts = cuts_for(track, cuts)
+    k = starts.index(start) if start in starts else 0
+    for step in range(len(starts)):
+        candidate = starts[(k + step) % len(starts)]
+        if steady(levels(path, candidate)):
+            return candidate
+    return start
+
+
 def choose(row, places, folder=None, cuts=None):
     """(absolute path, relative name, start) of the track for this row's video, or (None, None, 0.0) for silence."""
     aid = (row.get('Asset ID') or '').strip()
     if not wants_music(row) or aid not in places:
         return None, None, 0.0
     folder = Path(folder) if folder else music_dir()
-    track, start = pick(tracks_for(pool_for(row, folder), folder), load_cuts(folder) if cuts is None else cuts, places[aid])
+    cuts = load_cuts(folder) if cuts is None else cuts
+    track, start = pick(tracks_for(pool_for(row, folder), folder), cuts, places[aid])
     if not track:
         return None, None, 0.0
-    return str(folder / track), track, start
+    return str(folder / track), track, steady_start(folder / track, track, cuts, start)
 
 
 def resolve(name, folder=None):

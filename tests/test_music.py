@@ -103,6 +103,25 @@ class Rotation(unittest.TestCase):
                 video('', week='Week 1 · Tue'), video('V3', week='Week 1 · Wed'), video('V1', week='Week 5 · Mon')]
         self.assertEqual(music.rotation(rows), {'V1': 0, 'V3': 1})
 
+    def test_steady_rejects_a_slow_intro_and_a_dropout(self):
+        loud = [-14.0] * 20
+        self.assertTrue(music.steady(loud))
+        self.assertTrue(music.steady([-14.0, -13.0] + [-14.0, -20.0] * 8))            # ordinary music moves around
+        self.assertFalse(music.steady([-47.0, -39.0, -30.0] + loud))                  # creeps in from silence
+        self.assertFalse(music.steady(loud[:9] + [-40.0] + loud[:10]))                # stops, then starts again
+        self.assertTrue(music.steady(None))
+        self.assertTrue(music.steady([-50.0] * 3))                                    # too short to judge
+
+    def test_a_start_that_stops_and_starts_is_swapped_for_the_next_one(self):
+        real = music.levels
+        music.levels = lambda path, start, seconds=15: [-14.0] * 20 if start else [-47.0, -39.0] + [-14.0] * 18
+        try:
+            self.assertEqual(music.steady_start('t.mp3', 'B/t.mp3', {'B/t.mp3': [0.0, 17.0, 30.0]}, 0.0), 17.0)
+            self.assertEqual(music.steady_start('t.mp3', 'B/t.mp3', {'B/t.mp3': [0.0]}, 0.0), 0.0)       # nothing better: keep it
+            self.assertEqual(music.steady_start('t.mp3', 'B/t.mp3', {'B/t.mp3': [0.0, 17.0]}, 17.0), 17.0)
+        finally:
+            music.levels = real
+
     def test_choose_gives_the_file_the_name_and_the_start(self):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t); (t / 'ideaSquared').mkdir()
