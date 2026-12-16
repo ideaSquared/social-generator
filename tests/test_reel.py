@@ -117,6 +117,10 @@ class Command(unittest.TestCase):
             self.assertEqual(lines[0], 'ffconcat version 1.0')
             self.assertEqual(lines[2], 'duration 1.000')
             self.assertEqual(lines[-1], lines[-3])        # the last file twice
+            odd = Path(tmp, "O'Brien")
+            odd.mkdir()
+            reel.concat_list([(odd / 'a.png', 1.0)], path)
+            self.assertIn("O'\\''Brien", path.read_text())
         finally:
             shutil.rmtree(tmp)
 

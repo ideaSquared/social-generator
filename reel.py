@@ -226,11 +226,13 @@ def command(scenes, text_list, out, seed=0, track=None, start=0.0):
 
 def concat_list(layers, path):
     """An ffmpeg concat list showing each png for its seconds (the last is listed twice, as the format needs)."""
+    def quoted(png):                # forward slashes on Windows too; a ' in a path (C:/Users/O'Brien) closes and reopens
+        return "file '" + Path(png).resolve().as_posix().replace("'", "'\\''") + "'"
     lines = ['ffconcat version 1.0']
     for png, secs in layers:
-        lines += [f"file '{Path(png).resolve().as_posix()}'", f'duration {secs:.3f}']
+        lines += [quoted(png), f'duration {secs:.3f}']
     if layers:
-        lines.append(f"file '{Path(layers[-1][0]).resolve().as_posix()}'")
+        lines.append(quoted(layers[-1][0]))
     Path(path).write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 

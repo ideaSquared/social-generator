@@ -64,9 +64,15 @@ goes with the post to the app, for example `visual 2: stock search "kennel" skip
 2. Set it where `pull.py` runs, like the publisher settings:
 
    ```
-   export PIXABAY_API_KEY=...            # macOS and Linux
-   $env:PIXABAY_API_KEY = "..."          # Windows (PowerShell)
+   export PIXABAY_API_KEY=...            # Linux and macOS (add it to the server's environment to keep it)
+   setx PIXABAY_API_KEY "..."            # Windows: kept for every new window; close this one and open a new one
    ```
+
+   Set it on every computer that builds: the Linux server (`pull.py`) and the Windows PC (`trend_build.py`, or `pull.py`
+   run there).
+
+Each computer keeps its own `media/` folder and stock cache. Copy `media/` between them (or point `MEDIA_DIR` at a shared
+folder) if a draft must look the same wherever it is built.
 
 Licence: the [Pixabay Content License](https://pixabay.com/service/license-summary/). Free for commercial use, no
 credit needed, can be edited. Not allowed: selling it unchanged, implying that a person or brand in it endorses you, or
