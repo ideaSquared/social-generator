@@ -1,0 +1,16 @@
+Asset ID,Brand,Format,Title,Content,Platform,Pillar,Week,Check before posting
+WB-DEVLOG-T207,Wellyboot Games,Text-on-screen video,The tractor that floated,"Hook: Our new tractor had one small problem.
+Scenes:
+- file: devlog-T207/01-hover-bug.mp4 | It floats.
+- file: devlog-T207/02-tractor-low-pass.mp4 | Much better. Wheels on the ground.
+- file: devlog-T207/04-tractor-overhead.mp4 | It's heavy now. The trailer swings along behind.
+- file: devlog-T207/05-tractor-rolls-on.mp4 | And if you hop out, it doesn't just stop. It keeps rolling, so you have to chase it.
+- file: devlog-T207/06-fell-side.mp4 | This is our second map. It's overgrown, so you clear it by hand.
+- file: devlog-T207/07-fell-pov.mp4 | One tree at a time.
+- file: devlog-T207/08-timelapse-clearing.mp4 | Twenty trees and forty patches of scrub. This is sped up. A lot.
+- file: devlog-T207/09-fields-overhead.mp4 | And that's one field. There are six.
+Close: Would you clear it all by hand?
+Visuals:
+- file: devlog-T207/01-hover-bug.mp4
+
+Caption: The tractor floated. We fixed it, then we gave it somewhere to go. Would you clear six fields by hand, or wait for a machine? #indiegame #gamedev #farminggame #cozygames",TikTok,Devlog,1,EXAMPLE: the bug was put back for filming; the tractor and trees are placeholder art
