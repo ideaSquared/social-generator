@@ -102,13 +102,13 @@ def sentences(text):
     return out
 
 
-def speak_line(text, speak):
+def speak_line(text, speak, name):
     """-> (samples, when each word starts). Spoken a sentence at a time, so the captions are exact at every sentence."""
     samples, starts = array.array('h'), []
     for s in sentences(text):
         if samples:
             samples.extend([0] * round(PAUSE * voice.RATE))
-        at, said = len(samples) / voice.RATE, speak(s)
+        at, said = len(samples) / voice.RATE, speak(s, name)
         starts += [round(at + t, 3) for t in word_times(s, len(said) / voice.RATE)]
         samples.extend(said)
     return samples, starts
@@ -380,7 +380,7 @@ def build(brand, key, d, folder, track=None, track_name=None, start=0.0, tempos=
         art_file(brand, name)                                   # a missing picture stops the build before any work
     said = [d['hook']] + [s['say'] for s in plan] + [d.get('close') or LAST_WORDS]
     try:
-        spoken = [speak_line(x, speak) for x in said]
+        spoken = [speak_line(x, speak, voice.VOICES[brand]) for x in said]
     except voice.VoiceError as e:
         warn(f'video warning: {key}: no narration: {e}')
         spoken = None
@@ -438,7 +438,7 @@ def build(brand, key, d, folder, track=None, track_name=None, start=0.0, tempos=
         shutil.copyfile(stills / 'frame_01.png', folder / 'cover.png')
         now = max(p.stat().st_mtime for p in stills.iterdir()) + 1
         os.utime(mp4, (now, now))                               # the stills come from the video, so it is not "older than its frames"
-        return {'frames': len(shots), 'scenes': [round(s.length, 3) for s in shots], 'voice': voice.VOICE if speech else None,
+        return {'frames': len(shots), 'scenes': [round(s.length, 3) for s in shots], 'voice': voice.VOICES[brand] if speech else None,
                 'visuals': [p.record(media.media_dir()) for p in picks]}
     finally:
         shutil.rmtree(work, ignore_errors=True)

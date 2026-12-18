@@ -13,7 +13,9 @@ python voice.py        # downloads the voice, about 350 MB, into voice/ (not com
 ```
 
 Set `KOKORO_DIR` to keep the voice somewhere else. Without it the video is still made, with captions, effects and music but no
-narration, and a warning goes with the post. The voice is `bf_emma` (British); change it at the top of `voice.py`.
+narration, and a warning goes with the post. Each brand has its own
+line in `VOICES` at the top of `voice.py`. Listen to the voices at https://huggingface.co/spaces/hexgrad/Kokoro-TTS and put the name
+of the one you want there.
 
 ## The draft
 

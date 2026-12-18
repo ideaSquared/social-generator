@@ -32,7 +32,7 @@ Visuals:
 Caption: Which one?'''
 
 
-def tone(text):
+def tone(text, name):
     """A stand-in for the voice: a quarter second of sound a word."""
     return array.array('h', [3000, -3000] * (voice.RATE // 8 * len(text.split())))
 
@@ -66,10 +66,35 @@ class Words(unittest.TestCase):
 
     def test_sentences_are_spoken_apart(self):
         self.assertEqual(explainer.sentences('So excited? Skipped. I did it myself.'), ['So excited? Skipped.', 'I did it myself.'])
-        samples, starts = explainer.speak_line('One two three. Four five six.', tone)
+        samples, starts = explainer.speak_line('One two three. Four five six.', tone, 'any')
         self.assertEqual(len(starts), 6)
         self.assertAlmostEqual(starts[3], 0.75 + explainer.PAUSE, places=2)
         self.assertAlmostEqual(len(samples) / voice.RATE, 1.5 + explainer.PAUSE, places=2)
+
+
+class Voices(unittest.TestCase):
+    def test_every_brand_has_one(self):
+        self.assertEqual(set(voice.VOICES), set(explainer.LOOK))
+
+    def test_each_brand_is_read_in_its_own_voice(self):
+        asked = []
+
+        class Model:
+            def get_voices(self):
+                return ['af_heart', 'bm_george']
+
+            def create(self, text, voice, speed, lang):
+                asked.append((voice, lang))
+                return type('Audio', (), {'tolist': lambda self: [0.5] * 4800})(), 24000
+        old, voice._model = voice._model, Model()
+        try:
+            voice.speak('Hi', 'af_heart')
+            voice.speak('Hi', 'bm_george')
+            with self.assertRaises(voice.VoiceError):
+                voice.speak('Hi', 'nobody')
+        finally:
+            voice._model = old
+        self.assertEqual(asked, [('af_heart', 'en-us'), ('bm_george', 'en-gb')])
 
 
 class Pages(unittest.TestCase):
@@ -163,7 +188,7 @@ class Build(unittest.TestCase):
             with self.subTest(voiced=voiced):
                 tmp, said = tempfile.mkdtemp(), []
 
-                def none(_):
+                def none(*_):
                     raise voice.VoiceError('no voice here')
                 try:
                     m = explainer.build('Wellyboot Games', 'X1', d, tmp, warn=said.append, speak=speak or none)
@@ -174,7 +199,7 @@ class Build(unittest.TestCase):
                     self.assertEqual(len(list(Path(tmp, 'frames').iterdir())), 7)
                     self.assertTrue(Path(tmp, 'cover.png').is_file())
                     self.assertEqual(any('no narration' in x for x in said), not voiced)
-                    self.assertEqual(bool(m['voice']), voiced)
+                    self.assertEqual(m['voice'], voice.VOICES['Wellyboot Games'] if voiced else None)
                 finally:
                     shutil.rmtree(tmp, ignore_errors=True)
 

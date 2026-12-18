@@ -19,7 +19,14 @@ FILES = {                       # name: sha256
     'kokoro-v1.0.onnx': '7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5',
     'voices-v1.0.bin': 'bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d',
 }
-VOICE, LANG, SPEED = 'bf_emma', 'en-gb', 1.1
+# The voice of each brand. Names: https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (a... American, b... British)
+VOICES = {
+    'AdoptDontShop': 'af_heart',
+    'ideaSquared': 'af_heart',
+    'CreatrGrid': 'af_heart',
+    'Wellyboot Games': 'af_heart',
+}
+SPEED = 1.1
 RATE = 24000
 QUIET = 0.01                    # below this share of full scale counts as silence at the ends
 
@@ -54,10 +61,14 @@ def trim(samples, quiet=QUIET):
     return samples[max(0, loud[0] - 240):loud[-1] + 960] if loud else samples[:0]
 
 
-def speak(text):
-    """The spoken text as 16-bit samples at RATE, silence trimmed. Raises VoiceError when there is no voice to use."""
+def speak(text, name):
+    """The text in the voice called `name`, as 16-bit samples at RATE, silence trimmed. Raises VoiceError when there is no voice to use."""
     with _lock:
-        audio, rate = _load().create(text.replace('\u2019', "'").replace('\u2018', "'"), voice=VOICE, speed=SPEED, lang=LANG)
+        model = _load()
+        if name not in model.get_voices():
+            raise VoiceError(f'there is no voice called "{name}" (see VOICES in voice.py)')
+        audio, rate = model.create(text.replace('\u2019', "'").replace('\u2018', "'"), voice=name, speed=SPEED,
+                                   lang='en-gb' if name.startswith('b') else 'en-us')
     if rate != RATE:
         raise VoiceError(f'the voice came back at {rate} Hz, expected {RATE}')
     return array.array('h', (int(max(-1.0, min(1.0, x)) * 32767) for x in trim(audio.tolist())))
