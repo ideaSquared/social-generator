@@ -12,6 +12,11 @@ pip install kokoro-onnx
 python voice.py        # downloads the voice, about 350 MB, into voice/ (not committed)
 ```
 
+The voice model also says when each phoneme is spoken, and the captions follow that: each word appears when it is said. A
+model downloaded before this (the v1.0 release's `kokoro-v1.0.onnx`) has no such output and still works, with the times
+guessed from word lengths; run `python voice.py` again and it fetches the right file over it. A sentence whose words cannot be
+matched to the spoken sounds with confidence is guessed too.
+
 Set `KOKORO_DIR` to keep the voice somewhere else. Without it the video is still made, with captions, effects and music but no
 narration, and a warning goes with the post. Each brand has its own
 line in `VOICES` at the top of `voice.py`. Listen to the voices at https://huggingface.co/spaces/hexgrad/Kokoro-TTS and put the name

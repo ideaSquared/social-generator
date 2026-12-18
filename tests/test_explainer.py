@@ -33,8 +33,8 @@ Caption: Which one?'''
 
 
 def tone(text, name):
-    """A stand-in for the voice: a quarter second of sound a word."""
-    return array.array('h', [3000, -3000] * (voice.RATE // 8 * len(text.split())))
+    """A stand-in for the voice: a quarter second of sound a word, and no word times."""
+    return array.array('h', [3000, -3000] * (voice.RATE // 8 * len(text.split()))), None
 
 
 class SceneLines(unittest.TestCase):
@@ -71,6 +71,11 @@ class Words(unittest.TestCase):
         self.assertAlmostEqual(starts[3], 0.75 + explainer.PAUSE, places=2)
         self.assertAlmostEqual(len(samples) / voice.RATE, 1.5 + explainer.PAUSE, places=2)
 
+    def test_the_voice_says_when_words_start(self):
+        said = lambda text, name: (tone(text, name)[0], [0.0, 0.1, 0.9][:len(text.split())])
+        samples, starts = explainer.speak_line('One two three. Four five six.', said, 'any')
+        self.assertEqual([round(t, 3) for t in starts], [round(t, 3) for t in [0.0, 0.1, 0.9, 0.75 + explainer.PAUSE + 0.0, 0.85 + explainer.PAUSE, 1.65 + explainer.PAUSE]])
+
 
 class Voices(unittest.TestCase):
     def test_every_brand_has_one(self):
@@ -88,13 +93,75 @@ class Voices(unittest.TestCase):
                 return type('Audio', (), {'tolist': lambda self: [0.5] * 4800})(), 24000
         old, voice._model = voice._model, Model()
         try:
-            voice.speak('Hi', 'af_heart')
+            self.assertEqual(voice.speak('Hi', 'af_heart')[1], None)         # a model without timings still speaks
             voice.speak('Hi', 'bm_george')
             with self.assertRaises(voice.VoiceError):
                 voice.speak('Hi', 'nobody')
         finally:
             voice._model = old
         self.assertEqual(asked, [('af_heart', 'en-us'), ('bm_george', 'en-gb')])
+
+
+class WordTimes(unittest.TestCase):
+    """The model's phoneme times placed on the written words, with a stand-in model that spells each word as its letters."""
+    SPOKEN = {'90%': 'nIntI pxsEnt', 'a': 'x', 'the': 'Dx'}
+
+    class Model:
+        has_timings = True
+
+        def __init__(self, heard):
+            self.heard = heard
+            self.tokenizer = self
+
+        def phonemize(self, word, lang):
+            return WordTimes.SPOKEN.get(word.strip('.,').lower(), word) + ''.join(c for c in word if c in '.,')
+
+        def get_voices(self):
+            return ['af_heart']
+
+        def create_timed(self, text, voice, speed, lang, sentence_pause, clause_pause):
+            samples = [0.0] * 2400 + [0.5] * 4800 + [0.0] * 2400          # a tenth of a second of quiet in front
+            spans = [type('T', (), dict(phoneme=p, start=0.1 + i / 10, end=0.2 + i / 10))() for i, p in enumerate(self.heard)]
+            return type('Audio', (), {'tolist': lambda self: samples})(), 24000, spans
+
+    def starts(self, text, heard):
+        return voice.word_starts(self.Model(heard), text, 'en-us', [(p, 0.1 * i, 0.1 * i + 0.1) for i, p in enumerate(heard)])
+
+    def test_words_found_by_their_sounds(self):
+        self.assertEqual([round(t, 1) for t in self.starts('Go now.', 'Go now.')], [0.0, 0.3])
+        got = self.starts('At 90% it is.', 'At nIntI pxsEnt it is.')
+        self.assertEqual([round(t, 1) for t in got], [0.0, 0.3, 1.6, 1.9])     # "90%" is two spoken words, "it" still starts where it is said
+
+    def test_a_reading_that_does_not_match_gives_no_times(self):
+        self.assertIsNone(self.starts('Go now.', 'something else entirely'))
+
+    def test_times_follow_the_trimmed_sound(self):
+        old, voice._model = voice._model, self.Model('Hi.')
+        try:
+            samples, starts = voice.speak('Hi.', 'af_heart')
+        finally:
+            voice._model = old
+        self.assertEqual(len(starts), 1)
+        self.assertAlmostEqual(starts[0], 0.1 - (2400 - 240) / voice.RATE, places=2)     # the quiet at the front is cut off
+
+    def test_an_older_model_file_is_fetched_again(self):
+        with tempfile.TemporaryDirectory() as d:
+            fetched = []
+            names = dict(voice.FILES)
+            voice.FILES = {'m.onnx': voice.hashlib.sha256(b'new').hexdigest()}
+            Path(d, 'm.onnx').write_bytes(b'old')
+            old = voice.urllib.request.urlretrieve, os.environ.get('KOKORO_DIR')
+            voice.urllib.request.urlretrieve = lambda url, to: (fetched.append(url), Path(to).write_bytes(b'new'))
+            os.environ['KOKORO_DIR'] = d
+            try:
+                voice.download()
+                voice.download()
+            finally:
+                voice.FILES = names
+                voice.urllib.request.urlretrieve = old[0]
+                os.environ.pop('KOKORO_DIR') if old[1] is None else os.environ.__setitem__('KOKORO_DIR', old[1])
+            self.assertEqual(len(fetched), 1)
+            self.assertEqual(Path(d, 'm.onnx').read_bytes(), b'new')
 
 
 class Pages(unittest.TestCase):

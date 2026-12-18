@@ -104,13 +104,14 @@ def sentences(text):
 
 
 def speak_line(text, speak, name):
-    """-> (samples, when each word starts). Spoken a sentence at a time, so the captions are exact at every sentence."""
+    """-> (samples, when each word starts). Spoken a sentence at a time. The voice says when each word starts; where it
+    cannot (an older model, or words it spoke as others) the times are guessed from the word lengths, still exact at each sentence."""
     samples, starts = array.array('h'), []
     for s in sentences(text):
         if samples:
             samples.extend([0] * round(PAUSE * voice.RATE))
-        at, said = len(samples) / voice.RATE, speak(s, name)
-        starts += [round(at + t, 3) for t in word_times(s, len(said) / voice.RATE)]
+        at, (said, times) = len(samples) / voice.RATE, speak(s, name)
+        starts += [round(at + t, 3) for t in times or word_times(s, len(said) / voice.RATE)]
         samples.extend(said)
     return samples, starts
 
