@@ -24,6 +24,14 @@ Visuals:
 Caption: <first line is its own hook>. <ends in ONE easy question> #tags
 ```
 
+For YouTube Shorts, put `YouTube` in an `Also post to` column and add this after the general caption:
+
+```
+Caption for YouTube:
+Title: <what the video answers, in words people search; under 70 characters, 100 at most>
+Tags: <5 to 10, separated by commas, only what the video is about>
+```
+
 - Hook shapes: open loop, callout, choice question, contrarian, specific and concrete. Never a greeting, "Introducing",
   "Did you know" (the claims check warns: `weak-hook`).
 - A brand with no footage gets flat colour, so give every scene a `Visuals:` line. Search for something you can see.

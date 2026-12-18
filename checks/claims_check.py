@@ -261,6 +261,13 @@ def check_row(r, seen_ids):
         if n > X_LIMIT:
             err('x-post-too-long', f'{n} characters (limit {X_LIMIT})')
 
+    if 'youtube' in re.split(r'\s*[,;/]\s*', f'{platform},{r.get("Also post to") or ""}'.strip().lower()):
+        if kind != 'video':
+            warn('youtube', 'YouTube only takes videos')
+        else:
+            for problem in captions.youtube_problems(*captions.youtube_parts(captions.captions_in(content, False))[:2]):
+                warn('youtube', problem)
+
     # --- banned phrases and parked venture
     reported = []
     for phrase in BANNED_PHRASES:

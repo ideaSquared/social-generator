@@ -38,6 +38,7 @@ In `schedule.csv` the Post column is the same path: `AdoptDontShop/Instagram/ADS
 |---|---|---|---|---|
 | Instagram, Facebook, TikTok, X | numbered PNGs | MP4 and cover | PNG | `_post.txt` |
 | LinkedIn | one PDF (uploaded as a document) | MP4 and cover | PNG | `_post.txt` |
+| YouTube | skipped with a warning | MP4, cover, `_title.txt` and `_tags.txt` | skipped | skipped |
 
 ## How the caption changes per platform
 
@@ -50,6 +51,7 @@ The sheet holds one caption per row. `package.py` adjusts it by fixed rules:
 | Facebook | kept | first 2 |
 | LinkedIn | kept | first 3 |
 | X | kept; a warning if the post is over 280 characters | first 2 |
+| YouTube | kept (this is the video's description) | first 3 |
 
 So list hashtags in the sheet with the most important first, and put a link on a line of its own:
 that whole line is dropped on Instagram and TikTok. A link inside a sentence is cut out of the sentence.
@@ -65,6 +67,26 @@ https://ideasquared.co.uk
 
 Caption for TikTok: A shorter one for TikTok. #BuildInPublic
 ```
+
+## YouTube Shorts
+
+Every video the generator makes is vertical and short, so YouTube treats it as a Short. Add `YouTube` to **Also post to** and
+start the YouTube block with a title and tags:
+
+```
+Caption for YouTube:
+Title: 5 puppy farm red flags to spot before you buy
+Tags: puppy farm, lucys law, buying a puppy uk
+The description. Leave it out to use the general caption.
+```
+
+- `Title:` up to 100 characters, no `<` or `>`. Put the words people search for first.
+- `Tags:` separated by commas, up to 500 characters in all.
+- `_caption.txt` is the description, `_title.txt` the title and `_tags.txt` the tags, each ready to paste.
+
+The claims check warns (`youtube`) when the title or tags are missing or too long. social-publisher's import API does not take
+a title or tags yet, so after `pull.py` sends a post, paste them into its YouTube section there, where you also answer
+"made for kids".
 
 ## Options
 
