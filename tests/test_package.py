@@ -85,8 +85,8 @@ class Folders(unittest.TestCase):
         self.assertEqual(self.names('ideaSquared'), ['Facebook', 'Instagram', 'LinkedIn'])
         self.assertEqual(self.names('AdoptDontShop'), ['Instagram', 'TikTok'])
         self.assertEqual(self.names('ideaSquared', 'LinkedIn'), ['ISQ-C01'])
-        self.assertEqual(self.names('ideaSquared', 'LinkedIn', 'ISQ-C01'), ['ISQ-C01_LinkedIn.pdf', 'ISQ-C01_LinkedIn_alt.txt', 'ISQ-C01_LinkedIn_caption.txt'])
-        self.assertEqual(self.names('ideaSquared', 'Instagram', 'ISQ-C01'), ['ISQ-C01_Instagram_01.png', 'ISQ-C01_Instagram_02.png', 'ISQ-C01_Instagram_alt.txt', 'ISQ-C01_Instagram_caption.txt'])
+        self.assertEqual(self.names('ideaSquared', 'LinkedIn', 'ISQ-C01'), ['ISQ-C01_LinkedIn.pdf', 'ISQ-C01_LinkedIn_alt.txt', 'ISQ-C01_LinkedIn_caption.txt', 'ISQ-C01_LinkedIn_note.txt'])
+        self.assertEqual(self.names('ideaSquared', 'Instagram', 'ISQ-C01'), ['ISQ-C01_Instagram_01.png', 'ISQ-C01_Instagram_02.png', 'ISQ-C01_Instagram_alt.txt', 'ISQ-C01_Instagram_caption.txt', 'ISQ-C01_Instagram_note.txt'])
         self.assertEqual(self.names('AdoptDontShop', 'TikTok', 'ADS-V01'), ['ADS-V01_TikTok.mp4', 'ADS-V01_TikTok_alt.txt', 'ADS-V01_TikTok_caption.txt', 'ADS-V01_TikTok_cover.png'])
         self.assertEqual(self.names('CreatrGrid', 'X', 'CG-X01'), ['CG-X01_X_post.txt'])
         # Calendar order (Tue, Wed, Fri), not sheet order; platforms keep their order within a post.

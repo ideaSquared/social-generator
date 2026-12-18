@@ -30,6 +30,7 @@ out/posts/
 The top level is the row's **Brand**, so everything for one account on one platform sits in one folder.
 A row gets one post folder under its **Platform** and one under each platform in **Also post to**. Every file name
 starts with the post and platform, so a file is still identifiable after it has been moved to a phone.
+If the row has a **Check before posting**, it is in `_note.txt`.
 In `schedule.csv` the Post column is the same path: `AdoptDontShop/Instagram/ADS-C01`.
 
 ## What each platform gets

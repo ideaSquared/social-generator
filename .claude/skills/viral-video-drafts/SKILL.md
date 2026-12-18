@@ -53,11 +53,11 @@ Tags: <5 to 10, separated by commas, only what the video is about>
 
 ```
 python checks/claims_check.py <drafts>.csv             # 0 errors, 0 warnings
-python render.py <drafts>.csv --out out/examples        # --only ID,ID to redo some
-python gallery.py out/examples --csv <drafts>.csv       # out/examples/index.html
+python render.py <drafts>.csv --out out/1-review/examples        # --only ID,ID to redo some
+python gallery.py out/1-review/examples --csv <drafts>.csv       # out/1-review/examples/index.html
 ```
 
-Then LOOK before handing over: read `out/examples/manifest.json` (every scene's `visuals` source and query, and any
+Then LOOK before handing over: read `out/1-review/examples/manifest.json` (every scene's `visuals` source and query, and any
 warning), open a frame from each video (`frames/frame_0N.png`), and confirm the picture matches the words and the animal.
 Fix the search and re-render with `--only`. Renders in parallel, so allow several minutes.
 
@@ -70,9 +70,12 @@ Add a `Scheduled for` column (dd/mm/yyyy) to the csv: the app has no "week 1" sa
 gets no dates. Week N starts Mon 30 Nov 2026 + 7 days each, plus 14 days from 21 Dec (the Christmas break). Then:
 
 ```
-python package.py out/<batch> --csv out/<batch>/<batch>.csv
-python -c "import os, publisher_push as pp; pp.run('out/<batch>/<batch>.csv', 'out/<batch>', os.environ['PUBLISHER_URL'], os.environ['PUBLISHER_IMPORT_KEY'])"
+python package.py out/working/<batch> --csv out/working/<batch>/<batch>.csv
+python -c "import os, publisher_push as pp; pp.run('out/working/<batch>/<batch>.csv', 'out/working/<batch>', os.environ['PUBLISHER_URL'], os.environ['PUBLISHER_IMPORT_KEY'])"
 ```
+
+The batch was made in `out/1-review/`: move its whole folder to `out/working/` first. Afterwards run `python uploads.py`, which
+puts anything the app does not post (YouTube, for now) in `out/2-manual` (`docs/uploads.md`).
 
 Posts land in Needs approval: nothing is scheduled or published. Check that the keys are new first (`GET /posts/<key>` is a
 404). `GET /posts?unscheduled=true` lists posts with nothing scheduled or published.
@@ -82,5 +85,5 @@ the search words, and re-render before sending. About 80% of scenes are right fi
 
 ## 5. Hand over
 
-Give the user `out/examples/index.html` and a table of ID, hook and angle. Say which stories are illustrative. `out/` and
+Give the user `out/1-review/examples/index.html` and a table of ID, hook and angle. Say which stories are illustrative. `out/` and
 `posts.csv` are gitignored, so nothing here is committed unless the user asks.
