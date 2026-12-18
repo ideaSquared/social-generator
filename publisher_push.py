@@ -387,8 +387,8 @@ def video_files(out_dir, brand, aid, platforms):
     """-> (mp4, cover or None, platform folder) or (None, None, None). package.py copies the same video.mp4 into every platform
     folder (<AssetID>_<Platform>.mp4, and <AssetID>_<Platform>_cover.png when there is a cover), so the files are byte for byte the
     same. The Instagram folder's is used if it has an mp4, else the first platform folder that has one; the cover comes from the
-    same folder."""
-    for platform in sorted(platforms, key=lambda p: p != 'Instagram'):
+    same folder. TikTok's comes last: an explainer can have a longer cut there."""
+    for platform in sorted(platforms, key=lambda p: (p != 'Instagram', p == 'TikTok')):
         folder = Path(out_dir) / 'posts' / brand / platform / aid
         mp4 = folder / f'{aid}_{platform}.mp4'
         if mp4.is_file():

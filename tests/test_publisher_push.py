@@ -774,7 +774,7 @@ class Videos(Base):
     def test_package_py_copies_one_video_to_every_platform_so_the_files_are_identical(self):
         import package
         src = inspect_source(package.package_asset)
-        self.assertIn("shutil.copyfile(src / 'video.mp4', dest / f'{stem}.mp4')", src)
+        self.assertIn("shutil.copyfile(src / cut, dest / f'{stem}.mp4')", src)      # only TikTok can have another cut
 
     # ---- happy path
     def test_a_video_is_uploaded_in_parts_and_the_post_is_sent_with_the_video_and_cover_ids(self):

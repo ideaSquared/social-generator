@@ -71,7 +71,8 @@ def package_asset(row, entry, out_dir, dest, platform):
     src = out_dir / entry['folder']
     made = []
     if kind == 'video':
-        shutil.copyfile(src / 'video.mp4', dest / f'{stem}.mp4'); made.append(f'{stem}.mp4')
+        cut = 'video_long.mp4' if platform == 'TikTok' and (src / 'video_long.mp4').is_file() else 'video.mp4'
+        shutil.copyfile(src / cut, dest / f'{stem}.mp4'); made.append(f'{stem}.mp4')
         if (src / 'cover.png').is_file():
             shutil.copyfile(src / 'cover.png', dest / f'{stem}_cover.png'); made.append(f'{stem}_cover.png')
     elif kind == 'card':

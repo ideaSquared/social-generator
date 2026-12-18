@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Explainer videos: narrated, fast-paced, 25 to 40 seconds, drawn from templates.
+"""Explainer videos: narrated, fast-paced, 25 to 40 seconds, drawn from templates. Scenes marked + make a second, longer cut.
+
+    python explainer.py art/<Brand>/<name>.svg      # eight moments of a drawing in one picture, to check it
 
 render.py calls build() for a video draft that has a "Scenes:" list. Everything comes from the draft: each scene names a
 template (a count-up, a myth crossed out, steps, stock footage, a picture from art/...) and the line that is said over it.
@@ -17,6 +19,7 @@ import random
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import wave
 import xml.etree.ElementTree as ET
@@ -37,6 +40,7 @@ GAP = 0.22                  # seconds after a line before the cut
 MIN_SCENE = 1.8
 END_HOLD = 1.2              # the question stays up this long after it is said
 TOTAL = (25.0, 40.0)        # outside this is a warning
+LONG = (61.0, 75.0)         # the same for the TikTok cut (TikTok's creator rewards need over a minute)
 SILENT_WORD = 0.36          # seconds a word gets when there is no voice
 MUSIC_UNDER = -17           # dB the music sits below its normal level, under the voice
 CHROMES = 3                 # pages are captured by this many at once
@@ -55,6 +59,17 @@ LOOK = {
                             ink='#13261b', strong='#8a4b12', lock=lambda: render.wb_lock(90, 42)),
 }
 ART = Path(__file__).resolve().parent / 'art'
+ICON = {                    # the pictures for send (scenes.ICONS), on a 24 x 24 grid, drawn as lines
+    'phone': '<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18.5h2"/>',
+    'laptop': '<rect x="4" y="4" width="16" height="11" rx="2"/><path d="M2 19h20"/>',
+    'server': '<rect x="4" y="3" width="16" height="7.5" rx="2"/><rect x="4" y="13.5" width="16" height="7.5" rx="2"/><path d="M8 6.75h.01M8 17.25h.01"/>',
+    'person': '<circle cx="12" cy="7.5" r="4.5"/><path d="M3.5 21.5a8.5 8.5 0 0 1 17 0"/>',
+    'key': '<circle cx="7.5" cy="12" r="4.5"/><path d="M12 12h10v4M18 12v3"/>',
+    'lock': '<rect x="4.5" y="11" width="15" height="10.5" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',
+    'unlock': '<rect x="4.5" y="11" width="15" height="10.5" rx="2.5"/><path d="M8 11V6.5a4 4 0 0 1 7.6-1.7"/>',
+    'eye': '<path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7S18.5 19 12 19 1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/>',
+    'file': '<path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7ZM9 12h6M9 16h6"/>',
+}
 
 
 # ---------------------------------------------------------------- words and their times
@@ -135,6 +150,10 @@ class Page:
             self.sounds.append((at, sound))
         return f'<div class="{cls}" style="animation:{how} {seconds}s cubic-bezier(.2,1.3,.4,1) {at}s both;{style}">{body}</div>'
 
+    def moving(self):
+        """Something moves all through this scene, so every frame is captured."""
+        self.busy.append((0.0, self.length))
+
     def share(self, part):
         return self.voiced * part
 
@@ -185,10 +204,20 @@ def css(brand):
 @keyframes left{{from{{opacity:0;transform:translateX(-500px)}}to{{opacity:1;transform:none}}}}
 @keyframes right{{from{{opacity:0;transform:translateX(500px)}}to{{opacity:1;transform:none}}}}
 @keyframes slam{{from{{transform:scale(1.2)}}to{{transform:none}}}}
+@keyframes drop{{from{{opacity:0;transform:translateY(-560px)}}to{{opacity:1;transform:none}}}}
+@keyframes grow{{from{{transform:scaleY(0)}}to{{transform:none}}}}
+@keyframes flow{{to{{background-position-y:48px}}}}
+@keyframes travel{{to{{top:var(--to)}}}}
+@keyframes orbit{{to{{offset-distance:100%}}}}
+@keyframes lit{{0%,18%{{background:{k["accent"]}}}30%,90%{{background:{k["card"]}}}100%{{background:{k["accent"]}}}}}
 @keyframes strike{{from{{background-size:0% 12px}}to{{background-size:100% 12px}}}}
 body,p,h1{{font-family:{s["font"]}}}
 .zone{{position:absolute;left:84px;right:150px;top:190px;height:880px;display:flex;flex-direction:column;justify-content:center;gap:28px}}
 .card{{background:{k["card"]};color:{k["ink"]};border-radius:40px;padding:30px 44px;box-shadow:0 18px 50px rgba(0,0,0,.35);font-weight:600;line-height:1.16;position:relative}}
+.stage{{position:absolute;left:84px;top:190px;width:846px;height:880px}}
+.stage>div{{position:absolute}}
+.node{{display:flex;align-items:center;justify-content:center;gap:26px;text-align:center;box-sizing:border-box}}
+.node svg{{flex:none;fill:none;stroke:{k["strong"]};stroke-width:2;stroke-linecap:round;stroke-linejoin:round}}
 .tag{{display:inline-block;border-radius:999px;padding:8px 28px;font-size:40px;font-weight:700;letter-spacing:.06em;color:#fff;margin-bottom:18px}}
 .say{{position:absolute;left:84px;right:150px;display:flex;align-items:center;justify-content:center;text-align:center;visibility:hidden}}
 .say p{{margin:0;font-weight:700;color:#fff;line-height:1.14;text-wrap:balance;-webkit-text-stroke:10px rgba(0,0,0,.55);paint-order:stroke fill;text-shadow:0 6px 22px rgba(0,0,0,.45)}}
@@ -214,18 +243,81 @@ def draw_art(page, brand, name, box, times):
     text = text[text.index('<svg'):]
     groups = sum(1 for e in ET.fromstring(text) if e.tag.split('}')[-1] == 'g')
     rules = ''
+    if '@keyframes' in text:                        # it moves by itself, timed with --len
+        page.moving()
+        groups = 0
     for i in range(1, groups):
         at = round(min(times[min(i, len(times)) - 1], max(0.0, page.length - 0.5)), 3)
         page.busy.append((at, at + 0.35))
         page.sounds.append((at, 'pop'))
         rules += f'.art svg>g:nth-of-type({i + 1}){{animation:pop .35s cubic-bezier(.2,1.3,.4,1) {at}s both}}'
-    page.add(f'<style>{rules}</style><div class="art" style="position:absolute;{box}">{text}</div>')
+    page.add(f'<style>{rules}</style><div class="art" style="position:absolute;--len:{page.length:.3f}s;{box}">{text}</div>')
 
 
 def label(part):
     """'3 days = Hiding' -> ('3 days', 'Hiding'); without ' = ' there is no label."""
     a, eq, b = part.partition(' = ')
     return (a.strip(), b.strip()) if eq else ('', part)
+
+
+def node(part, size, width):
+    """'phone = You' -> an icon and its words; without an icon, only the words."""
+    icon, text = label(part)
+    picture = f'<svg viewBox="0 0 24 24" width="{size * 1.7:.0f}" height="{size * 1.7:.0f}">{ICON[icon]}</svg>' if icon else ''
+    room = width - 90 - (size * 1.7 + 26 if icon else 0)
+    size = max(34, min(size, int(room * 2.8 / len(text))))       # two rows at most
+    return f'{picture}<span style="font-size:{fit(text, size, room, 34)}px;line-height:1.1">{html.escape(text)}</span>'
+
+
+def draw_diagram(page, brand, kind, parts):
+    """The scenes that move all the way through: send, loop, timeline, stack. They are placed on a stage of 846 x 880."""
+    k, out, n, e = LOOK[brand], '', len(parts), html.escape
+    if kind == 'send':                              # the thing goes down a line from one card to the other, past a watcher
+        page.moving()
+        mid, wide = (300, 600) if n == 4 else (423, 700)
+        at = f'left:{mid - wide // 2}px;width:{wide}px;height:190px;'
+        line = f'left:{mid - 5}px;top:190px;width:10px;height:500px;background:repeating-linear-gradient({k["accent"]} 0 24px,transparent 24px 48px) 0 0/10px 48px;opacity:.6;animation:flow .8s linear infinite'
+        go, trip = round(page.share(.35), 3), round(max(.6, page.share(.4)), 3)
+        thing = page.box(node(parts[2], 56, wide), page.share(.15), 'pop', 'padding:22px 36px;border-radius:999px', 'card node', sound='pop')
+        page.sounds.append((min(go + trip, page.length - .1), 'ding'))
+        out = (f'<div style="{line}"></div>' + page.box(node(parts[0], 72, wide), 0.0, 'left', at + 'top:0', 'card node')
+               + page.box(node(parts[1], 72, wide), 0.1, 'right', at + 'top:690px', 'card node', sound='pop')
+               + f'<div style="left:{mid - wide // 2}px;width:{wide}px;top:215px;--to:540px;display:flex;justify-content:center;'
+                 f'animation:travel {trip}s cubic-bezier(.5,0,.4,1) {go}s both">{thing}</div>')
+        if n == 4:
+            out += page.box(node(parts[3], 46, 400), go + trip / 3, 'right',
+                            'left:616px;top:330px;width:230px;height:230px;flex-direction:column;gap:10px;padding:16px', 'card node', sound='thud')
+    elif kind == 'loop':                            # a dot runs round a ring and each card lights up as it passes
+        page.moving()
+        lap = 3.2
+        ring = 'M423 110A250 330 0 0 1 423 770A250 330 0 0 1 423 110'
+        out = (f'<div style="inset:0"><svg width="846" height="880" fill="none" stroke="{k["accent"]}" stroke-width="10" opacity=".55"><path d="{ring}"/></svg></div>'
+               f'<div style="left:0;top:0;width:52px;height:52px;border-radius:50%;background:#fff;offset-path:path(\'{ring}\');animation:orbit {lap}s linear infinite"></div>')
+        for i, part in enumerate(parts):
+            a = 2 * math.pi * i / n
+            x, y = 423 + 250 * math.sin(a), 440 - 330 * math.cos(a)
+            out += page.box(f'<div class="card node" style="width:380px;height:150px;animation:lit {lap}s linear {lap * i / n - lap:.3f}s infinite">{node(part, 60, 380)}</div>',
+                            page.share(.7) * i / n, 'pop', f'left:{x - 190:.0f}px;top:{y - 75:.0f}px', sound='pop')
+    elif kind == 'timeline':                        # a line is drawn down the page and the stops appear as it gets there
+        long, row = round(max(.8, page.share(.8)), 3), 880 / n
+        page.busy.append((0.0, long))
+        out = f'<div style="left:36px;top:{row / 2:.0f}px;width:12px;height:{row * (n - 1):.0f}px;border-radius:6px;background:{k["accent"]};transform-origin:top;animation:grow {long}s linear both"></div>'
+        for i, part in enumerate(parts):
+            head, text = label(part)
+            at = long * i / (n - 1)
+            out += page.box('', at, 'pop', f'left:8px;top:{row * (i + .5) - 34:.0f}px;width:68px;height:68px;box-sizing:border-box;border-radius:50%;background:{k["accent"]};border:12px solid #fff', sound='pop')
+            words = (f'<div style="color:{k["accent"]};font-size:46px">{e(head)}</div>' if head else '') + f'<div style="font-size:{fit(text, 66, 700)}px">{e(text)}</div>'
+            out += page.box(words, at, 'right', f'left:130px;width:716px;top:{row * i:.0f}px;height:{row:.0f}px;display:flex;flex-direction:column;justify-content:center;color:#fff;font-weight:700;line-height:1.1')
+    else:                                           # stack: blocks fall into place, the first at the bottom, then a frame closes round them
+        high = min(200, 800 // n - 24)
+        foot = 440 + (high + 24) * n / 2
+        for i, part in enumerate(parts):
+            head, text = label(part)
+            inner = (f'<span style="color:{k["strong"]};font-size:46px">{e(head)}</span>' if head else '') + f'<span style="font-size:{fit(text, 64, 560 - 200 * bool(head))}px">{e(text)}</span>'
+            out += page.box(inner, page.share(.75) * i / n, 'drop', f'left:103px;width:640px;height:{high}px;top:{foot - (high + 24) * (i + 1) + 12:.0f}px', 'card node', .45, 'thud')
+        out += page.box('', page.share(.82), 'pop', f'left:63px;width:720px;top:{foot - (high + 24) * n - 24:.0f}px;height:{(high + 24) * n + 48}px;box-sizing:border-box;'
+                        f'border:10px solid {k["accent"]};border-radius:60px', sound='ding')
+    page.add(f'<div class="stage">{out}</div>')
 
 
 def draw(page, brand, scene, footage):
@@ -255,6 +347,8 @@ def draw(page, brand, scene, footage):
         myth = f'<span class="tag" style="background:#b91c1c">MYTH</span><div style="font-size:{fit(parts[0], 70)}px">{claim}</div>'
         fact = f'<span class="tag" style="background:#15803d">FACT</span><div style="font-size:{fit(parts[1], 70)}px">{e(parts[1])}</div>'
         page.add('<div class="zone">' + page.box(myth, 0.0, 'left', cls='card') + page.box(fact, page.share(.55), 'right', cls='card', sound='ding') + '</div>')
+    elif kind in ('send', 'loop', 'timeline', 'stack'):
+        draw_diagram(page, brand, kind, parts)
     else:                                           # compare, steps, takeaway: cards arriving one at a time
         out, rows = '', parts
         if kind == 'takeaway':
@@ -384,9 +478,29 @@ def write_list(layers, path):
 
 def build(brand, key, d, folder, track=None, track_name=None, start=0.0, tempos=None, stock=None, warn=print, footnote_html='',
           speak=voice.speak):
-    """Make folder/video.mp4, folder/frames/ and folder/cover.png, like reel.build. -> manifest fields."""
-    folder = Path(folder)
+    """Make folder/video.mp4, folder/frames/ and folder/cover.png, like reel.build. -> manifest fields. A draft with + scenes also
+    gets folder/video_long.mp4 and folder/frames_long/, with every scene in."""
+    folder, kept = Path(folder), {}
     plan = [script.parse_line(x) for x in d['scenes']]
+
+    def speak_once(text, name):                                 # most lines are in both cuts
+        if text not in kept:
+            kept[text] = speak(text, name)
+        return kept[text]
+
+    def make(some, name, length):
+        return cut(brand, key, d, some, folder / f'video{name}.mp4', folder / f'frames{name}', length, track, start, stock, warn, footnote_html, speak_once)
+    short = [s for s in plan if not s['long']]
+    fields = make(short, '', TOTAL)
+    shutil.copyfile(folder / 'frames' / 'frame_01.png', folder / 'cover.png')
+    (folder / 'video_long.mp4').unlink(missing_ok=True)         # from an earlier draft that had one
+    if len(short) < len(plan):
+        fields['long'] = make(plan, '_long', LONG)['scenes']
+    return fields
+
+
+def cut(brand, key, d, plan, mp4, stills, limits, track, start, stock, warn, footnote_html, speak):
+    """Make one video and its stills from these scenes. -> manifest fields."""
     lines = [(d.get('visuals') or ['brand'])[0].lstrip('-• ')] + [f'{s["type"]}: {s["parts"][0]}' if s['type'] in ('stock', 'file') else 'brand' for s in plan]
     hook_art = None
     if lines[0].lower().startswith('art:'):
@@ -402,8 +516,8 @@ def build(brand, key, d, folder, track=None, track_name=None, start=0.0, tempos=
     voiced = [len(s) / voice.RATE for s, _ in spoken] if spoken else [SILENT_WORD * len(x.split()) + 0.4 for x in said]
     secs = [reel.frames_of(max(MIN_SCENE, v + (END_HOLD if i == len(said) - 1 else GAP))) for i, v in enumerate(voiced)]
     total = round(sum(secs), 4)
-    if not TOTAL[0] <= total <= TOTAL[1]:
-        warn(f'video warning: {key}: {total:.1f} seconds long (aim for {TOTAL[0]:.0f} to {TOTAL[1]:.0f})')
+    if not limits[0] <= total <= limits[1]:
+        warn(f'video warning: {key}: {mp4.name} is {total:.1f} seconds long (aim for {limits[0]:.0f} to {limits[1]:.0f})')
     picks = media.choose(brand, key, lines, len(lines), stock=stock, warn=warn)
     work = Path(tempfile.mkdtemp(prefix='explainer-'))
     try:
@@ -436,7 +550,7 @@ def build(brand, key, d, folder, track=None, track_name=None, start=0.0, tempos=
             shots.append(shot)
             at += length
         capture(jobs)
-        text_list, silent, mp4 = work / 'text.txt', work / 'silent.mp4', folder / 'video.mp4'
+        text_list, silent = work / 'text.txt', work / 'silent.mp4'
         write_list([x for s in shots for x in s.layers], text_list)
         reel.run(reel.command(shots, text_list, silent, media.stable(key) % 4))
         write_track(work / 'effects.wav', sounds, total)
@@ -446,17 +560,35 @@ def build(brand, key, d, folder, track=None, track_name=None, start=0.0, tempos=
         reel.run(sound_command(*sound))
         if speech:                                              # voices and scripts differ: measure this mix, then bring it to the target
             reel.run(sound_command(*sound, gain=music.LUFS - loudness(mp4)))
-        stills = folder / 'frames'
         stills.mkdir(parents=True, exist_ok=True)
         at = 0.0
         for i, s in enumerate(shots, 1):
             at += s.length
             reel.run(['ffmpeg', '-y', '-loglevel', 'error', '-ss', f'{max(0.0, at - 0.2):.3f}', '-i', str(mp4), '-frames:v', '1',
                       str(stills / f'frame_{i:02d}.png')])
-        shutil.copyfile(stills / 'frame_01.png', folder / 'cover.png')
         now = max(p.stat().st_mtime for p in stills.iterdir()) + 1
         os.utime(mp4, (now, now))                               # the stills come from the video, so it is not "older than its frames"
         return {'frames': len(shots), 'scenes': [round(s.length, 3) for s in shots], 'voice': voice.VOICES[brand] if speech else None,
                 'visuals': [p.record(media.media_dir()) for p in picks]}
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def preview(svg):
+    """Draw one picture as it looks at eight moments of a five second scene, side by side. -> the png."""
+    svg = Path(svg).resolve()
+    brand, work, out = svg.parent.name, Path(tempfile.mkdtemp(prefix='explainer-')), svg.with_suffix('.preview.png')
+    try:
+        page = Page('The words said over it go here.', 4.5, 5.0)
+        draw(page, brand, dict(type='art', parts=[svg.stem], say=page.say), False)
+        body = f'<div style="position:absolute;inset:0;background:{LOOK[brand]["bg"]}"></div>' + ''.join(page.html) + f'<script>{SEEK}</script>'
+        pngs = [work / f'{i}.png' for i in range(8)]
+        capture([(reel.page(css(brand), body, work / 'p.html'), [(f'seek({i * 0.7:.2f})', p) for i, p in enumerate(pngs)])])
+        reel.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(work / '%d.png'), '-vf', 'scale=360:-1,tile=4x2', '-frames:v', '1', str(out)])
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return out
+
+
+if __name__ == '__main__':
+    print(preview(sys.argv[1]))

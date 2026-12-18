@@ -196,6 +196,9 @@ def render_media(post, entry, out_dir, out_file):
             video = ('<video class="vid" controls preload="none"%s src="%s" '
                      'aria-label="Video for %s"></video>'
                      % (poster, url_path(out_dir, out_file, folder, "video.mp4"), esc(post["asset"])))
+            if os.path.isfile(os.path.join(out_dir, folder, "video_long.mp4")):
+                video += ('<video class="vid" controls preload="none" src="%s" aria-label="TikTok cut for %s"></video>'
+                          % (url_path(out_dir, out_file, folder, "video_long.mp4"), esc(post["asset"])))
         else:
             video = '<div class="thumb gone tall"><span>No video file</span></div>'
     if not items and not video:

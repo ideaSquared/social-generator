@@ -53,13 +53,30 @@ shown are split by ` > `, and ` = ` gives a part a coloured label.
 | `compare` | Two cards | one > the other |
 | `steps` | Cards arriving in turn | 2 to 4 |
 | `takeaway` | A title and a list worth a screenshot | title > 2 to 4 points |
+| `send` | Something travels down a line from one card to another | from > to > what is sent, and optionally > who is watching |
+| `loop` | Cards on a ring with a dot running round it | 3 or 4 |
+| `timeline` | A line drawn down the page with stops on it | 3 to 5 |
+| `stack` | Blocks falling into a pile, the first at the bottom, then framed | 2 to 4 |
+
+The last four move all the way through, so use two or three of them in a video. In `send`, ` = ` picks a picture instead of a label:
+`send: phone = You > server = Website > key = Signed answer > eye = Snooper`. The pictures are `phone`, `laptop`, `server`, `person`,
+`key`, `lock`, `unlock`, `eye` and `file`.
 
 `Visuals:` is optional and only for the hook: one `art:`, `stock:` or `file:` line. `Footnote on asset:` works as in other videos.
 
 The claims check fails a scene it cannot read (`bad-scene`), and warns about a line over 18 words (`long-scene`) or the wrong
 number of scenes (`scene-count`). A figure still needs its source.
 
+## The longer TikTok cut
+
+Start a scene with `+` instead of `-` and it is only in a second, longer video for TikTok, `video_long.mp4`, in its place among the
+others. Without the `+` scenes the video must still make sense. Aim for 61 to 75 seconds: that is about five extra scenes, or 150 to 190
+words in all. `package.py` gives the longer video to TikTok and the short one to every other platform. The app takes one video
+for a whole post, the short one when there is a choice, so upload the TikTok cut by hand (`docs/uploads.md`).
+
 ## Writing one
+
+- Give it an Asset ID nothing else has: `<brand>-N01` and so on (N for narrated). `X` numbers are posts for X.
 
 - About 75 to 100 spoken words in all. Short sentences: each one gets its own small pause.
 - The hook opens a question, and the second-to-last scene answers it with the `takeaway`.
@@ -68,6 +85,9 @@ number of scenes (`scene-count`). A figure still needs its source.
 - Check every `stock` scene by eye: a search for `pig in mud` gave a fire.
 
 ## Drawings (`art/`)
+
+For something no scene type can show, ask an agent for a custom moving scene: `/custom-scene`, or paste
+`.claude/skills/custom-scene/SKILL.md` with its brief filled in. `python explainer.py art/<Brand>/<name>.svg` draws eight moments of it to check.
 
 Drawings are kept in the repository and used again: drawing one costs something once, using it is free. To add one, save
 `art/<Brand>/<name>.svg` with `viewBox="0 0 900 900"`, no background, no text, and 3 to 5 top-level `<g>` groups. The first group
