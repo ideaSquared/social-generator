@@ -275,7 +275,7 @@ def frames(title,d,story=False):
     if d.get('quote'): return [('qcard',(d['quote'],d.get('by','')))],1080,1350
     if d.get('scenes'):
         import explainer, scenes
-        return [('hook',(d.get('hook') or title,))]+[('scene',(scenes.parse_line(x)['say'],)) for x in d['scenes']]+[('end',(d.get('close') or explainer.LAST_WORDS,))],1080,1920
+        return [('hook',(d.get('hook') or title,))]+[('scene',(s['say'],)) for s in map(scenes.parse_line,d['scenes']) if not s['long']]+[('end',(d.get('close') or explainer.LAST_WORDS,))],1080,1920
     if d['beats']:
         n=len(d['beats']); return [('vtitle',(d['hook'],))]+[('vbeat',(i,n,x)) for i,x in enumerate(d['beats'])]+[('vend',(d.get('close') or 'Follow along.',))],1080,1920
     n=len(d['slides']); return [('gcover',(title,d.get('sub')))]+[('gslide',(i,n,hd,bd)) for i,(hd,bd) in enumerate(d['slides'])]+[('gend',(d.get('end') or 'Follow along.',))],1080,(1920 if story else 1350)

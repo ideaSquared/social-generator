@@ -134,6 +134,7 @@ def day(iso):
 
 def page(out, todo, done, state, titles, today, asked):
     e = html.escape
+    titles = {a: t for a, _, f in done + todo if (t := read(f, 'title'))} | titles       # a YouTube title also names the video's other cards
     up = {(a, p) for a, p, _ in done}
     hand = {(a, p) for a, p, _ in todo}
 

@@ -60,6 +60,13 @@ class Uploads(unittest.TestCase):
         for text in ('Red flags &lt;b&gt;', 'Check &lt;this&gt;.', 'Too late: was for 2 Jan 2020', 'Instagram: scheduled 1 Jan 2099', 'TikTok: uploaded 1 Jan 2020'):
             self.assertIn(text, page)
 
+    def test_a_youtube_title_names_the_other_cards(self):
+        (self.source('YouTube') / 'ADS-V01_YouTube_title.txt').write_text('New to the app', encoding='utf-8')
+        app = App([]); app._call = lambda method, path: {'posts': [], 'nextCursor': None}
+        with redirect_stdout(io.StringIO()):
+            uploads.main(self.out, {}, app)
+        self.assertEqual((self.out / 'index.html').read_text(encoding='utf-8').count('<h3>New to the app</h3>'), 3)
+
     def test_the_app_can_hand_a_video_back(self):
         self.run_it(variant('tiktok', 'ready_to_post'), variant('instagram', 'published', '2099-01-01T00:00:00Z'))
         self.assertEqual(self.where('2-manual'), ['TikTok/AdoptDontShop/ADS-V01_TikTok', 'YouTube/AdoptDontShop/ADS-V01_YouTube'])

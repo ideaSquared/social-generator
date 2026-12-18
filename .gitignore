@@ -10,3 +10,4 @@ walkthroughs/photos/
 media/*
 !media/README.md
 voice/
+art/**/*.preview.png

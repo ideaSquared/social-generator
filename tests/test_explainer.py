@@ -39,13 +39,15 @@ def tone(text, name):
 
 class SceneLines(unittest.TestCase):
     def test_good(self):
-        self.assertEqual(scenes.parse_line('- myth: A > B | Said.'), dict(type='myth', parts=['A', 'B'], say='Said.'))
+        self.assertEqual(scenes.parse_line('- myth: A > B | Said.'), dict(type='myth', parts=['A', 'B'], say='Said.', long=False))
+        self.assertTrue(scenes.parse_line('+ loop: A > B > C | Said.')['long'])
         self.assertEqual(scenes.COUNT.match('£1,200 a year').groups(), ('£', '1,200', '', 'a year'))
         self.assertEqual(scenes.COUNT.match('4.5% of it').groups(), ('', '4.5', '%', 'of it'))
 
     def test_bad(self):
         for line in ('dance: x | y', 'just words', 'stock: dog', 'stock: dog | ', 'myth: only one | y', 'steps: a > b > c > d > e | y',
-                     'art: ../../secret | y', 'count: many dogs | y'):
+                     'art: ../../secret | y', 'count: many dogs | y',
+                     'send: You > Me | y', 'send: rocket = You > Me > Hi | y', 'loop: a > b | y'):
             with self.assertRaises(ValueError, msg=line):
                 scenes.parse_line(line)
 
@@ -179,6 +181,19 @@ class Pages(unittest.TestCase):
         p.box('x', 5.0)
         self.assertLess(p.busy[-1][1], 2.0)
 
+    def test_diagrams_move_and_keep_their_words(self):
+        for kind, parts in (('send', ['phone = <You>', 'server = Them', 'key = Hi', 'eye = Snoop']), ('send', ['<You>', 'Them', 'Hi']), ('loop', ['<You>', 'B', 'C', 'D']),
+                            ('timeline', ['1 day = <You>', 'B', 'C']), ('stack', ['<You>', 'B'])):
+            with self.subTest(kind=kind, n=len(parts)):
+                p = explainer.Page('Hi there', 2.0, 3.0)
+                explainer.draw(p, 'CreatrGrid', dict(type=kind, parts=parts, say='Hi there'), False)
+                body = ''.join(p.html)
+                self.assertIn('&lt;You&gt;', body)
+                self.assertNotIn('<You>', body)
+                self.assertTrue(all(0 <= t < 3.0 for t, _ in p.sounds))
+                self.assertGreater(len(p.frames()), 40)
+        self.assertEqual(set(explainer.ICON), set(scenes.ICONS))
+
     def test_text_is_escaped(self):
         p = explainer.Page('a <b> c', 1.0, 2.0)
         explainer.draw(p, 'ideaSquared', dict(type='myth', parts=['<i>', 'y'], say='a <b> c'), False)
@@ -197,9 +212,15 @@ class Art(unittest.TestCase):
                 root = ET.fromstring(path.read_text(encoding='utf-8'))
                 self.assertEqual(root.get('viewBox'), '0 0 900 900')
                 tags = [e.tag.split('}')[-1] for e in root.iter()]
-                for bad in ('script', 'image', 'foreignObject', 'text', 'animate'):
+                text = path.read_text(encoding='utf-8')
+                moves = '@keyframes' in text                    # a custom moving scene (.claude/skills/custom-scene)
+                for bad in ('script', 'image', 'foreignObject', 'animate', 'animateTransform', 'animateMotion', 'set') + (() if moves else ('text',)):
                     self.assertNotIn(bad, tags)
-                self.assertTrue(3 <= sum(e.tag.endswith('}g') for e in root) <= 5)
+                self.assertNotRegex(text.replace('xmlns="http://www.w3.org/2000/svg"', ''), r'https?:|@import|href="[^#]')
+                if moves:
+                    self.assertIn('var(--len)', text)
+                else:
+                    self.assertTrue(3 <= sum(e.tag.endswith('}g') for e in root) <= 5)
 
     def test_missing(self):
         with self.assertRaises(ValueError):
@@ -238,6 +259,8 @@ class Claims(unittest.TestCase):
 
     def test_warnings(self):
         self.assertIn(('WARNING', 'long-scene'), self.rules(DRAFT.replace('It jumps in a puddle.', 'word ' * 19)))
+        more = DRAFT.replace('Close:', '+ loop: A > B > C | Round it goes.\n' * 6 + 'Close:')
+        self.assertEqual(self.rules(more), [])                  # only the short cut's scenes are counted
         self.assertIn(('WARNING', 'scene-count'), self.rules(DRAFT.replace('- count: 90% of pigs | Nearly all of them.\n', '')))
 
 
@@ -247,12 +270,14 @@ class Build(unittest.TestCase):
         self.assertEqual(len(d['scenes']), 5)
         fr, w, h = render.frames('Pigs', d)
         self.assertEqual((len(fr), w, h), (7, 1080, 1920))
+        longer = render.parse(DRAFT.replace('Close:', '+ stack: A > B | Only on TikTok.\nClose:'))
+        self.assertEqual((len(longer['scenes']), len(render.frames('Pigs', longer)[0])), (6, 7))
 
     @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe') and (shutil.which(str(render.CHROME)) or os.path.exists(str(render.CHROME))),
                          'needs Chrome and ffmpeg')
     def test_real_video(self):
-        d = render.parse(DRAFT)
         for speak, voiced in ((tone, True), (None, False)):
+            d = render.parse(DRAFT.replace('Close:', '+ stack: A > B | Only on TikTok.\nClose:') if voiced else DRAFT)
             with self.subTest(voiced=voiced):
                 tmp, said = tempfile.mkdtemp(), []
 
@@ -266,6 +291,9 @@ class Build(unittest.TestCase):
                     self.assertAlmostEqual(float(info['format']['duration']), sum(m['scenes']), delta=0.1)
                     self.assertEqual(len(list(Path(tmp, 'frames').iterdir())), 7)
                     self.assertTrue(Path(tmp, 'cover.png').is_file())
+                    self.assertEqual(Path(tmp, 'video_long.mp4').is_file(), voiced)
+                    if voiced:
+                        self.assertEqual((len(m['long']), len(list(Path(tmp, 'frames_long').iterdir()))), (8, 8))
                     self.assertEqual(any('no narration' in x for x in said), not voiced)
                     if voiced:
                         self.assertAlmostEqual(explainer.loudness(os.path.join(tmp, 'video.mp4')), -14, delta=1)

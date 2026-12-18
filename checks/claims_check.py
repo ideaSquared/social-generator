@@ -221,16 +221,19 @@ def check_row(r, seen_ids):
         if not d['keys'].get('hook'):
             err('video-no-hook', title)
         if d.get('has_scenes'):
+            short = 0
             for ln in d['scenes']:
                 try:
-                    said = scenes.parse_line(ln)['say']
+                    scene = scenes.parse_line(ln)
                 except ValueError as e:
                     err('bad-scene', str(e))
                     continue
+                said = scene['say']
+                short += not scene['long']
                 if len(said.split()) > MAX_SCENE_WORDS:
                     warn('long-scene', f'{len(said.split())} words (keep it to {MAX_SCENE_WORDS}): {said}')
-            if not SCENE_COUNT[0] <= len(d['scenes']) <= SCENE_COUNT[1]:
-                warn('scene-count', f'{len(d["scenes"])} scenes (use {SCENE_COUNT[0]} to {SCENE_COUNT[1]})')
+            if not SCENE_COUNT[0] <= short <= SCENE_COUNT[1]:
+                warn('scene-count', f'{short} scenes (use {SCENE_COUNT[0]} to {SCENE_COUNT[1]})')
         elif not d['beats']:
             err('video-no-beats', title)
         # A missing close is a warning: the video ends on "Follow along." instead. A trend has no

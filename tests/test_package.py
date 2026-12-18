@@ -107,6 +107,12 @@ class Folders(unittest.TestCase):
         package.run(self.out, self.csv)
         self.assertEqual(self.names('ideaSquared'), ['Instagram', 'LinkedIn'])
 
+    def test_tiktok_gets_the_longer_cut_when_there_is_one(self):
+        next(self.out.rglob('video.mp4')).with_name('video_long.mp4').write_bytes(b'long')
+        package.run(self.out, self.csv)
+        for platform, data in (('TikTok', b'long'), ('Instagram', b'mp4')):
+            self.assertEqual((self.out / 'posts/AdoptDontShop' / platform / 'ADS-V01' / f'ADS-V01_{platform}.mp4').read_bytes(), data)
+
     def test_only(self):
         written, _, _ = package.run(self.out, self.csv, {'CG-X01'})
         self.assertEqual(written, 1)

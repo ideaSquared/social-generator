@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 900">
+<style>
+.key{animation:trip var(--len) ease-in-out both}
+@keyframes trip{0%,12%{transform:translateX(0)}40%,50%{transform:translateX(150px)}75%,100%{transform:translateX(0)}}
+.bar{transform-box:fill-box;transform-origin:center;animation:pop calc(var(--len) * .12) ease-out calc(var(--len) * .36) both}
+.bad{transform-box:fill-box;transform-origin:center;animation:pop calc(var(--len) * .12) ease-out calc(var(--len) * .62) both}
+.ok{transform-box:fill-box;transform-origin:center;animation:pop calc(var(--len) * .12) ease-out calc(var(--len) * .72) both}
+@keyframes pop{from{transform:scale(0);opacity:0}70%{transform:scale(1.2);opacity:1}to{transform:scale(1);opacity:1}}
+.btn{transform-box:fill-box;transform-origin:center;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.08)}}
+</style>
+<g>
+<rect x="60" y="300" width="190" height="480" rx="36" fill="#f7f6f2"/>
+<rect x="76" y="335" width="158" height="410" rx="16" fill="#08182a"/>
+<circle cx="155" cy="765" r="10" fill="#08182a"/>
+</g>
+<g class="key">
+<circle cx="115" cy="540" r="28" fill="none" stroke="#f5a524" stroke-width="14"/>
+<rect x="143" y="533" width="82" height="14" rx="7" fill="#f5a524"/>
+<rect x="190" y="533" width="14" height="34" rx="5" fill="#f5a524"/>
+<rect x="211" y="533" width="14" height="26" rx="5" fill="#f5a524"/>
+</g>
+<g>
+<rect x="480" y="220" width="380" height="520" rx="24" fill="#f7f6f2"/>
+<path d="M480 244a24 24 0 0 1 24-24H836a24 24 0 0 1 24 24V320H480Z" fill="#94a3b8"/>
+<rect x="495" y="242" width="350" height="64" rx="32" fill="#ffffff"/>
+<text x="670" y="289" text-anchor="middle" font-size="44" font-weight="700" fill="#08182a" textLength="320" lengthAdjust="spacingAndGlyphs">my-ba<tspan fill="#ef4444">m</tspan>k.example</text>
+<rect x="624" y="312" width="32" height="12" rx="6" fill="#ef4444"/>
+<rect x="520" y="380" width="300" height="50" rx="12" fill="#cbd5e1"/>
+<rect x="520" y="450" width="300" height="50" rx="12" fill="#cbd5e1"/>
+<g class="btn"><rect x="520" y="560" width="300" height="100" rx="20" fill="#b45309"/>
+<text x="670" y="625" text-anchor="middle" font-size="48" font-weight="700" fill="#ffffff">LOG IN</text></g>
+</g>
+<g class="bar"><circle cx="420" cy="540" r="42" fill="#ef4444"/>
+<path d="M402 522L438 558M438 522L402 558" stroke="#fff" stroke-width="12" stroke-linecap="round"/></g>
+<g class="bad"><circle cx="815" cy="715" r="48" fill="#ef4444" stroke="#08182a" stroke-width="10"/>
+<path d="M797 697L833 733M833 697L797 733" stroke="#fff" stroke-width="12" stroke-linecap="round"/></g>
+<g class="ok"><circle cx="250" cy="330" r="52" fill="#22c55e" stroke="#08182a" stroke-width="10"/>
+<path d="M226 332L245 351L276 312" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>
