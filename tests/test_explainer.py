@@ -148,12 +148,14 @@ class Sound(unittest.TestCase):
     def test_command(self):
         full = ' '.join(explainer.sound_command('s.mp4', 'e.wav', 'v.wav', 'o.mp4', 30.0, 't.mp3', 4.0))
         self.assertIn('[3:a]atrim=start=4.000', full)
-        self.assertIn('volume=-17dB', full)
+        self.assertIn('loudnorm=I=-15:TP=-2:LRA=11,volume=2.3dB', full)     # only the voice is lifted, to bring the mix to -14 LUFS
+        self.assertIn('volume=-15dB', full)
         self.assertIn('amix=inputs=3', full)
         self.assertIn('-c:v copy', full)
         quiet = ' '.join(explainer.sound_command('s.mp4', 'e.wav', None, 'o.mp4', 30.0, 't.mp3'))
         self.assertIn('[2:a]atrim', quiet)
         self.assertIn('volume=0dB', quiet)
+        self.assertNotIn('volume=2.3dB', quiet)                  # effects and music alone are not lifted
 
 
 class Claims(unittest.TestCase):

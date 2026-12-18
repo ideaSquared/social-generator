@@ -37,7 +37,8 @@ MIN_SCENE = 1.8
 END_HOLD = 1.2              # the question stays up this long after it is said
 TOTAL = (25.0, 40.0)        # outside this is a warning
 SILENT_WORD = 0.36          # seconds a word gets when there is no voice
-MUSIC_UNDER = -17           # dB the music sits below its normal level, under the voice
+MUSIC_UNDER = -15           # dB the music sits below its normal level, under the voice
+VOICE_BOOST = 2.3           # dB added after the voice is levelled, so the mix lands at -14 LUFS
 CHROMES = 3                 # pages are captured by this many at once
 LAST_WORDS = 'What would you add?'      # the close when the draft has none
 
@@ -329,7 +330,7 @@ def sound_command(silent_mp4, effects, speech, out, total, track=None, start=0.0
     cmd, graph, mix = ['ffmpeg', '-y', '-loglevel', 'error', '-i', str(silent_mp4), '-i', str(effects)], [], ['[1:a]']
     if speech:
         cmd += ['-i', str(speech)]
-        graph.append(f'[2:a]loudnorm=I=-15:TP=-2:LRA=11,aresample={music.SAMPLE_RATE}[say]')
+        graph.append(f'[2:a]loudnorm=I=-15:TP=-2:LRA=11,volume={VOICE_BOOST}dB,aresample={music.SAMPLE_RATE}[say]')
         mix.append('[say]')
     if track:
         cmd += music.input_args(track)
