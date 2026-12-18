@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 900">
+<g>
+<ellipse cx="450" cy="700" rx="400" ry="150" fill="#a9744a"/>
+<path d="M670 520Q715 500 705 465Q695 440 670 460" fill="none" stroke="#f472b6" stroke-width="16" stroke-linecap="round"/>
+<ellipse cx="450" cy="600" rx="240" ry="170" fill="#f9a8c4"/>
+<ellipse cx="450" cy="735" rx="380" ry="110" fill="#8b5a2b"/>
+<ellipse cx="300" cy="715" rx="60" ry="14" fill="#c28b5a"/>
+<ellipse cx="610" cy="750" rx="80" ry="14" fill="#c28b5a"/>
+</g>
+<g>
+<path d="M340 360Q285 270 355 258Q412 268 412 325Z" fill="#f472b6"/>
+<path d="M560 360Q615 270 545 258Q488 268 488 325Z" fill="#f472b6"/>
+<circle cx="450" cy="430" r="140" fill="#f9a8c4"/>
+<ellipse cx="450" cy="465" rx="72" ry="52" fill="#f472b6"/>
+<ellipse cx="424" cy="466" rx="9" ry="15" fill="#9d174d"/>
+<ellipse cx="476" cy="466" rx="9" ry="15" fill="#9d174d"/>
+<path d="M370 395Q395 360 420 395M480 395Q505 360 530 395" fill="none" stroke="#4a2511" stroke-width="13" stroke-linecap="round"/>
+<path d="M395 525Q450 575 505 525" fill="none" stroke="#4a2511" stroke-width="10" stroke-linecap="round"/>
+<circle cx="345" cy="445" r="24" fill="#fda4af"/>
+<circle cx="555" cy="445" r="24" fill="#fda4af"/>
+</g>
+<g>
+<circle cx="400" cy="318" r="22" fill="#8b5a2b"/>
+<circle cx="520" cy="345" r="16" fill="#8b5a2b"/>
+<circle cx="120" cy="570" r="30" fill="#a9744a"/>
+<circle cx="80" cy="650" r="18" fill="#a9744a"/>
+<circle cx="170" cy="500" r="16" fill="#a9744a"/>
+<circle cx="790" cy="540" r="32" fill="#a9744a"/>
+<circle cx="835" cy="625" r="18" fill="#a9744a"/>
+<circle cx="740" cy="480" r="16" fill="#a9744a"/>
+<circle cx="610" cy="700" r="12" fill="#c28b5a"/>
+<circle cx="640" cy="690" r="8" fill="#c28b5a"/>
+</g>
+<g>
+<circle cx="760" cy="140" r="60" fill="#f2b632"/>
+<path d="M842 140H875M818 198L841 221M760 222V255M702 198L679 221M678 140H645M702 82L679 59M760 58V25M818 82L841 59" fill="none" stroke="#f2b632" stroke-width="16" stroke-linecap="round"/>
+<rect x="95" y="140" width="190" height="55" rx="27" fill="#fff"/>
+<circle cx="170" cy="135" r="45" fill="#fff"/>
+<circle cx="232" cy="145" r="35" fill="#fff"/>
+</g>
+</svg>

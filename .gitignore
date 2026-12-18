@@ -9,3 +9,4 @@ posts.csv
 walkthroughs/photos/
 media/*
 !media/README.md
+voice/

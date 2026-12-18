@@ -6,7 +6,8 @@ Builds the posts drafted in **social-publisher** into finished assets:
 - **Videos**: text-on-screen videos (with music and optional motion) and scripted walkthrough videos
 - **Carousels**: slide images, plus a PDF for LinkedIn
 
-No AI is involved: the draft is the only input, and the same draft always gives the same asset.
+No AI service is involved: the draft is the only input, and the same draft always gives the same asset. (The narration of
+explainer videos comes from a small speech model that runs on this computer.)
 The finished post is sent back to the app, where the owner approves it. Nothing is scheduled or posted from here.
 
 Each brand needs its own templates in `render.py`. There are templates for AdoptDontShop, ideaSquared, CreatrGrid and
@@ -234,6 +235,7 @@ Details are in `docs/publisher.md`, "Game trend videos".
 
 | Draft format | Output in `out-drafts/<key>/<Brand>/<key>_<title>/` |
 |---|---|
+| `video` with `Scenes:` | An **explainer**: `video.mp4`, 25 to 40 seconds, narrated, with drawn scenes, sound effects and quiet music (`docs/explainer.md`) |
 | `carousel` | `slide_01.png` onwards at 1080x1350, and a PDF for LinkedIn |
 | `video` | `video.mp4` at 1080x1920: the hook, then each beat word by word over its own photo or clip, then the brand's end card, cut on the music's beat. A still of each scene in `frames/`, and `cover.png` (`docs/video.md`) |
 | `card` | one `card.png` at 1080x1350: a stat card if the content has a `Stat:` line, a quote card if it has `Quote:`, otherwise a text card |
