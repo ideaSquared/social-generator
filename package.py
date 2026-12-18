@@ -190,6 +190,8 @@ def run(out_dir, csv_path, only=None):
                 (dest / f'{stem}_tags.txt').write_text(', '.join(tags) + '\n', encoding='utf-8')
                 files += [f'{stem}_title.txt', f'{stem}_tags.txt']
                 notes += youtube_problems(yt_title, tags)
+            if check := (row.get('Check before posting') or '').strip():      # uploads.py shows it next to the video
+                (dest / f'{stem}_note.txt').write_text(check + '\n', encoding='utf-8'); files.append(f'{stem}_note.txt')
             for note in notes:
                 warn(f'{aid}/{platform}: {note}')
             written += 1

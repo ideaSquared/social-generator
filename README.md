@@ -284,6 +284,11 @@ Rules that matter:
 - "Footnote on asset" is optional. When present it appears small at the bottom of every frame.
 - Text sizes shrink automatically for long lines. For video: hook up to 10 words, up to 5 beats of up to 10 words each (the claims check warns past these).
 
+## Uploading by hand
+
+`python uploads.py` sorts finished videos into `out/2-manual` and `out/3-uploaded`, and makes `out/index.html`: each video to upload,
+the platform it is for, and its words with copy buttons. See `docs/uploads.md`.
+
 ## Extra assets
 
 These are made on their own, not from a draft. Each has its own notes in `docs/`.
@@ -291,8 +296,8 @@ These are made on their own, not from a draft. Each has its own notes in `docs/`
 | Command | What it makes | Notes |
 |---|---|---|
 | `python motion.py out-drafts/<key>` | Old: a `video_motion.mp4` with a push-in and transitions. Not needed now that the text videos move by themselves | `docs/motion.md` |
-| `python product_shots.py shots.example.json --out out/product-shots` | Screenshots of your own pages in phone or browser frames. Needs internet access | `docs/product-shots.md` |
-| `python walkthrough.py walkthroughs/adoptdontshop.json --out out/walkthroughs` | "Screen recording" videos made by a script tapping through a demo copy of the product (AdoptDontShop and CreatrGrid). Needs the demo product running on your machine. `--check` proves the steps still work without making a video | `docs/walkthroughs.md` |
+| `python product_shots.py shots.example.json --out out/library/product-shots` | Screenshots of your own pages in phone or browser frames. Needs internet access | `docs/product-shots.md` |
+| `python walkthrough.py walkthroughs/adoptdontshop.json --out out/library/walkthroughs` | "Screen recording" videos made by a script tapping through a demo copy of the product (AdoptDontShop and CreatrGrid). Needs the demo product running on your machine. `--check` proves the steps still work without making a video | `docs/walkthroughs.md` |
 | `python brandkit.py --out out` | Banners, avatars, highlight covers and link preview images per brand | `docs/brandkit.md` |
 | `python find_cuts.py` | Clean start points and the tempo of each music track (`music/cuts.json`, `music/tempo.json`). Needs `librosa`. Only run after changing the tracks | `docs/music.md` |
 

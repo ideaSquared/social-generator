@@ -7,9 +7,9 @@ No AI and nothing invented: the screen is the real product doing what the steps 
 ## Usage
 
 ```
-python walkthrough.py walkthroughs/adoptdontshop.json --out out/walkthroughs
-python walkthrough.py walkthroughs/adoptdontshop.json --out out/walkthroughs --only ads-find-a-pet
-python walkthrough.py walkthroughs/adoptdontshop.json --out out/walkthroughs --debug
+python walkthrough.py walkthroughs/adoptdontshop.json --out out/library/walkthroughs
+python walkthrough.py walkthroughs/adoptdontshop.json --out out/library/walkthroughs --only ads-find-a-pet
+python walkthrough.py walkthroughs/adoptdontshop.json --out out/library/walkthroughs --debug
 python walkthrough.py walkthroughs/creatrgrid.json --check
 ```
 
@@ -111,7 +111,7 @@ The walkthroughs record a copy of the product running on your own machine with s
 3. Record:
 
    ```
-   python walkthrough.py walkthroughs/adoptdontshop.json --out out/walkthroughs
+   python walkthrough.py walkthroughs/adoptdontshop.json --out out/library/walkthroughs
    ```
 
 `demo_data.py` works through the app's API as the seeded rescue staff and only runs against `localhost`. It is safe to run again.

@@ -8,7 +8,7 @@ card. The result is a 1080x1920 MP4 and a cover image.
 
 No AI, and nothing invented: the only text added is the title, captions, footnote and end line from the config.
 
-    python walkthrough.py walkthroughs/adoptdontshop.json --out out/walkthroughs [--only NAME] [--debug]
+    python walkthrough.py walkthroughs/adoptdontshop.json --out out/library/walkthroughs [--only NAME] [--debug]
 
 See docs/walkthroughs.md for the config format and how to run the demo product.
 """
@@ -763,7 +763,7 @@ def make(wt, out_dir, chrome, index=0, debug_dir=None, check=False):
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Scripted walkthrough videos of a demo product.')
     ap.add_argument('config')
-    ap.add_argument('--out', default='out/walkthroughs')
+    ap.add_argument('--out', default='out/library/walkthroughs')
     ap.add_argument('--only', help='comma-separated walkthrough names')
     ap.add_argument('--check', action='store_true', help='play every step to prove it still works, without making a video')
     ap.add_argument('--debug', action='store_true', help='also save a screenshot after every step, in <out>/debug')

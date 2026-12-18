@@ -7,8 +7,8 @@ No AI and nothing invented: the only text on a graphic is the `headline` and `su
 ## Usage
 
 ```
-python product_shots.py shots.example.json --out out/product-shots
-python product_shots.py shots.example.json --out out/product-shots --only creatrgrid-alex-phone
+python product_shots.py shots.example.json --out out/library/product-shots
+python product_shots.py shots.example.json --out out/library/product-shots --only creatrgrid-alex-phone
 ```
 
 Output in `--out`:

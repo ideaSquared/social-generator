@@ -37,7 +37,7 @@ public.
 
 ## 3. Write the draft
 
-A one-row CSV in `out/devlog-<ticket>/`, with the columns in `example.csv` (a worked one, T207). Brand `Wellyboot Games`, format
+A one-row CSV in `out/1-review/devlog-<ticket>/`, with the columns in `example.csv` (a worked one, T207). Brand `Wellyboot Games`, format
 `Text-on-screen video`. Two kinds:
 
 - **Generated voice and captions** (`Scenes:`, 25 to 40 seconds, `docs/explainer.md`): each line is
@@ -64,8 +64,8 @@ In both, the first `Visuals:` line is the picture behind the hook. Rules:
 On the PC that has the clips:
 
 ```
-python checks/claims_check.py out/devlog-T207/drafts.csv
-python render.py out/devlog-T207/drafts.csv --out out/devlog-T207
+python checks/claims_check.py out/1-review/devlog-T207/drafts.csv
+python render.py out/1-review/devlog-T207/drafts.csv --out out/1-review/devlog-T207
 ```
 
 Narration needs the voice (`pip install kokoro-onnx`, then `python voice.py` once). Without it the video is made with no voice
@@ -81,5 +81,6 @@ The game's own sound is not used in these videos: they have narration, effects a
 
 Give the owner the full path of `video.mp4`. Send it to the app **only once they approve it**, as in step 4 of the
 `viral-video-drafts` skill (`package.py`, then `publisher_push.run`). It lands in **Needs approval**; nothing is posted.
+Move the folder from `out/1-review/` to `out/working/` first, and run `python uploads.py` afterwards (`docs/uploads.md`).
 
 Do not write it as a draft in the app's Drafts screen: `pull.py` on the home server would take it, and the clips are not there.

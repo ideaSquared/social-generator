@@ -7,7 +7,7 @@ CreatrGrid) for post, story and landscape layouts. No AI, no invented content:
 the only text on a graphic is the optional headline/sub from the config, the
 page host in the browser URL pill, and the brand lock-up.
 
-    python product_shots.py shots.example.json --out out/product-shots [--only NAME]
+    python product_shots.py shots.example.json --out out/library/product-shots [--only NAME]
 
 See docs/product-shots.md for the config format.
 """
@@ -438,7 +438,7 @@ def run(shots, out, do_preflight=True):
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Screenshot your own product pages and compose branded device-frame graphics.')
     ap.add_argument('config', help='JSON config: a list of shots (see docs/product-shots.md)')
-    ap.add_argument('--out', default='out/product-shots', help='output directory (default out/product-shots)')
+    ap.add_argument('--out', default='out/library/product-shots', help='output directory (default out/library/product-shots)')
     ap.add_argument('--only', default='', help='only this shot name (comma-separated for several)')
     ap.add_argument('--no-preflight', action='store_true', help='skip the Python reachability check before Chrome')
     a = ap.parse_args(argv)
