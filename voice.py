@@ -23,8 +23,8 @@ FILES = {                       # name: sha256
 VOICES = {
     'AdoptDontShop': 'af_heart',
     'ideaSquared': 'af_heart',
-    'CreatrGrid': 'af_heart',
-    'Wellyboot Games': 'af_heart',
+    'CreatrGrid': 'af_bella',
+    'Wellyboot Games': 'af_bella',
 }
 SPEED = 1.1
 RATE = 24000
