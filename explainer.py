@@ -16,6 +16,7 @@ import os
 import random
 import re
 import shutil
+import subprocess
 import tempfile
 import wave
 import xml.etree.ElementTree as ET
@@ -37,8 +38,7 @@ MIN_SCENE = 1.8
 END_HOLD = 1.2              # the question stays up this long after it is said
 TOTAL = (25.0, 40.0)        # outside this is a warning
 SILENT_WORD = 0.36          # seconds a word gets when there is no voice
-MUSIC_UNDER = -15           # dB the music sits below its normal level, under the voice
-VOICE_BOOST = 2.3           # dB added after the voice is levelled, so the mix lands at -14 LUFS
+MUSIC_UNDER = -17           # dB the music sits below its normal level, under the voice
 CHROMES = 3                 # pages are captured by this many at once
 LAST_WORDS = 'What would you add?'      # the close when the draft has none
 
@@ -326,21 +326,34 @@ def write_track(path, placed, total):
         f.writeframes(array.array('h', (max(-32768, min(32767, x)) for x in track)).tobytes())
 
 
-def sound_command(silent_mp4, effects, speech, out, total, track=None, start=0.0):
-    """The ffmpeg command that adds the sound (pure). speech and track may be None. The picture is not encoded again."""
-    cmd, graph, mix = ['ffmpeg', '-y', '-loglevel', 'error', '-i', str(silent_mp4), '-i', str(effects)], [], ['[1:a]']
+def sound_command(silent_mp4, effects, speech, out, total, track=None, start=0.0, gain=0.0):
+    """The ffmpeg command that adds the sound (pure). speech and track may be None; gain (dB) is for the whole mix. The picture is
+    not encoded again."""
+    cmd, graph, mix = ['ffmpeg', '-y', '-loglevel', 'error', '-i', str(silent_mp4), '-i', str(effects)], [], ['[fx]']
+    stereo = 'aformat=channel_layouts=stereo'       # before the mix: a mono mix would flatten the music, and lose 3 dB when widened after the limiter
+    graph.append(f'[1:a]{stereo}[fx]')
     if speech:
         cmd += ['-i', str(speech)]
-        graph.append(f'[2:a]loudnorm=I=-15:TP=-2:LRA=11,volume={VOICE_BOOST}dB,aresample={music.SAMPLE_RATE}[say]')
+        graph.append(f'[2:a]loudnorm=I=-15:TP=-2:LRA=11,aresample={music.SAMPLE_RATE},{stereo}[say]')
         mix.append('[say]')
     if track:
         cmd += music.input_args(track)
         graph.append(music.audio_filter(3 if speech else 2, total, start))
         graph.append(f'[a]volume={MUSIC_UNDER if speech else 0}dB[bed]')
         mix.append('[bed]')
-    graph.append(f'{"".join(mix)}amix=inputs={len(mix)}:normalize=0:duration=longest,alimiter=limit=0.84:level=0,aresample={music.SAMPLE_RATE}[out]')
+    graph.append(f'{"".join(mix)}amix=inputs={len(mix)}:normalize=0:duration=longest,volume={gain:.2f}dB,alimiter=limit=0.84:level=0,aresample={music.SAMPLE_RATE}[out]')
     return cmd + ['-filter_complex', ';'.join(graph), '-map', '0:v', '-map', '[out]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', music.BITRATE,
                   '-ac', '2', '-t', f'{total:.3f}', '-movflags', '+faststart', str(out)]
+
+
+def loudness(path):
+    """The file's loudness in LUFS."""
+    p = subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-i', str(path), '-vn', '-af', 'ebur128', '-f', 'null', '-'], capture_output=True,
+                       text=True, encoding='utf-8', errors='replace')
+    found = re.findall(r'^\s+I:\s+(-?[\d.]+) LUFS', p.stdout + p.stderr, re.M)
+    if not found:
+        raise RuntimeError('ffmpeg could not measure the loudness')
+    return float(found[-1])
 
 
 # ---------------------------------------------------------------- one video
@@ -429,7 +442,10 @@ def build(brand, key, d, folder, track=None, track_name=None, start=0.0, tempos=
         write_track(work / 'effects.wav', sounds, total)
         if speech:
             write_track(work / 'speech.wav', speech, total)
-        reel.run(sound_command(silent, work / 'effects.wav', work / 'speech.wav' if speech else None, mp4, total, track, start))
+        sound = (silent, work / 'effects.wav', work / 'speech.wav' if speech else None, mp4, total, track, start)
+        reel.run(sound_command(*sound))
+        if speech:                                              # voices and scripts differ: measure this mix, then bring it to the target
+            reel.run(sound_command(*sound, gain=music.LUFS - loudness(mp4)))
         stills = folder / 'frames'
         stills.mkdir(parents=True, exist_ok=True)
         at = 0.0

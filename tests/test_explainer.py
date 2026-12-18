@@ -215,14 +215,13 @@ class Sound(unittest.TestCase):
     def test_command(self):
         full = ' '.join(explainer.sound_command('s.mp4', 'e.wav', 'v.wav', 'o.mp4', 30.0, 't.mp3', 4.0))
         self.assertIn('[3:a]atrim=start=4.000', full)
-        self.assertIn('loudnorm=I=-15:TP=-2:LRA=11,volume=2.3dB', full)     # only the voice is lifted, to bring the mix to -14 LUFS
-        self.assertIn('volume=-15dB', full)
+        self.assertIn('volume=-17dB', full)
+        self.assertIn('volume=1.50dB,alimiter', ' '.join(explainer.sound_command('s.mp4', 'e.wav', 'v.wav', 'o.mp4', 30.0, gain=1.5)))
         self.assertIn('amix=inputs=3', full)
         self.assertIn('-c:v copy', full)
         quiet = ' '.join(explainer.sound_command('s.mp4', 'e.wav', None, 'o.mp4', 30.0, 't.mp3'))
         self.assertIn('[2:a]atrim', quiet)
         self.assertIn('volume=0dB', quiet)
-        self.assertNotIn('volume=2.3dB', quiet)                  # effects and music alone are not lifted
 
 
 class Claims(unittest.TestCase):
@@ -268,6 +267,8 @@ class Build(unittest.TestCase):
                     self.assertEqual(len(list(Path(tmp, 'frames').iterdir())), 7)
                     self.assertTrue(Path(tmp, 'cover.png').is_file())
                     self.assertEqual(any('no narration' in x for x in said), not voiced)
+                    if voiced:
+                        self.assertAlmostEqual(explainer.loudness(os.path.join(tmp, 'video.mp4')), -14, delta=1)
                     self.assertEqual(m['voice'], voice.VOICES['Wellyboot Games'] if voiced else None)
                 finally:
                     shutil.rmtree(tmp, ignore_errors=True)
