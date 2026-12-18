@@ -1,12 +1,17 @@
 ---
 name: muck-in-devlog
-description: Turn a Muck In devlog (the clean clips and scene list the game repo makes for every ticket) into a narrated video or a text video for Wellyboot Games. Use when asked to make a devlog post or video, narrate a devlog, "use the T207 clips", or turn new Muck In footage into posts.
+description: Use a Muck In devlog (the clean video, clips and scene list the game repo makes for every ticket) for Wellyboot Games. By default the video stays as it is, with no text and no voice, because the owner narrates it. Use when asked for a devlog video or post, "use the T207 clips", or, only when asked, to add captions or a generated voice to one.
 ---
 
 # Muck In devlogs
 
-Every ticket in the game repo (`game-muck-in`) ships with filmed clips that have **no text on them**. This repo adds the
-words: captions, narration, the end card and the post caption. `example.csv` next to this file is a worked one (T207).
+Every ticket in the game repo (`game-muck-in`) ships with a finished devlog video that has no text and no voice on it.
+
+**The default is that video, unchanged.** The owner narrates it. Do not add captions, a generated voice, music or an end card
+unless the owner asks for that in the request. Give them the full paths of `snippet-tall.mp4`, `snippet-wide.mp4` and
+`snippet-scenes.txt` (section 1) and stop.
+
+Sections 2 to 5 are only for when the owner asks for captions or a generated voice. Add only what they asked for.
 
 ## 1. What the game repo gives you
 
@@ -15,29 +20,29 @@ In `<game repo>/Builds/promo/devlog-<version>/<ticket>/` (on the owner's Windows
 | File | What it is |
 |---|---|
 | `snippet-scenes.txt` | Read this first. One line per scene: its time in the snippet, what it shows, its clip and how long that clip is |
-| `scenes/01-<name>.mp4`, ... | One vertical clip per scene, no text, no sound. Build from these |
-| `snippet-tall.mp4`, `snippet-wide.mp4` | The scenes cut together with the game's sound, no text. For posting as they are, or for editing by hand |
+| `scenes/01-<name>.mp4`, ... | One vertical clip per scene, no text, no sound. For sections 2 to 5 |
+| `snippet-tall.mp4`, `snippet-wide.mp4` | The scenes cut together with the game's sound, no text. **This is the devlog video** |
 | `film/` | The full takes, if a scene needs a different moment |
 
-The story is in `<game repo>/docs/devlogs/<ticket>.md`: a narration draft for each scene, what went wrong, and what was decided.
+The story is in `<game repo>/docs/devlogs/<ticket>.md`: suggested lines for the owner to say over each scene, what went wrong, and what was decided.
 
 Each scene clip starts with one spare second, because this repo skips the first second of a clip. The length in the scene
 list already leaves it out. If `scenes/` is missing, run this in the game repo:
 `python tools/film/cut.py tools/film/shots/<ticket>-snippet.json`.
 
-## 2. Copy the clips in
+## 2. Only if asked: copy the clips in
 
 Copy `scenes/*.mp4` to `media/Wellyboot Games/devlog-<ticket>/`. `media/` is not committed, and must stay that way: this repo is
 public.
 
 ## 3. Write the draft
 
-A one-row CSV in `out/devlog-<ticket>/`, with the columns in `example.csv`. Brand `Wellyboot Games`, format
+A one-row CSV in `out/devlog-<ticket>/`, with the columns in `example.csv` (a worked one, T207). Brand `Wellyboot Games`, format
 `Text-on-screen video`. Two kinds:
 
-- **Narrated** (`Scenes:`, 25 to 40 seconds, `docs/explainer.md`): the usual one. Each line is
+- **Generated voice and captions** (`Scenes:`, 25 to 40 seconds, `docs/explainer.md`): each line is
   `- file: devlog-T207/05-tractor-rolls-on.mp4 | what is said`. What is said is also the caption on screen.
-- **Text only** (`Beats:`, 7 to 15 seconds, `docs/video.md`): for one joke or one moment. Give each scene a
+- **Captions and music, no voice** (`Beats:`, 7 to 15 seconds, `docs/video.md`): for one joke or one moment. Give each scene a
   `- file: devlog-T207/...` line under `Visuals:`.
 
 In both, the first `Visuals:` line is the picture behind the hook. Rules:
