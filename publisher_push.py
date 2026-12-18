@@ -434,6 +434,8 @@ def build_posts(rows, out_dir, only=None):
             if not text:
                 notes.append(f'{platform}: no caption, variant left out'); continue
             variants.append({'platform': platform, 'caption': text})
+            if platform == 'YouTube':
+                notes.append('YouTube: the app cannot be sent a title or tags, so paste them from the _title.txt and _tags.txt files')
         if not variants:
             skipped.append((aid, 'no caption for any platform')); continue
         slot, slot_note = slot_for(row)

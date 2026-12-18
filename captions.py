@@ -1,7 +1,7 @@
 """Captions per platform: shared by package.py, gallery.py and the claims check."""
 import re
 
-PLATFORMS = ('Instagram', 'Facebook', 'TikTok', 'LinkedIn', 'X')
+PLATFORMS = ('Instagram', 'Facebook', 'TikTok', 'LinkedIn', 'X', 'YouTube')
 
 # ---------------------------------------------------------------- per-platform caption rules
 # hashtags: the most a caption keeps (the sheet lists them most important first).
@@ -12,8 +12,11 @@ RULES = {
     'Facebook': dict(hashtags=2, links=True),
     'LinkedIn': dict(hashtags=3, links=True),
     'X': dict(hashtags=2, links=True, limit=280),
+    'YouTube': dict(hashtags=3, links=True, limit=5000),        # the caption is the video's description
 }
 LINK_NOTE = 'Link in bio.'
+YOUTUBE_TITLE = 100         # YouTube's limits, in characters
+YOUTUBE_TAGS = 500
 X_URL_LENGTH = 23           # X counts every link as 23 characters
 # A full link with a scheme, or a bare domain with an optional path, query or fragment. A bare domain must end at a
 # word boundary, so 'acme.company' is not read as 'acme.com' plus 'pany'.
@@ -78,10 +81,44 @@ def x_length(text):
     return len(replace_urls(text, 'x' * X_URL_LENGTH))
 
 
+def youtube_parts(captions):
+    """(title, [tags], description) from a `Caption for YouTube:` block, which opens with `Title:` and `Tags: a, b, c` lines.
+
+    Each is empty when it is not given; the description is None when there is no block at all."""
+    block = next((v for k, v in captions.items() if k.lower() == 'youtube'), None)
+    title, tags, lines = '', [], (block or '').split('\n')
+    while lines and (m := re.match(r'(Title|Tags):\s*(.*)$', lines[0].strip())):
+        if m.group(1) == 'Title':
+            title = m.group(2).strip()
+        else:
+            tags = list(dict.fromkeys(t.strip() for t in m.group(2).split(',') if t.strip()))
+        lines.pop(0)
+    return title, tags, None if block is None else '\n'.join(lines).strip()
+
+
+def youtube_problems(title, tags):
+    """What stops YouTube taking this title and these tags, in words."""
+    out = []
+    if not title:
+        out.append('no title (start the "Caption for YouTube:" block with "Title: ...")')
+    if len(title) > YOUTUBE_TITLE:
+        out.append(f'title is {len(title)} characters, over the {YOUTUBE_TITLE} limit')
+    if not tags:
+        out.append('no tags (add a "Tags: one, two, three" line under the title)')
+    size = sum(len(t) + (2 if ' ' in t else 0) for t in tags) + max(len(tags) - 1, 0)    # YouTube quotes a tag with a space
+    if size > YOUTUBE_TAGS:
+        out.append(f'tags come to {size} characters, over the {YOUTUBE_TAGS} limit')
+    if re.search('[<>]', title + ''.join(tags)):
+        out.append('YouTube does not allow < or > in a title or tag')
+    return out
+
+
 def caption_for(platform, captions):
     """The caption to paste on one platform. Returns (text, [warnings])."""
     notes = []
     override = next((v for k, v in captions.items() if k.lower() == platform.lower()), None)
+    if platform == 'YouTube':
+        override = youtube_parts(captions)[2] or None    # only a title and tags: the general caption is the description
     if override is not None:
         text = override                           # written for this platform: used as it is
     else:
@@ -100,8 +137,9 @@ def caption_for(platform, captions):
         tags = tags[:rule['hashtags']]
         text = body + ('\n\n' + ' '.join(tags) if tags else '')
     limit = RULES[platform].get('limit')
-    if limit and x_length(text) > limit:
-        notes.append(f'{x_length(text)} characters, over the {limit} limit')
+    length = x_length(text) if platform == 'X' else len(text)
+    if limit and length > limit:
+        notes.append(f'{length} characters, over the {limit} limit')
     return text.strip() + '\n', notes
 
 
