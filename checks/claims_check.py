@@ -20,6 +20,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import captions  # noqa: E402
+import scenes  # noqa: E402
 
 # =====================================================================
 # RULES: edit this section to change what the check enforces.
@@ -69,6 +70,8 @@ MAX_HOOK_WORDS = 10            # the hook is read in the first second or two: pa
 MAX_BEAT_WORDS = 10            # each beat lands word by word in about two seconds
 MAX_BEATS = 5                  # more makes a video over about 15 seconds, and people swipe
 MAX_HEADING_WORDS = 8
+MAX_SCENE_WORDS = 18           # an explainer's line is spoken in up to about 6 seconds
+SCENE_COUNT = (5, 9)           # with the hook and the close: 25 to 40 seconds
 # A hook that opens like an ad or a greeting gets swiped: it has to open on the thing itself, a tension or a question.
 WEAK_HOOK = re.compile(r"^\s*(?:welcome|hello|hi|hey|today|in this video|introducing|we(?:'re| are) (?:excited|proud|happy|thrilled)|"
                        r"did you know|here(?:'s| is| are)|let me|let us|let's|check out)\b", re.I)
@@ -100,7 +103,7 @@ def parse(content):
     """Same layout as render.py's parse(), but keeps empty values so they can be reported."""
     body = re.split(r'(?m)^Caption:', content, maxsplit=1)[0]
     caption = content[len(body):] if len(body) < len(content) else ''
-    d = dict(beats=[], slides=[], keys={}, caption=caption, body=body)
+    d = dict(beats=[], slides=[], scenes=[], keys={}, caption=caption, body=body)
     mode = None
     for ln in body.split('\n'):
         ln = ln.strip()
@@ -115,10 +118,14 @@ def parse(content):
             mode = 'b'; d['has_beats'] = True; continue
         if re.match(r'^Slides\s*:', ln):
             mode = 's'; d['has_slides'] = True; continue
+        if re.match(r'^Scenes\s*:', ln):
+            mode = 'x'; d['has_scenes'] = True; continue
         if re.match(r'^Visuals\s*:', ln):
             mode = 'v'; continue                              # pictures behind the video (media.py): not checked here
         if mode == 'b':
             d['beats'].append(re.sub(r'^[-•]\s*', '', ln))
+        elif mode == 'x':
+            d['scenes'].append(ln)
         elif mode == 's':
             ln = re.sub(r'^\d+[.)]\s*', '', ln)
             i = ln.rfind(': ')
@@ -213,7 +220,18 @@ def check_row(r, seen_ids):
     if kind == 'video':
         if not d['keys'].get('hook'):
             err('video-no-hook', title)
-        if not d['beats']:
+        if d.get('has_scenes'):
+            for ln in d['scenes']:
+                try:
+                    said = scenes.parse_line(ln)['say']
+                except ValueError as e:
+                    err('bad-scene', str(e))
+                    continue
+                if len(said.split()) > MAX_SCENE_WORDS:
+                    warn('long-scene', f'{len(said.split())} words (keep it to {MAX_SCENE_WORDS}): {said}')
+            if not SCENE_COUNT[0] <= len(d['scenes']) <= SCENE_COUNT[1]:
+                warn('scene-count', f'{len(d["scenes"])} scenes (use {SCENE_COUNT[0]} to {SCENE_COUNT[1]})')
+        elif not d['beats']:
             err('video-no-beats', title)
         # A missing close is a warning: the video ends on "Follow along." instead. A trend has no
         # close at all, because it copies a format and its last beat is the punchline.

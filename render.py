@@ -235,6 +235,7 @@ FONT=(FONT+'@font-face{font-family:"Inter";src:url("../fonts/inter-latin-700-nor
 def parse(content,fmt=''):
     """Content cell format.
     Video:    Hook: ... / Beats: (one '- ' line each) / Close: ... / Visuals: (optional, one '- ' line per scene, see media.py)
+    Explainer: Hook: ... / Scenes: (one '- type: shown | said' line each, see scenes.py) / Close: ... / Visuals: (optional, the hook's)
     Carousel: Sub: ... / Slides: (one 'N. Heading: body' line each) / End: ...
     Stat card:  Stat: ... / Label: ...        Quote card: Quote: ... / By: ...
     Text card (pass fmt='Text card'): the whole cell is the post text.
@@ -258,9 +259,11 @@ def parse(content,fmt=''):
             mode='v'; d.setdefault('visuals',[])
             if m.group(1).strip(): d['visuals'].append(m.group(1).strip())
             continue
+        if re.match(r'^Scenes\s*:',ln): mode='x'; d['scenes']=[]; continue
         if re.match(r'^Slides\s*:',ln): mode='s'; continue
         if mode=='b': d['beats'].append(re.sub(r'^[-•]\s*','',ln))
         elif mode=='v': d['visuals'].append(ln)
+        elif mode=='x': d['scenes'].append(ln)
         elif mode=='s':
             ln=re.sub(r'^\d+[.)]\s*','',ln); i=ln.rfind(': ')
             d['slides'].append((ln[:i].strip(),ln[i+2:].strip()) if i>0 else (None,ln))
@@ -270,6 +273,9 @@ def frames(title,d,story=False):
     if d.get('text'): return [('tcard',(d['text'],))],1080,1350
     if d.get('stat'): return [('scard',(d['stat'],d.get('label','')))],1080,1350
     if d.get('quote'): return [('qcard',(d['quote'],d.get('by','')))],1080,1350
+    if d.get('scenes'):
+        import explainer, scenes
+        return [('hook',(d.get('hook') or title,))]+[('scene',(scenes.parse_line(x)['say'],)) for x in d['scenes']]+[('end',(d.get('close') or explainer.LAST_WORDS,))],1080,1920
     if d['beats']:
         n=len(d['beats']); return [('vtitle',(d['hook'],))]+[('vbeat',(i,n,x)) for i,x in enumerate(d['beats'])]+[('vend',(d.get('close') or 'Follow along.',))],1080,1920
     n=len(d['slides']); return [('gcover',(title,d.get('sub')))]+[('gslide',(i,n,hd,bd)) for i,(hd,bd) in enumerate(d['slides'])]+[('gend',(d.get('end') or 'Follow along.',))],1080,(1920 if story else 1350)
@@ -282,7 +288,7 @@ def main():
     a=ap.parse_args(); only=set(x for x in a.only.split(',') if x); out=os.path.abspath(a.out); tmp=os.path.join(out,'.html'); os.makedirs(tmp,exist_ok=True)
     jobs=[];man=[];reels=[]
     rows=list(csv.DictReader(open(a.csv,newline='',encoding='utf-8'))); places=music.rotation(rows); cuts=music.load_cuts(); tempos=music.load_tempos()
-    import reel, media
+    import reel, explainer, media
     stock=media.Pixabay.from_env()
     for r in rows:
         aid=(r.get('Asset ID') or '').strip(); brand=(r.get('Brand') or '').strip(); fmt=(r.get('Format') or ''); card=CARD_FORMATS.get(fmt.strip().lower())
@@ -295,12 +301,14 @@ def main():
         fr=[(fn,tuple((('\n'.join(typo(p) for p in x.split('\n')) if fn=='tcard' else typo(x)) if isinstance(x,str) else x) for x in args)) for fn,args in fr]
         dd=os.path.join(out,brand,f"{aid}_{slug(r['Title'])}")
         if vid:   # a text video: reel.py makes it (pictures behind the words, the words one at a time, cuts on the beat)
-            d=dict(d,hook=typo(d.get('hook') or title),beats=[typo(x) for x in d['beats']],close=typo(d.get('close') or 'Follow along.'))
+            said=[x for _,(x,) in fr] if d.get('scenes') else None   # an explainer (explainer.py): narrated, longer, drawn scenes
+            if said: d=dict(d,hook=said[0],scenes=[typo(x) for x in d['scenes']],close=said[-1])
+            else: d=dict(d,hook=typo(d.get('hook') or title),beats=[typo(x) for x in d['beats']],close=typo(d.get('close') or 'Follow along.'))
             track,name,start=music.choose(r,places,cuts=cuts); extra=dict(cover=True)
             if track: extra['music']=name; extra['music_start']=start
             if not a.dry_run: shutil.rmtree(dd,ignore_errors=True); os.makedirs(dd)
             fh=foot_html(d['footnote'],h,brand) if d.get('footnote') else ''
-            entry=dict(asset=aid,brand=brand,title=r['Title'],folder=os.path.relpath(dd,out),frames=len(fr),video=True,text=[d['hook']]+d['beats']+[d['close']],footnote=d.get('footnote',''),**extra)
+            entry=dict(asset=aid,brand=brand,title=r['Title'],folder=os.path.relpath(dd,out),frames=len(fr),video=True,text=said or [d['hook']]+d['beats']+[d['close']],footnote=d.get('footnote',''),**extra)
             man.append(entry); reels.append((entry,brand,aid,d,dd,track,name,start,fh)); continue
         if not a.dry_run:
             shutil.rmtree(dd,ignore_errors=True); os.makedirs(dd)
@@ -323,7 +331,7 @@ def main():
     with ThreadPoolExecutor(min(os.cpu_count() or 2,6)) as ex: list(ex.map(shot,jobs))   # more Chromes than this at once makes them hang
     def make_reel(job):
         entry,brand,aid,d,dd,track,name,start,fh=job; said=[]
-        entry.update(reel.build(brand,aid,d,dd,track=track,track_name=name,start=start,tempos=tempos,stock=stock,warn=said.append,footnote_html=fh))
+        entry.update((explainer if d.get('scenes') else reel).build(brand,aid,d,dd,track=track,track_name=name,start=start,tempos=tempos,stock=stock,warn=said.append,footnote_html=fh))
         return said
     with ThreadPoolExecutor(2) as ex:
         for said in ex.map(make_reel,reels):

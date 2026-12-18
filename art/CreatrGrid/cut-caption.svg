@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 900">
+<defs><clipPath id="p"><rect x="290" y="210" width="320" height="290" rx="24"/></clipPath></defs>
+<g>
+<rect x="250" y="50" width="400" height="800" rx="64" fill="#7C3AED" stroke="#C4B5FD" stroke-width="10"/>
+<rect x="275" y="95" width="350" height="710" rx="40" fill="#fff"/>
+<rect x="400" y="68" width="100" height="14" rx="7" fill="#C4B5FD"/>
+</g>
+<g>
+<circle cx="322" cy="162" r="26" fill="#EC4899"/>
+<rect x="362" y="148" width="130" height="16" rx="8" fill="#7C3AED"/>
+<rect x="362" y="172" width="80" height="12" rx="6" fill="#d8ccf5"/>
+<rect x="290" y="210" width="320" height="290" rx="24" fill="#EC4899"/>
+<g clip-path="url(#p)"><circle cx="520" cy="290" r="44" fill="#fff"/><path d="M270 520L400 330L480 440L540 370L640 520Z" fill="#7C3AED"/><path d="M400 330L430 375L380 375Z" fill="#fff"/></g>
+</g>
+<g>
+<rect x="290" y="528" width="290" height="30" rx="15" fill="#7C3AED"/>
+</g>
+<g>
+<rect x="290" y="582" width="310" height="18" rx="9" fill="#7C3AED" opacity="0.4"/>
+<rect x="290" y="616" width="270" height="18" rx="9" fill="#7C3AED" opacity="0.28"/>
+<rect x="290" y="650" width="300" height="18" rx="9" fill="#7C3AED" opacity="0.18"/>
+<rect x="290" y="684" width="190" height="18" rx="9" fill="#7C3AED" opacity="0.1"/>
+<circle cx="420" cy="750" r="9" fill="#EC4899" opacity="0.7"/>
+<circle cx="450" cy="750" r="9" fill="#EC4899" opacity="0.5"/>
+<circle cx="480" cy="750" r="9" fill="#EC4899" opacity="0.3"/>
+</g>
+</svg>

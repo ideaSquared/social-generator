@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 900">
+<g>
+<ellipse cx="420" cy="690" rx="340" ry="120" fill="#F43F5E"/>
+<ellipse cx="420" cy="680" rx="290" ry="90" fill="#ffe4e6"/>
+<path d="M650 650Q735 650 725 570" fill="none" stroke="#d99a5b" stroke-width="38" stroke-linecap="round"/>
+<ellipse cx="470" cy="610" rx="210" ry="100" fill="#d99a5b"/>
+<ellipse cx="285" cy="692" rx="58" ry="28" fill="#fff1e0"/>
+<ellipse cx="385" cy="696" rx="48" ry="24" fill="#fff1e0"/>
+<path d="M84 688Q420 810 756 688Q730 785 420 812Q110 785 84 688Z" fill="#F43F5E"/>
+<path d="M130 715Q420 830 710 715" fill="none" stroke="#ffe4e6" stroke-width="10" stroke-linecap="round" stroke-dasharray="2 26"/>
+</g>
+<g>
+<ellipse cx="208" cy="595" rx="40" ry="78" transform="rotate(14 208 595)" fill="#8a5a34"/>
+<ellipse cx="392" cy="595" rx="40" ry="78" transform="rotate(-14 392 595)" fill="#8a5a34"/>
+<circle cx="300" cy="555" r="108" fill="#d99a5b"/>
+<ellipse cx="300" cy="605" rx="64" ry="46" fill="#fff1e0"/>
+<ellipse cx="300" cy="582" rx="22" ry="15" fill="#4a2a17"/>
+<path d="M283 618Q300 632 317 618" fill="none" stroke="#4a2a17" stroke-width="7" stroke-linecap="round"/>
+<circle cx="258" cy="540" r="18" fill="#4a2a17"/>
+<circle cx="342" cy="540" r="18" fill="#4a2a17"/>
+<circle cx="264" cy="533" r="7" fill="#fff"/>
+<circle cx="348" cy="533" r="7" fill="#fff"/>
+<path d="M235 515L272 497M328 497L365 515" fill="none" stroke="#8a5a34" stroke-width="9" stroke-linecap="round"/>
+<circle cx="228" cy="582" r="18" fill="#fda4af"/>
+<circle cx="372" cy="582" r="18" fill="#fda4af"/>
+</g>
+<g>
+<ellipse cx="790" cy="735" rx="92" ry="20" fill="#f5c9a0"/>
+<path d="M698 735H882Q872 830 790 834Q708 830 698 735Z" fill="#fff1e0"/>
+<path d="M702 765H878Q876 790 872 800H708Q704 790 702 765Z" fill="#F43F5E"/>
+<circle cx="750" cy="722" r="13" fill="#8a5a34"/>
+<circle cx="792" cy="716" r="13" fill="#6b4226"/>
+<circle cx="832" cy="722" r="13" fill="#8a5a34"/>
+<circle cx="770" cy="706" r="12" fill="#6b4226"/>
+<circle cx="812" cy="704" r="12" fill="#8a5a34"/>
+</g>
+<g>
+<g transform="translate(500 470) scale(2.2)"><path d="M0 10C-20-8-12-22 0-12C12-22 20-8 0 10Z" fill="#F43F5E"/></g>
+<g transform="translate(590 410) scale(1.5)"><path d="M0 10C-20-8-12-22 0-12C12-22 20-8 0 10Z" fill="#ffe4e6"/></g>
+<g transform="translate(440 420) scale(1.1)"><path d="M0 10C-20-8-12-22 0-12C12-22 20-8 0 10Z" fill="#fda4af"/></g>
+</g>
+</svg>
