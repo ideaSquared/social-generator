@@ -15,7 +15,7 @@ Sections 2 to 5 are only for when the owner asks for captions or a generated voi
 
 ## 1. What the game repo gives you
 
-In `<game repo>/Builds/promo/devlog-<version>/<ticket>/` (on the owner's Windows PC only, never committed):
+In `<game repo>/Builds/promo/<0.X>/<ticket>-<short-name>/` (on the owner's Windows PC only, never committed):
 
 | File | What it is |
 |---|---|
