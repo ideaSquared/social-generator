@@ -31,12 +31,23 @@ Only videos are listed: carousels, cards and text posts go through the app.
 
 ## The files in an upload folder
 
-`<ID>_<Platform>.mp4` and `_cover.png`, then one text file per box to fill in: `_caption.txt` (the description on YouTube),
-and for YouTube `_title.txt` and `_tags.txt`, plus `_category.txt` if there is one. Your edits to the text files in `2-manual`
-are kept. The videos are hard links to the ones in `working`, so they take no extra space.
+`<ID>_<Platform>.mp4`, `_cover.png` and one text file, `<ID>_<Platform>.txt`, with a heading for each box to fill in:
 
-`_note.txt` is what to check first, from the sheet's "Check before posting". Two optional lines in it set the dates on the
-page, and the order:
+```
+=== CHECK FIRST ===
+=== TITLE ===
+=== DESCRIPTION ===
+=== TAGS ===
+=== CATEGORY ===
+=== ALT TEXT ===
+```
+
+Only the headings with something under them are there. `TITLE`, `TAGS` and `CATEGORY` are for YouTube, and the other platforms
+have `CAPTION` in place of `DESCRIPTION`. Copy what is under a heading, not the heading. Your edits to the file in `2-manual` are
+kept; leave the headings as they are, as the page reads them. Folders from before this was one file are merged by the next
+refresh. The videos are hard links to the ones in `working`, so they take no extra space.
+
+`CHECK FIRST` is the sheet's "Check before posting". Two optional lines in it set the dates on the page, and the order:
 
 ```
 By: 2026-12-24

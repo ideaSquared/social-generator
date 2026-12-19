@@ -83,12 +83,36 @@ class Uploads(unittest.TestCase):
     def test_words_you_edit_are_kept_and_a_new_video_is_picked_up(self):
         self.run_it()
         d = self.out / '2-manual/YouTube/AdoptDontShop/ADS-V01_YouTube'
-        (d / 'ADS-V01_YouTube_caption.txt').write_text('Mine', encoding='utf-8')
+        words = d / 'ADS-V01_YouTube.txt'
+        mine = words.read_text(encoding='utf-8').replace('Words', 'Mine\n\nand more')
+        words.write_text(mine, encoding='utf-8')
         video = self.source('YouTube') / 'ADS-V01_YouTube.mp4'
         video.unlink(); video.write_bytes(b'new')
         self.run_it()
         self.assertEqual((d / 'ADS-V01_YouTube.mp4').read_bytes(), b'new')
-        self.assertEqual((d / 'ADS-V01_YouTube_caption.txt').read_text(encoding='utf-8'), 'Mine')
+        self.assertEqual(words.read_text(encoding='utf-8'), mine)
+        self.assertIn('<pre>Mine\n\nand more</pre>', (self.out / 'index.html').read_text(encoding='utf-8'))
+
+    def test_all_the_words_are_in_one_text_file(self):
+        for what, words in (('title', 'A title'), ('tags', 'one, two'), ('category', 'Gaming'), ('alt', 'A dog')):
+            (self.source('YouTube') / f'ADS-V01_YouTube_{what}.txt').write_text(words + '\n', encoding='utf-8')
+        self.run_it()
+        d = self.out / '2-manual/YouTube/AdoptDontShop/ADS-V01_YouTube'
+        self.assertEqual([f.name for f in d.glob('*.txt')], ['ADS-V01_YouTube.txt'])
+        self.assertEqual((d / 'ADS-V01_YouTube.txt').read_text(encoding='utf-8'),
+                         '=== CHECK FIRST ===\nBy: 2020-01-02\nCheck <this>.\n\n=== TITLE ===\nA title\n\n=== DESCRIPTION ===\nWords\n\n'
+                         '=== TAGS ===\none, two\n\n=== CATEGORY ===\nGaming\n\n=== ALT TEXT ===\nA dog\n')
+        self.assertIn('=== CAPTION ===\nWords', (self.out / '2-manual/TikTok/AdoptDontShop/ADS-V01_TikTok/ADS-V01_TikTok.txt').read_text(encoding='utf-8'))
+
+    def test_separate_files_from_before_are_merged_with_your_edits(self):
+        for d in (self.out / '2-manual/YouTube/AdoptDontShop/ADS-V01_YouTube', self.out / '3-uploaded/X/AdoptDontShop/OLD-1_X'):     # the second has no source
+            d.mkdir(parents=True)
+            (d / f'{d.name}_caption.txt').write_text('Edited', encoding='utf-8')
+            (d / 'my own.txt').write_text('Keep', encoding='utf-8')
+        self.run_it()
+        for d, heading in ((self.out / '2-manual/YouTube/AdoptDontShop/ADS-V01_YouTube', 'DESCRIPTION'), (self.out / '3-uploaded/X/AdoptDontShop/OLD-1_X', 'CAPTION')):
+            self.assertEqual(sorted(f.name for f in d.glob('*.txt')), sorted([f'{d.name}.txt', 'my own.txt']))
+            self.assertIn(f'=== {heading} ===\nEdited\n', (d / f'{d.name}.txt').read_text(encoding='utf-8'))
 
     def test_once_the_app_has_it_there_is_nothing_to_do_by_hand(self):
         self.run_it()

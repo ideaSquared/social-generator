@@ -20,7 +20,9 @@ from captions import PLATFORMS
 
 MANUAL, DONE, WORKING, STATUS = '2-manual', '3-uploaded', 'working', 'app-status.json'
 FOLDER = re.compile(r'^(?P<id>.+)_(?P<platform>' + '|'.join(PLATFORMS) + ')$')
-FIELDS = (('title', 'Title'), ('caption', 'Caption'), ('tags', 'Tags'), ('category', 'Category'))      # the files shown on the page, in order
+FIELDS = (('title', 'Title'), ('caption', 'Caption'), ('tags', 'Tags'), ('category', 'Category'))      # the words shown on the page, in order
+SECTIONS = {'note': 'CHECK FIRST', 'title': 'TITLE', 'caption': 'CAPTION', 'tags': 'TAGS', 'category': 'CATEGORY', 'alt': 'ALT TEXT'}    # the text file's headings, in order
+HEADING = re.compile(r'(?m)^=== (' + '|'.join([*SECTIONS.values(), 'DESCRIPTION']) + r') ===[ \t]*$')
 
 
 def packaged(out):
@@ -61,15 +63,44 @@ def statuses(posts, now):
     return out
 
 
+def sections(folder):
+    """{what: words} from the folder's one text file."""
+    f = folder / f'{folder.name}.txt'
+    parts = HEADING.split(f.read_text(encoding='utf-8-sig')) if f.is_file() else ['']
+    what = {heading: key for key, heading in SECTIONS.items()} | {'DESCRIPTION': 'caption'}
+    return {what[h]: words.strip() for h, words in zip(parts[1::2], parts[2::2])}
+
+
+def write_words(folder, source=None):
+    """Gather the folder's words into <ID>_<Platform>.txt, one heading for each box to fill in. Separate files left by an older
+    version are moved into it, then anything still missing comes from source. What is already in the file is never changed."""
+    one, have = folder / f'{folder.name}.txt', sections(folder)
+    new = ''
+    for what, heading in SECTIONS.items():
+        loose = folder / f'{folder.name}_{what}.txt'
+        origin = loose if loose.is_file() else source / loose.name if source else None
+        words = origin.read_text(encoding='utf-8-sig').strip() if origin and origin.is_file() else ''
+        if words and what not in have:
+            new += f'=== {"DESCRIPTION" if what == "caption" and folder.name.endswith("_YouTube") else heading} ===\n{words}\n\n'
+    if new:
+        old = one.read_text(encoding='utf-8-sig').rstrip() + '\n\n' if one.is_file() else ''
+        one.write_text(old + new.rstrip() + '\n', encoding='utf-8')
+    have = sections(folder)
+    for what in SECTIONS:
+        loose = folder / f'{folder.name}_{what}.txt'
+        if loose.is_file() and loose.read_text(encoding='utf-8-sig').strip() in ('', have.get(what)):     # only once its words are safely in the file
+            loose.unlink()
+
+
 def fill(source, dest):
-    """Put a packaged video in dest: the pictures and videos are links, the words are copies you can edit (and are then kept)."""
+    """Put a packaged video in dest: the pictures and videos are links, the words go in one text file you can edit (and are then kept)."""
     dest.mkdir(parents=True, exist_ok=True)
+    write_words(dest, source)
     for f in source.iterdir():
         to = dest / f.name
         if f.suffix == '.txt':
-            if not to.exists():
-                shutil.copyfile(f, to)
-        elif not (to.exists() and to.samefile(f)):
+            continue
+        if not (to.exists() and to.samefile(f)):
             to.unlink(missing_ok=True)
             try:
                 os.link(f, to)
@@ -109,6 +140,8 @@ def sort_out(out, state):
         elif key in source:
             manual[key] = out / MANUAL / platform / brand / name
             fill(source[key], manual[key])
+    for folder in (*manual.values(), *done.values()):        # folders made before the words were in one file
+        write_words(folder)
     for root in (out / MANUAL, out / DONE):
         root.mkdir(parents=True, exist_ok=True)
         for d in sorted((d for d in root.rglob('*') if d.is_dir()), reverse=True):
@@ -119,8 +152,7 @@ def sort_out(out, state):
 
 # ---------------------------------------------------------------- the page
 def read(folder, what):
-    f = folder / f'{folder.name}_{what}.txt'
-    return f.read_text(encoding='utf-8').strip() if f.is_file() else ''
+    return sections(folder).get(what, '')
 
 
 def dates(note):
