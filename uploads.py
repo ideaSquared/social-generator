@@ -7,7 +7,7 @@ Reads the videos package.py made (out/working/<batch>/posts/, out-drafts/, out-t
 happened to each. Then, for each video on each platform:
 
     the app has posted it, or you dragged its folder into 3-uploaded    -> out/3-uploaded/<Platform>/<Brand>/
-    the app is dealing with it (a draft, waiting for approval, scheduled) -> nowhere: there is nothing to do by hand
+    the app will post it itself (a draft, waiting for approval, scheduled) -> nowhere: there is nothing to do by hand
     anything else                                                       -> out/2-manual/<Platform>/<Brand>/
 
 and writes out/index.html. The app is only read. Videos are hard links, so they take no extra space. See docs/uploads.md.
@@ -19,6 +19,7 @@ import publisher_push as pp
 from captions import PLATFORMS
 
 MANUAL, DONE, WORKING, STATUS = '2-manual', '3-uploaded', 'working', 'app-status.json'
+BY_HAND = ('TikTok', 'X', 'LinkedIn')     # no account of these is linked in the app, so it never posts them. Take one out once it is linked
 FOLDER = re.compile(r'^(?P<id>.+)_(?P<platform>' + '|'.join(PLATFORMS) + ')$')
 FIELDS = (('title', 'Title'), ('caption', 'Caption'), ('tags', 'Tags'), ('category', 'Category'))      # the words shown on the page, in order
 SECTIONS = {'note': 'CHECK FIRST', 'title': 'TITLE', 'caption': 'CAPTION', 'tags': 'TAGS', 'category': 'CATEGORY', 'alt': 'ALT TEXT'}    # the text file's headings, in order
@@ -54,9 +55,11 @@ def statuses(posts, now):
     for post in posts:
         for v in post['variants']:
             platform = next((p for p in PLATFORMS if p.lower() == v['platform']), None)
-            when = v.get('publishedAt') or v.get('scheduledAt') or ''
+            when = v.get('publishedAt') or v.get('scheduledAt') or v.get('plannedAt') or ''
             if v['status'] == 'published':                   # one recorded as scheduled on the platform itself has a time ahead
                 state = 'posted' if when <= now else 'scheduled'
+            elif platform in BY_HAND:
+                state = 'by hand'
             else:
                 state = {'scheduled': 'scheduled', 'publishing': 'scheduled', 'ready_to_post': 'by hand'}.get(v['status'], 'waiting')
             out[post['key'], platform] = state, when[:10]
@@ -182,14 +185,21 @@ def page(out, todo, done, state, titles, today, asked):
                 bits.append(f'<li>{p}: {"scheduled " + day(when) if app == "scheduled" else "waiting in the app"}</li>')
         return f'<ul class="chips">{"".join(bits)}</ul>'
 
+    def due(aid, platform, folder):
+        """The note's dates. With neither, the day the app has for this platform, else the latest it has for the video."""
+        by, start = dates(read(folder, 'note'))
+        if by or start:
+            return by, start
+        return '', state.get((aid, platform), ('', ''))[1] or max((when for (a, _), (_, when) in state.items() if a == aid), default='')
+
     def order(item):
-        by, start = dates(read(item[2], 'note'))
+        by, start = due(*item)
         return (2, start) if start > today else (0, by) if by else (1, ''), item[1], item[0]
 
     cards = []
     for aid, platform, folder in sorted(todo, key=order):
         note = read(folder, 'note')
-        by, start = dates(note)
+        by, start = due(aid, platform, folder)
         title = read(folder, 'title') or titles.get(aid) or read(folder, 'caption').split('\n')[0]
         when = (f'<b class="late">Too late: was for {day(by)}</b>' if by and by < today else f'<b class="soon">Upload by {day(by)}</b>' if by
                 else f'<b class="wait">Wait until {day(start)}</b>' if start > today else '')

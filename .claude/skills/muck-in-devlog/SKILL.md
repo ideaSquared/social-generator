@@ -83,6 +83,7 @@ Give the owner the full path of `video.mp4`. Put one `post.txt` beside every fin
 TikTok, YouTube Shorts (title, description, tags) and Meta Reels under `=== HEADING ===` lines. Never one file per field.
 Send it to the app **only once they approve it**, as in step 4 of the `viral-video-drafts` skill (`package.py`, then
 `publisher_push.run`). It lands in **Needs approval**; nothing is posted.
-Move the folder from `out/1-review/` to `out/working/` first, and run `python uploads.py` afterwards (`docs/uploads.md`).
+Follow "Where files go" in the `viral-video-drafts` skill, which is mandatory: `out/1-review/` until approved, then move the
+folder to `out/working/`, send, and run `python uploads.py`. Never send the owner to `out/working/`.
 
 Do not write it as a draft in the app's Drafts screen: `pull.py` on the home server would take it, and the clips are not there.

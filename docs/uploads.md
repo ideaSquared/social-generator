@@ -4,14 +4,14 @@ Everything you need is in `out/`. Open `out/index.html` to see what is left to u
 
 | Where | What it is | What you do |
 |---|---|---|
-| `out/1-review/<batch>/` | New videos waiting for your yes or no | Open its `index.html`. If you approve, drag the batch into `out/working/` |
+| `out/1-review/<batch>/` | New videos waiting for your yes or no | Open its `index.html` and say yes or no. Once approved, Claude moves it on |
 | `out/2-manual/<Platform>/<Brand>/<ID>_<Platform>/` | Videos to upload yourself, each with its words | Upload it, then drag its folder into `out/3-uploaded/` |
 | `out/3-uploaded/` | Already up, by you or by the app | Nothing |
 | `out/index.html` | The same list as a page, with a copy button for every field | Work from this |
 | `out/Refresh.cmd` | Updates the folders and the page | Double-click it after moving folders |
 | `out/library/` | Product screenshots and walkthrough clips to use in videos | Nothing |
 | `out/archive/` | Old batches. `uploads.py` does not look in here | To bring one back, drag it into `out/working/` and refresh |
-| `out/working/` | The batches themselves | Nothing, and do not rename things in here |
+| `out/working/` | The scripts' own copy of each approved batch. What you need from it is already in `2-manual` | Nothing, and do not rename things in here |
 
 ## What goes where
 
@@ -20,9 +20,13 @@ Everything you need is in `out/`. Open `out/index.html` to see what is left to u
 `PUBLISHER_IMPORT_KEY` (`docs/publisher.md`), and only reads.
 
 - Posted by the app: `3-uploaded`.
-- In the app but not posted yet (scheduled, or waiting for approval): in neither folder, as the app will deal with it. The
-  page still says so on the video's other cards.
+- On TikTok, X or LinkedIn, which the app never posts (`BY_HAND` in `uploads.py`): `2-manual` straight away, even before you
+  approve the post in the app. If you scheduled it on the platform itself and the app knows, it is in neither folder.
+- Anywhere else, in the app but not posted yet (scheduled, or waiting for approval): in neither folder, as the app will post
+  it. The page still says so on the video's other cards.
 - The app says it is ready for you to post, or does not have it: `2-manual`.
+
+The page says `Wait until` the day the app has for the video. A `By:` or `From:` line (below) wins over it.
 
 A folder you drag into `3-uploaded` stays there, wherever in it you drop it. If the app cannot be reached, the last answer it
 gave is used, with a warning.
