@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import gallery
-from captions import PLATFORMS, caption_for, captions_in
+from captions import PLATFORMS, caption_for, captions_in, youtube_parts, youtube_problems
 from package import SAFE_ID, kind_of, platforms_for
 
 API = '/api/v1/import'
@@ -397,6 +397,11 @@ def video_files(out_dir, brand, aid, platforms):
     return None, None, None
 
 
+# YouTube's own category numbers: Pets & Animals, Science & Technology, Gaming. Any other brand gets the app's default, People & Blogs.
+YOUTUBE_CATEGORY = {'AdoptDontShop': '15', 'CreatrGrid': '28', 'ideaSquared': '28', 'Wellyboot Games': '20'}
+YOUTUBE_CATEGORY_DEFAULT = '22'
+
+
 def build_posts(rows, out_dir, only=None):
     """-> ([Post], [(key, reason)]) for the rows that were packaged. Skipped rows are returned, not hidden."""
     posts, skipped, seen = [], [], set()
@@ -435,7 +440,13 @@ def build_posts(rows, out_dir, only=None):
                 notes.append(f'{platform}: no caption, variant left out'); continue
             variants.append({'platform': platform, 'caption': text})
             if platform == 'YouTube':
-                notes.append('YouTube: the app cannot be sent a title or tags, so paste them from the _title.txt and _tags.txt files')
+                yt_title, tags, _ = youtube_parts(captions)
+                problems = youtube_problems(yt_title, tags)
+                if problems:                           # the app would refuse the whole post
+                    notes.append(f'YouTube: title, tags and "made for kids" not sent, so fill them in there ({"; ".join(problems)})')
+                else:
+                    variants[-1]['youtube'] = {'title': yt_title, 'tags': tags, 'madeForKids': False,     # the owner's answer for every video
+                                               'categoryId': YOUTUBE_CATEGORY.get(brand, YOUTUBE_CATEGORY_DEFAULT)}
         if not variants:
             skipped.append((aid, 'no caption for any platform')); continue
         slot, slot_note = slot_for(row)
