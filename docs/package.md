@@ -85,9 +85,9 @@ The description. Leave it out to use the general caption.
 - `Tags:` separated by commas, up to 500 characters in all.
 - `_caption.txt` is the description, `_title.txt` the title and `_tags.txt` the tags, each ready to paste.
 
-The claims check warns (`youtube`) when the title or tags are missing or too long. social-publisher's import API does not take
-a title or tags yet, so after `pull.py` sends a post, paste them into its YouTube section there, where you also answer
-"made for kids".
+The claims check warns (`youtube`) when the title or tags are missing or too long. `pull.py` sends the title, the tags, the brand's category and
+"made for kids: no" to social-publisher with the post. If the title or tags have a problem it sends none of them and says so,
+and you fill in the post's YouTube section there.
 
 ## Options
 

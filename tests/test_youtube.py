@@ -63,8 +63,16 @@ class Flow(unittest.TestCase):
             self.assertTrue((folder / 'ADS-V01_YouTube.mp4').is_file())
             (post,), _ = publisher_push.build_posts([r], out)
             sent = {v['platform']: v for v in post.body['variants']}
-            self.assertEqual(set(sent['YouTube']), {'platform', 'caption'})        # the app refuses any other field
-            self.assertTrue(any('_title.txt' in n for n in post.notes))
+            self.assertEqual(sent['YouTube']['youtube'], {'title': 'Red flags: puppy farms', 'tags': ['puppy farm', 'lucys law'],
+                                                          'madeForKids': False, 'categoryId': '15'})
+            self.assertTrue(all('youtube' not in v for p, v in sent.items() if p != 'YouTube'))        # the app refuses it on any other
+            self.assertFalse(any('YouTube' in n for n in post.notes))
+
+            no_title = dict(r, Content=SCRIPT + '\n\nCaption for YouTube:\nTags: a, b\nWords.')
+            (post,), _ = publisher_push.build_posts([no_title], out)
+            sent = {v['platform']: v for v in post.body['variants']}
+            self.assertNotIn('youtube', sent['YouTube'])
+            self.assertTrue(any('made for kids' in n and 'no title' in n for n in post.notes))
 
     def test_only_videos_go_to_youtube(self):
         with tempfile.TemporaryDirectory() as tmp:
