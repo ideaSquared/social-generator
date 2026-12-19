@@ -4,7 +4,7 @@ Everything you need is in `out/`. Open `out/index.html` to see what is left to u
 
 | Where | What it is | What you do |
 |---|---|---|
-| `out/1-review/<batch>/` | New videos waiting for your yes or no | Open its `index.html`. If you approve, drag the batch into `out/working/` |
+| `out/1-review/<batch>/` | New videos waiting for your yes or no | Open its `index.html` and say yes or no. Once approved, Claude moves it on |
 | `out/2-manual/<Platform>/<Brand>/<ID>_<Platform>/` | Videos to upload yourself, each with its words | Upload it, then drag its folder into `out/3-uploaded/` |
 | `out/3-uploaded/` | Already up, by you or by the app | Nothing |
 | `out/index.html` | The same list as a page, with a copy button for every field | Work from this |

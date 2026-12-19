@@ -49,6 +49,24 @@ Tags: <5 to 10, separated by commas, only what the video is about>
 - Needs `PIXABAY_API_KEY`. On Windows it is a user variable: set `$env:PIXABAY_API_KEY` from it in PowerShell before
   rendering, as Git Bash does not see it.
 
+## Where files go (mandatory, for every video skill)
+
+Every batch moves through these folders in this order. Never make another folder in `out/`, and never skip a step.
+
+| When | Folder | Who moves it |
+|---|---|---|
+| Made, not approved yet | `out/1-review/<batch>/` | You render here, nowhere else |
+| Approved | `out/working/<batch>/` | You move the whole folder, then package, send and run `python uploads.py` |
+| The app cannot post it | `out/2-manual/<Platform>/<Brand>/` | `uploads.py`. Never copy files in by hand |
+| It is up | `out/3-uploaded/<Platform>/<Brand>/` | `uploads.py`, or the user drags it there |
+| Old batch, finished with | `out/archive/<batch>/` | You, only when the user asks |
+
+- `out/working/` is for the scripts. **Never send the user there.** Before approval, link `out/1-review/<batch>/index.html`.
+  After approval, link `out/index.html` (the upload page) and name the folder in `out/2-manual/`.
+- Do not move a batch out of `1-review` before the user says yes, and do not leave it there after.
+- After `uploads.py`, check the result: every video the user must upload is in `2-manual`. One the app still has waiting or
+  scheduled is in neither folder until it is due. That includes TikTok, so tell the user.
+
 ## 3. Check, render, review
 
 ```
@@ -66,6 +84,8 @@ and starts, check `music_start` in the manifest and `docs/music.md`.
 
 ## 4. Send to the app (only when the user has approved the batch)
 
+First move the batch's whole folder from `out/1-review/` to `out/working/`.
+
 Add a `Scheduled for` column (dd/mm/yyyy) to the csv: the app has no "week 1" saved for AdoptDontShop, so `Week / day`
 gets no dates. Week N starts Mon 30 Nov 2026 + 7 days each, plus 14 days from 21 Dec (the Christmas break). Then:
 
@@ -74,8 +94,8 @@ python package.py out/working/<batch> --csv out/working/<batch>/<batch>.csv
 python -c "import os, publisher_push as pp; pp.run('out/working/<batch>/<batch>.csv', 'out/working/<batch>', os.environ['PUBLISHER_URL'], os.environ['PUBLISHER_IMPORT_KEY'])"
 ```
 
-The batch was made in `out/1-review/`: move its whole folder to `out/working/` first. Afterwards run `python uploads.py`, which
-puts anything the app does not post (YouTube, for now) in `out/2-manual` (`docs/uploads.md`).
+Afterwards run `python uploads.py`, which puts anything the app does not post in `out/2-manual` (`docs/uploads.md`), and link
+the user to `out/index.html`.
 
 Posts land in Needs approval: nothing is scheduled or published. Check that the keys are new first (`GET /posts/<key>` is a
 404). `GET /posts?unscheduled=true` lists posts with nothing scheduled or published.
