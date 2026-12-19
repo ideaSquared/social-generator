@@ -10,12 +10,11 @@ Everything you need is in `out/`. Open `out/index.html` to see what is left to u
 | `out/index.html` | The same list as a page, with a copy button for every field | Work from this |
 | `out/Refresh.cmd` | Updates the folders and the page | Double-click it after moving folders |
 | `out/library/` | Product screenshots and walkthrough clips to use in videos | Nothing |
-| `out/archive/` | Old batches. `uploads.py` does not look in here | To bring one back, drag it into `out/working/` and refresh |
-| `out/working/` | The scripts' own copy of each approved batch. What you need from it is already in `2-manual` | Nothing, and do not rename things in here |
+| `out/archive/` | Finished batches. `sent/` holds the ones sent to the app, which `uploads.py` reads | Nothing, and do not rename things in `sent/` |
 
 ## What goes where
 
-`python uploads.py` (the same as `Refresh.cmd`) looks at every video `package.py` made in `out/working/<batch>/posts/`,
+`python uploads.py` (the same as `Refresh.cmd`) looks at every video `package.py` made in `out/archive/sent/<batch>/posts/`,
 `out-drafts/` and `out-trends/`, and asks social-publisher what has happened to it. It needs `PUBLISHER_URL` and
 `PUBLISHER_IMPORT_KEY` (`docs/publisher.md`), and only reads.
 
@@ -49,7 +48,7 @@ Only videos are listed: carousels, cards and text posts go through the app.
 Only the headings with something under them are there. `TITLE`, `TAGS` and `CATEGORY` are for YouTube, and the other platforms
 have `CAPTION` in place of `DESCRIPTION`. Copy what is under a heading, not the heading. Your edits to the file in `2-manual` are
 kept; leave the headings as they are, as the page reads them. Folders from before this was one file are merged by the next
-refresh. The videos are hard links to the ones in `working`, so they take no extra space.
+refresh. The videos are hard links to the ones in `archive/sent`, so they take no extra space.
 
 `CHECK FIRST` is the sheet's "Check before posting". Two optional lines in it set the dates on the page, and the order:
 
