@@ -79,8 +79,10 @@ The game's own sound is not used in these videos: they have narration, effects a
 
 ## 5. Hand over and send
 
-Give the owner the full path of `video.mp4`. Send it to the app **only once they approve it**, as in step 4 of the
-`viral-video-drafts` skill (`package.py`, then `publisher_push.run`). It lands in **Needs approval**; nothing is posted.
+Give the owner the full path of `video.mp4`. Put one `post.txt` beside every finished video, with the words to paste for
+TikTok, YouTube Shorts (title, description, tags) and Meta Reels under `=== HEADING ===` lines. Never one file per field.
+Send it to the app **only once they approve it**, as in step 4 of the `viral-video-drafts` skill (`package.py`, then
+`publisher_push.run`). It lands in **Needs approval**; nothing is posted.
 Move the folder from `out/1-review/` to `out/working/` first, and run `python uploads.py` afterwards (`docs/uploads.md`).
 
 Do not write it as a draft in the app's Drafts screen: `pull.py` on the home server would take it, and the clips are not there.
