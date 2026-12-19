@@ -57,15 +57,15 @@ Every batch moves through these folders in this order. Never make another folder
 |---|---|---|
 | Made, not approved yet | `out/1-review/<batch>/` | You render here, nowhere else |
 | Approved | `out/working/<batch>/` | You move the whole folder, then package, send and run `python uploads.py` |
-| The app cannot post it | `out/2-manual/<Platform>/<Brand>/` | `uploads.py`. Never copy files in by hand |
+| The user must upload it | `out/2-manual/<Platform>/<Brand>/` | `uploads.py`. Never copy files in by hand |
 | It is up | `out/3-uploaded/<Platform>/<Brand>/` | `uploads.py`, or the user drags it there |
-| Old batch, finished with | `out/archive/<batch>/` | You, only when the user asks |
+| Finished: nothing left for the app to post, and every upload already sorted | `out/archive/<batch>/` | You |
 
 - `out/working/` is for the scripts. **Never send the user there.** Before approval, link `out/1-review/<batch>/index.html`.
   After approval, link `out/index.html` (the upload page) and name the folder in `out/2-manual/`.
 - Do not move a batch out of `1-review` before the user says yes, and do not leave it there after.
-- After `uploads.py`, check the result: every video the user must upload is in `2-manual`. One the app still has waiting or
-  scheduled is in neither folder until it is due. That includes TikTok, so tell the user.
+- After `uploads.py`, check the result: every video the user must upload is in `2-manual`. TikTok, X and
+  LinkedIn are always by hand, so they are there straight away. One the app will post itself is in neither folder.
 
 ## 3. Check, render, review
 

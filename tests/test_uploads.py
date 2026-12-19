@@ -6,8 +6,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import publisher_push, uploads  # noqa: E402
 
 
-def variant(platform, status, published=None, scheduled=None):
-    return {'platform': platform, 'status': status, 'publishedAt': published, 'scheduledAt': scheduled}
+def variant(platform, status, published=None, scheduled=None, planned=None):
+    return {'platform': platform, 'status': status, 'publishedAt': published, 'scheduledAt': scheduled, 'plannedAt': planned}
 
 
 class App:
@@ -71,6 +71,16 @@ class Uploads(unittest.TestCase):
         self.run_it(variant('tiktok', 'ready_to_post'), variant('instagram', 'published', '2099-01-01T00:00:00Z'))
         self.assertEqual(self.where('2-manual'), ['TikTok/AdoptDontShop/ADS-V01_TikTok', 'YouTube/AdoptDontShop/ADS-V01_YouTube'])
         self.assertEqual(self.where('3-uploaded'), [])          # scheduled on Instagram itself, for later
+
+    def test_what_the_app_cannot_post_is_there_from_the_start_with_its_day(self):
+        self.note('Check it.')
+        self.run_it(variant('tiktok', 'draft', planned='2099-01-02T18:00:00Z'), variant('instagram', 'draft', planned='2099-01-03T12:00:00Z'))
+        self.assertEqual(self.where('2-manual'), ['TikTok/AdoptDontShop/ADS-V01_TikTok', 'YouTube/AdoptDontShop/ADS-V01_YouTube'])
+        page = (self.out / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('Wait until 2 Jan 2099', page)            # TikTok's own day
+        self.assertIn('Wait until 3 Jan 2099', page)            # YouTube is not in the app, so the video's day
+        self.run_it(variant('tiktok', 'published', '2099-01-02T18:00:00Z'))
+        self.assertEqual(self.where('2-manual'), ['Instagram/AdoptDontShop/ADS-V01_Instagram', 'YouTube/AdoptDontShop/ADS-V01_YouTube'])     # scheduled on TikTok itself
 
     def test_a_dragged_folder_stays_uploaded_wherever_it_lands(self):
         self.run_it()
