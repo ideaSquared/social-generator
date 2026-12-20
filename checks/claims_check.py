@@ -236,9 +236,8 @@ def check_row(r, seen_ids):
                 warn('scene-count', f'{short} scenes (use {SCENE_COUNT[0]} to {SCENE_COUNT[1]})')
         elif not d['beats']:
             err('video-no-beats', title)
-        # A missing close is a warning: the video ends on "Follow along." instead. A trend has no
-        # close at all, because it copies a format and its last beat is the punchline.
-        if not d['keys'].get('close') and (r.get('Kind') or '').strip().lower() != 'trend':
+        # A missing close is a warning: the video ends on "Follow along." instead.
+        if not d['keys'].get('close'):
             warn('video-no-close', title)
     if kind == 'carousel':
         if not d['slides']:

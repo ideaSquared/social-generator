@@ -119,7 +119,6 @@ class Structure(unittest.TestCase):
         self.assertIn(('ERROR', 'video-no-beats'), rules(video(Content="Hook: h\nClose: x")))
         self.assertIn(('WARNING', 'video-no-close'), rules(video(Content="Hook: h\nBeats:\n- a")))
         self.assertNotIn(('ERROR', 'video-no-close'), rules(video(Content="Hook: h\nBeats:\n- a")))
-        self.assertNotIn('video-no-close', [r for _, r in rules(video(Content="Hook: h\nBeats:\n- a", Kind='trend'))])
 
     def test_carousel_parts(self):
         self.assertIn(('ERROR', 'carousel-no-slides'), rules(carousel(Content='Sub: s\nEnd: e')))

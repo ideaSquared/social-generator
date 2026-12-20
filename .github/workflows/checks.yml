@@ -25,7 +25,7 @@ jobs:
             echo "No posts.csv in the repository; skipping the claims check."
           fi
 
-  # The owner builds on Windows (trend_build.py, and pull.py by hand) as well as on the Linux server.
+  # The owner builds on Windows (pull.py by hand) as well as on the Linux server.
   windows:
     runs-on: windows-latest
     steps:
