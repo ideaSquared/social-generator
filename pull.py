@@ -25,17 +25,10 @@ the sheet flow uses. The app, not a local file, remembers what is built. Nothing
 Music for a video: the draft's own "music" if it names one of the brand's tracks (or says no), otherwise a track chosen from the
 draft key, so building the same draft again gives the same track. The sheet's rotation is not used (see music.rotation).
 
-Trend drafts (the draft's "kind" is "trend"): the post goes to the app's Trends page, not to approval, and someone adds the
-platform's trending sound in the TikTok or Instagram app. So the video is silent unless the draft's music names one of the brand's
-tracks, and the post is sent with kind, trendSound and trendUseBy from the draft (publisher_push reads them from the row).
-
 With --clean, a draft's folder (out-drafts/<key>/) is deleted as soon as the app has taken its post and the built result
 (also when the app then calls the claim stale: the post was already uploaded). A failed draft's folder is kept, to look at.
 At the start of a run, --clean also deletes any draft folder that has not changed for 24 hours. Only folders directly inside
 the work folder are ever deleted. Without --clean nothing is deleted, except a draft's own folder when it is built again.
-
-Drafts that need game footage (the draft's "buildOn" is "local") are never claimed here: the claim asks for buildOn "any".
-trend_build.py builds those on the owner's PC.
 
 Exit code: 0 if every claimed draft was built (or was edited in the app meanwhile, which is not a fault) or there was nothing to
 build, 1 if a draft failed or the app could not be reached or refused something, 2 for missing settings or bad options.
@@ -57,7 +50,7 @@ MAX_MESSAGES = 100                  # the app keeps at most this many messages p
 MAX_DETAIL = 1000
 MAX_RULE = 100
 HEADER = ['Week / day', 'Brand', 'Campaign', 'Platform', 'Also post to', 'Format', 'Asset ID', 'Pillar', 'Title', 'Content',
-          'Check before posting', 'Link', 'Scheduled for', 'Music', 'Music slot', 'Kind', 'Trend sound', 'Trend use by']
+          'Check before posting', 'Link', 'Scheduled for', 'Music', 'Music slot']
 FORMATS = {'text': 'Text post', 'carousel': 'Graphic / carousel', 'video': 'Text-on-screen video'}
 CLAIMS_RE = re.compile(r'^ROW \d+ .*?: (ERROR|WARNING) ([\w.-]+): (.*)$')
 VISUAL_RE = re.compile(r'^(FAIL|WARN) (?:- |\S+ )([\w.-]+): (.*)$')
@@ -70,10 +63,8 @@ class DraftClient(pp.Client):
     def list_queued(self):
         return self._call('GET', '/drafts?state=queued')
 
-    def claim(self, limit, builder, keys=None, build_on='any'):
-        """build_on 'any' takes only drafts any computer can build (pull.py); 'local' only drafts that need the owner's PC
-        (game footage, trend_build.py). The app's default is 'any', but it is always sent, so it is plain which is asked for."""
-        body = {'limit': limit, 'builder': builder, 'buildOn': build_on}
+    def claim(self, limit, builder, keys=None):
+        body = {'limit': limit, 'builder': builder}
         if keys:
             body['keys'] = keys
         return self._call('POST', '/drafts/claim', json.dumps(body).encode('utf-8'), 'application/json')
@@ -142,23 +133,12 @@ def check_cell(draft):
     return text
 
 
-def is_trend(draft):
-    """True for a trend draft: its post goes to the app's Trends page and gets the platform's trending sound there."""
-    return str(draft.get('kind') or '').strip().lower() == 'trend'
-
-
-SILENT = 'off'                      # the Music cell that keeps a video silent (one of music.OFF)
-
-
 def music_for(draft, key, folder=None):
-    """-> (Music cell, Music slot cell, note or None). See the module notes: the same key always gives the same track.
-
-    A trend draft is silent unless its music names one of the brand's tracks: the trending sound is added in the app."""
+    """-> (Music cell, Music slot cell, note or None). See the module notes: the same key always gives the same track."""
     wanted = str(draft.get('music') or '').strip()
     if wanted.lower() in music.OFF and wanted:
         return wanted, '', None
     brand = name_of(draft.get('brand'))
-    trend = is_trend(draft)
     note = None
     pool = brand
     # Another folder of tracks can be named, alone ("Muck In") or with a track ("Muck In/autumn-valley"). The Music cell then
@@ -175,12 +155,7 @@ def music_for(draft, key, folder=None):
             base = t.split('/')[-1].lower()
             if wanted.lower() in (base, os.path.splitext(base)[0]):
                 return cell or wanted, str(i), None
-        if trend:
-            return SILENT, '', (f'music {wanted!r} is not one of the tracks for {pool}, so the trend video is silent '
-                                '(its sound is added in the app)')
         note = f'music {wanted!r} is not one of the tracks for {pool}, so the usual choice for this draft was used'
-    if trend:
-        return SILENT, '', None
     slot = int(hashlib.sha256(key.lower().encode('utf-8')).hexdigest()[:8], 16)
     return cell, str(slot), note
 
@@ -198,10 +173,7 @@ def draft_row(draft, folder=None):
            'Format': format_word(draft), 'Asset ID': key, 'Pillar': str(draft.get('pillar') or '').strip(),
            'Title': str(draft.get('title') or '').strip(), 'Content': str(draft.get('content') or ''),
            'Check before posting': check_cell(draft), 'Link': str(draft.get('link') or '').strip(),
-           'Scheduled for': scheduled, 'Music': cell, 'Music slot': slot, 'Kind': '', 'Trend sound': '', 'Trend use by': ''}
-    if is_trend(draft):
-        row.update({'Kind': 'trend', 'Trend sound': str(draft.get('trendSound') or '').strip(),
-                    'Trend use by': str(draft.get('trendUseBy') or '').strip()})
+           'Scheduled for': scheduled, 'Music': cell, 'Music slot': slot}
     return row, [note] if note else []
 
 
@@ -399,8 +371,7 @@ def build_draft(b, draft):
 
 
 def send_post(b, key, sheet, folder, messages):
-    """Send the packaged post in `folder` with publisher_push's own code. -> (built?, messages). Raises Stop.
-    trend_build.py sends its game trend videos with this too."""
+    """Send the packaged post in `folder` with publisher_push's own code. -> (built?, messages). Raises Stop."""
     outs = []
 
     def indented(text=''):
@@ -464,8 +435,7 @@ def handle(b, draft):
     if outcome == 'stale':
         b.say(STALE_TEXT.format(key=key) + (' (The post was already sent; the next build will replace it.)' if built else ''))
     elif outcome == 'built':
-        where = 'sent to Trends, to post by hand with its sound' if is_trend(draft) else 'sent for approval'
-        b.say(f'{key}  built, {where}' + (f' ({len(warns)} warning(s))' if warns else ''))
+        b.say(f'{key}  built, sent for approval' + (f' ({len(warns)} warning(s))' if warns else ''))
     elif outcome == 'failed':
         b.say(f'{key}  failed, not sent ({len(errors)} problem(s)); the app has the reasons')
     for m in errors + warns:
@@ -478,11 +448,6 @@ def slot_text(d):
     if d.get('plannedWeek') and d.get('plannedWeekday'):
         return f'week {d["plannedWeek"]}, {gallery.DAYS[(d["plannedWeekday"] - 1) % 7]}'
     return str(d.get('plannedDate') or 'none')
-
-
-def needs_local(draft):
-    """True for a draft that only the owner's PC can build (its buildOn is 'local': it needs game footage)."""
-    return str(draft.get('buildOn') or 'any').strip().lower() == 'local'
 
 
 def wanted_key(only, key):
@@ -507,11 +472,6 @@ def run(url, key, work=WORK, limit=DEFAULT_LIMIT, only=None, dry_run=False, tran
                 say('The app did not answer with a list of drafts. Is it the right version of the app?')
                 return 1
             waiting = [d for d in waiting if isinstance(d, dict) and wanted_key(only, d.get('key'))]
-            local = [d for d in waiting if needs_local(d)]
-            waiting = [d for d in waiting if not needs_local(d)]
-            if local:
-                say(f'{len(local)} draft(s) need game footage from the owner\'s PC, so they are built by trend_build.py, '
-                    f'not here: {", ".join(str(d.get("key")) for d in local)}')
             if not waiting:
                 say('Dry run: no drafts are waiting to be built. Nothing was claimed.')
                 return 0
@@ -524,7 +484,7 @@ def run(url, key, work=WORK, limit=DEFAULT_LIMIT, only=None, dry_run=False, tran
         if only:
             limit = min(limit, len(only))
         try:
-            claimed = client.claim(limit, builder or socket.gethostname()[:100], sorted(only) if only else None, 'any').get('drafts')
+            claimed = client.claim(limit, builder or socket.gethostname()[:100], sorted(only) if only else None).get('drafts')
         except pp.ApiError as e:
             if only and e.status in (400, 422) and not isinstance(e, pp.Unauthorized):
                 say(f'The app would not take --only ({e.message}). Run without it, or update the app. Nothing was claimed.')

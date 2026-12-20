@@ -35,17 +35,6 @@ def card(key='ISQ-D01', **kw):
     return d
 
 
-SOUND = 'https://www.tiktok.com/music/original-sound-123'
-
-
-def trend_video(key='ISQ-T01', **kw):
-    fields = dict(title='Only one drink', format='video', platform='Instagram', alsoPostTo=[], plannedWeek=None, plannedWeekday=None,
-                  content='Hook: Only staying for one drink.\nBeats:\n- The gate\n- 2am in the barn\n\nCaption: Only one. #farmlife',
-                  kind='trend', trendSound=SOUND, trendUseBy='2027-01-31')
-    fields.update(kw)
-    return card(key, **fields)
-
-
 def carousel(key='ISQ-D02', **kw):
     return card(key, title='Three habits', format='carousel', platform='Instagram', alsoPostTo=['LinkedIn'], claimToken='claim-token-two',
                 content='Sub: Small habits\nSlides:\n1. First: Write it down.\n2. Second: Keep it short.\n3. Third: Review on Friday.\n'
@@ -58,7 +47,7 @@ class FakeApp:
         self.queue = list(drafts)            # drafts waiting to be claimed
         self.requests, self.posts, self.results, self.extends, self.claims, self.listed = [], {}, [], [], [], 0
         self.stale_keys, self.stale_results, self.refuse_posts, self.claim_error = set(), set(), {}, None
-        self.keys_honoured, self.videos = False, []
+        self.videos = []
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), self._handler())
         self.url = f'http://127.0.0.1:{self.server.server_address[1]}'
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -123,12 +112,7 @@ class FakeApp:
                     app.claims.append(body)
                     if app.claim_error:
                         return self.fail(*app.claim_error)
-                    # Like the app: only drafts for this kind of builder (buildOn, default 'any'). It ignores `keys`, so the
-                    # tests can see what a builder does with drafts it did not ask for; keys_honoured turns that on.
-                    want = body.get('buildOn', 'any')
-                    keys = {k.lower() for k in body['keys']} if body.get('keys') and app.keys_honoured else None
-                    fits = [d for d in app.queue if d.get('buildOn', 'any') == want and (keys is None or d['key'].lower() in keys)]
-                    take = fits[:body.get('limit', 10)]
+                    take = app.queue[:body.get('limit', 10)]
                     app.queue = [d for d in app.queue if all(d is not t for t in take)]
                     return self.send(200, {'drafts': take})
                 m = path.split('/')
@@ -282,37 +266,6 @@ class Mapping(unittest.TestCase):
             row = {'Asset ID': 'ISQ-V01', 'Brand': 'ideaSquared', 'Format': 'Text-on-screen video', 'Music': 'Muck In', 'Music slot': '1'}
             self.assertEqual(music.choose(row, music.rotation([row]), d, {})[1], 'Muck In/y-barn.mp3')
 
-    def test_a_trend_draft_puts_its_kind_sound_and_use_by_in_the_row_and_a_standard_one_leaves_them_empty(self):
-        row, notes = pull.draft_row(trend_video())
-        self.assertEqual((row['Kind'], row['Trend sound'], row['Trend use by']), ('trend', SOUND, '2027-01-31'))
-        self.assertEqual((row['Week / day'], row['Scheduled for']), ('', ''))
-        self.assertEqual(notes, [])
-        self.assertEqual(set(row), set(pull.HEADER))
-        row, _ = pull.draft_row(card(kind='standard', trendSound='ignored'))
-        self.assertEqual((row['Kind'], row['Trend sound'], row['Trend use by']), ('', '', ''))
-        row, _ = pull.draft_row(card())                                      # an app from before trend drafts sends no kind
-        self.assertEqual(row['Kind'], '')
-
-    def test_a_trend_video_is_silent_unless_its_music_names_a_track(self):
-        with tempfile.TemporaryDirectory() as d:
-            (Path(d) / 'ideaSquared').mkdir()
-            for name in ('a-calm.mp3', 'b-bright.mp3'):
-                (Path(d) / 'ideaSquared' / name).write_bytes(b'x')
-            self.assertEqual(pull.music_for(trend_video(), 'ISQ-T01', d), ('off', '', None))
-            self.assertEqual(pull.music_for(trend_video(music='No'), 'ISQ-T01', d), ('No', '', None))
-            self.assertEqual(pull.music_for(trend_video(music='b-bright'), 'ISQ-T01', d), ('b-bright', '1', None))
-            cell, slot, note = pull.music_for(trend_video(music='missing'), 'ISQ-T01', d)
-            self.assertEqual((cell, slot), ('off', ''))
-            self.assertIn('trend video is silent', note)
-            # The same draft as a normal post gets a track from the key.
-            cell, slot, _ = pull.music_for(trend_video(kind='standard'), 'ISQ-T01', d)
-            self.assertEqual((cell, slot.isdigit()), ('', True))
-            # And render.py's choice (music.choose) for the row: no track for the trend, one for the standard video.
-            for draft, silent in ((trend_video(), True), (trend_video(kind='standard'), False)):
-                row, _ = pull.draft_row(draft, d)
-                track, _, _ = music.choose(row, music.rotation([row]), folder=d, cuts={})
-                self.assertEqual(track is None, silent, draft.get('kind'))
-
     def test_the_music_slot_picks_a_fixed_track_and_leaves_the_sheets_rotation_alone(self):
         video = lambda aid, slot='', week='Week 1 · Mon': {'Asset ID': aid, 'Brand': 'ideaSquared', 'Format': 'Text-on-screen video',
                                                            'Week / day': week, 'Music slot': slot}
@@ -358,23 +311,9 @@ class Building(Base):
         self.assertIn('mediaAssetId', post)
         self.assertEqual(post['checkNotes'], 'Nothing to check.')
         self.assertIn('ISQ-D01  built, sent for approval', text)
-        self.assertEqual(self.app.claims, [{'limit': 10, 'builder': self.app.claims[0]['builder'], 'buildOn': 'any'}])
+        self.assertEqual(self.app.claims, [{'limit': 10, 'builder': self.app.claims[0]['builder']}])
         self.assertTrue(self.app.claims[0]['builder'])
         self.assertEqual(self.steps.calls, ['checks/claims_check.py', 'render.py', 'checks/visual_check.py', 'postprocess.py', 'package.py'])
-
-    def test_a_trend_draft_is_sent_as_a_trend_and_said_to_go_to_trends(self):
-        draft = card('ISQ-T02', kind='trend', trendSound='Only one drink', trendUseBy='2027-01-31', plannedWeek=None, plannedWeekday=None)
-        code, text = self.go(drafts=[draft])
-        self.assertEqual(code, 0, text)
-        post = self.app.posts['ISQ-T02']
-        self.assertEqual((post['kind'], post['trendSound'], post['trendUseBy']), ('trend', 'Only one drink', '2027-01-31'))
-        self.assertNotIn('plannedWeek', post); self.assertNotIn('plannedDate', post)
-        self.assertIn('ISQ-T02  built, sent to Trends', text)
-        self.assertEqual(self.app.results[0][1]['outcome'], 'built')
-
-    def test_a_standard_draft_sends_no_trend_fields(self):
-        self.go(drafts=[card()])
-        self.assertFalse({'kind', 'trendSound', 'trendUseBy'} & set(self.app.posts['ISQ-D01']))
 
     def test_the_post_is_sent_before_the_result_and_the_lease_is_extended_before_rendering_and_sending(self):
         self.go(drafts=[card()])
@@ -567,17 +506,6 @@ class DryRunAndNothing(Base):
         self.assertIn('ISQ-D02  brand=ideaSquared  format=carousel  slot=2026-12-24', text)
         self.assertEqual(self.steps.calls, [])
         self.assertNotIn('claim', ' '.join(p for _, p, _ in self.app.requests))
-
-    def test_drafts_that_need_game_footage_are_never_claimed_or_built_here_and_dry_run_names_them(self):
-        local = trend_video('WB-T01', brand='Wellyboot Games', buildOn='local', claimToken='t-local')
-        code, text = self.go(drafts=[local, card()])
-        self.assertEqual(code, 0, text)
-        self.assertEqual(self.app.claims[0]['buildOn'], 'any')
-        self.assertEqual(list(self.app.posts), ['ISQ-D01'])
-        self.assertEqual([d['key'] for d in self.app.queue], ['WB-T01'])
-        code, text = self.go('--dry-run')
-        self.assertIn("1 draft(s) need game footage from the owner's PC, so they are built by trend_build.py, not here: WB-T01", text)
-        self.assertIn('no drafts are waiting', text)
 
     def test_dry_run_with_nothing_waiting_and_with_only(self):
         code, text = self.go('--dry-run', drafts=[])

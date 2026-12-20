@@ -68,8 +68,7 @@ goes with the post to the app, for example `visual 2: stock search "kennel" skip
    setx PIXABAY_API_KEY "..."            # Windows: kept for every new window; close this one and open a new one
    ```
 
-   Set it on every computer that builds: the Linux server (`pull.py`) and the Windows PC (`trend_build.py`, or `pull.py`
-   run there).
+   Set it on every computer that builds: the Linux server (`pull.py`) and the Windows PC (`pull.py` run there).
 
 Each computer keeps its own `media/` folder and stock cache. Copy `media/` between them (or point `MEDIA_DIR` at a shared
 folder) if a draft must look the same wherever it is built.
