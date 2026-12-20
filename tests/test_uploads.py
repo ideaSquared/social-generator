@@ -37,7 +37,7 @@ class Uploads(unittest.TestCase):
         self.tmp.cleanup()
 
     def source(self, platform):
-        return self.out / 'working' / 'batch' / 'posts' / 'AdoptDontShop' / platform / 'ADS-V01'
+        return self.out / 'archive/sent' / 'batch' / 'posts' / 'AdoptDontShop' / platform / 'ADS-V01'
 
     def note(self, text):
         (self.source('YouTube') / 'ADS-V01_YouTube_note.txt').write_text(text, encoding='utf-8')

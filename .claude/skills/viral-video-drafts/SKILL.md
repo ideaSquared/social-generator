@@ -56,12 +56,11 @@ Every batch moves through these folders in this order. Never make another folder
 | When | Folder | Who moves it |
 |---|---|---|
 | Made, not approved yet | `out/1-review/<batch>/` | You render here, nowhere else |
-| Approved | `out/working/<batch>/` | You move the whole folder, then package, send and run `python uploads.py` |
+| Approved | `out/archive/sent/<batch>/` | You move the whole folder, then package, send and run `python uploads.py` |
 | The user must upload it | `out/2-manual/<Platform>/<Brand>/` | `uploads.py`. Never copy files in by hand |
 | It is up | `out/3-uploaded/<Platform>/<Brand>/` | `uploads.py`, or the user drags it there |
-| Finished: nothing left for the app to post, and every upload already sorted | `out/archive/<batch>/` | You |
 
-- `out/working/` is for the scripts. **Never send the user there.** Before approval, link `out/1-review/<batch>/index.html`.
+- There is no working folder. `out/archive/sent/` is the scripts' copy: **never send the user there.** Before approval, link `out/1-review/<batch>/index.html`.
   After approval, link `out/index.html` (the upload page) and name the folder in `out/2-manual/`.
 - Do not move a batch out of `1-review` before the user says yes, and do not leave it there after.
 - After `uploads.py`, check the result: every video the user must upload is in `2-manual`. TikTok, X and
@@ -84,14 +83,14 @@ and starts, check `music_start` in the manifest and `docs/music.md`.
 
 ## 4. Send to the app (only when the user has approved the batch)
 
-First move the batch's whole folder from `out/1-review/` to `out/working/`.
+First move the batch's whole folder from `out/1-review/` to `out/archive/sent/`.
 
 Add a `Scheduled for` column (dd/mm/yyyy) to the csv: the app has no "week 1" saved for AdoptDontShop, so `Week / day`
 gets no dates. Week N starts Mon 30 Nov 2026 + 7 days each, plus 14 days from 21 Dec (the Christmas break). Then:
 
 ```
-python package.py out/working/<batch> --csv out/working/<batch>/<batch>.csv
-python -c "import os, publisher_push as pp; pp.run('out/working/<batch>/<batch>.csv', 'out/working/<batch>', os.environ['PUBLISHER_URL'], os.environ['PUBLISHER_IMPORT_KEY'])"
+python package.py out/archive/sent/<batch> --csv out/archive/sent/<batch>/<batch>.csv
+python -c "import os, publisher_push as pp; pp.run('out/archive/sent/<batch>/<batch>.csv', 'out/archive/sent/<batch>', os.environ['PUBLISHER_URL'], os.environ['PUBLISHER_IMPORT_KEY'])"
 ```
 
 Afterwards run `python uploads.py`, which puts anything the app does not post in `out/2-manual` (`docs/uploads.md`), and link

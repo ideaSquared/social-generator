@@ -3,7 +3,7 @@
 
     python uploads.py            (or double-click out/Refresh.cmd)
 
-Reads the videos package.py made (out/working/<batch>/posts/, out-drafts/, out-trends/) and asks social-publisher what has
+Reads the videos package.py made (out/archive/sent/<batch>/posts/, out-drafts/, out-trends/) and asks social-publisher what has
 happened to each. Then, for each video on each platform:
 
     the app has posted it, or you dragged its folder into 3-uploaded    -> out/3-uploaded/<Platform>/<Brand>/
@@ -18,7 +18,7 @@ from pathlib import Path
 import publisher_push as pp
 from captions import PLATFORMS
 
-MANUAL, DONE, WORKING, STATUS = '2-manual', '3-uploaded', 'working', 'app-status.json'
+MANUAL, DONE, SENT, STATUS = '2-manual', '3-uploaded', 'archive/sent', 'app-status.json'
 BY_HAND = ('TikTok', 'X', 'LinkedIn')     # no account of these is linked in the app, so it never posts them. Take one out once it is linked
 FOLDER = re.compile(r'^(?P<id>.+)_(?P<platform>' + '|'.join(PLATFORMS) + ')$')
 FIELDS = (('title', 'Title'), ('caption', 'Caption'), ('tags', 'Tags'), ('category', 'Category'))      # the words shown on the page, in order
@@ -29,7 +29,7 @@ HEADING = re.compile(r'(?m)^=== (' + '|'.join([*SECTIONS.values(), 'DESCRIPTION'
 def packaged(out):
     """{(asset id, platform): folder} for every packaged video. The newest wins if a video was packaged twice."""
     found = {}
-    for root in (out / WORKING, out.parent / 'out-drafts', out.parent / 'out-trends'):
+    for root in (out / SENT, out.parent / 'out-drafts', out.parent / 'out-trends'):
         for folder in root.glob('*/posts/*/*/*'):
             video = folder / f'{folder.name}_{folder.parent.name}.mp4'
             key = folder.name, folder.parent.name
@@ -235,8 +235,8 @@ for(const i of['p','b','q'])g(i).addEventListener('input',f);f();document.addEve
 
 def main(out=Path('out'), env=os.environ, client=None):
     out = Path(out).resolve()
-    (out / WORKING).mkdir(parents=True, exist_ok=True)
-    cache = out / WORKING / STATUS
+    (out / SENT).mkdir(parents=True, exist_ok=True)
+    cache = out / SENT / STATUS
     now = datetime.datetime.now(datetime.timezone.utc)
     try:
         if client is None:
