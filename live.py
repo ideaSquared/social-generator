@@ -384,8 +384,8 @@ def save(made, samples, out):
             args += ['-f', 's16le', '-ar', voiceover.RATE, '-ac', 1, '-i', raw, '-af', f'apad=whole_dur={len(files) / FPS:.4f}',
                      '-c:a', 'aac', '-b:a', '192k']
             out.with_suffix('.srt').write_text(voiceover.srt(subs), encoding='utf-8')
-        run([*args, '-vf', f'fps={FPS},tpad=stop_mode=clone:stop=-1,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-frames:v', len(files),
-             '-c:v', 'libx264', '-preset', 'medium', '-crf', 17, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+        run([*args, '-vf', f'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,fps={FPS},tpad=stop_mode=clone:stop=-1', '-frames:v', len(files),
+             '-c:v', 'libx264', '-preset', 'veryfast' if samples is None else 'medium', '-crf', 17, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
              '-color_range', 'tv', '-movflags', '+faststart', out])
     return len(files) / FPS
 

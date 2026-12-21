@@ -22,7 +22,7 @@ The voice is always Alex's. Never generate one, not even to fill in a missing li
 - Use only the diagrams a session has. Never draw a picture in code unless Alex asks for one.
 - Do not open stills or take frames out of videos. Look at the one `.jpg` each command saves.
 - Write the whole session in one go, then change single lines.
-- The videos take about as long to make as they are to watch. Run them in the background, and do not keep checking.
+- A video takes about half as long to make as it is to watch. Run them in the background, and do not keep checking.
 
 ## From a game design document
 

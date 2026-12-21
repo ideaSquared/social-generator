@@ -6,7 +6,7 @@
 
 ## Script
 
-About 13 minutes, and longer if you get going. The lines get you from one picture to the next. **Your turn** is where you stop reading and talk. Take as long
+About 18 minutes in the silent video, which waits 20 seconds at each gap. The lines get you from one picture to the next. **Your turn** is where you stop reading and talk. Take as long
 as you like: the picture waits for you. Skip any that do nothing for you.
 
 | Picture | Say |
