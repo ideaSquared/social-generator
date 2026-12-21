@@ -24,3 +24,5 @@
 .pen{font-family:Pen;color:var(--biro);font-size:44px;line-height:1.02}
 .foot{position:absolute;left:72px;bottom:34px;font-size:24px;color:var(--steel)}
 [data-step]{visibility:hidden}[data-step].on{visibility:visible}
+/* Said outright, not left to be inherited: Chrome can lose track of that on a word that has been animated, and never show it. */
+#stage:not(.blank)>:not([data-step])>.w,[data-step].on>.w{visibility:visible}

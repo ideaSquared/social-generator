@@ -64,7 +64,9 @@ function T(x, y, w, s, cls = '', step, style = '') {
 /** Alex's handwriting. The words live in notes.json, never here. */
 function pen(key, x, y, w, step, turn = -2, style = '') {
   if (!(key in NOTES)) throw Error('notes.json has no "' + key + '"');
-  T(x, y, w, NOTES[key], '', step, `transform:rotate(${turn}deg);${style}`).className = 'pen';
+  const el = T(x, y, w, NOTES[key], '', step, `transform:rotate(${turn}deg);${style}`);
+  el.className = 'pen';
+  return el;
 }
 /** A biro arrow from one point to another. bend pushes the middle sideways. */
 function arrow(x1, y1, x2, y2, bend = 40, step) {
@@ -72,8 +74,8 @@ function arrow(x1, y1, x2, y2, bend = 40, step) {
   const cx = (x1 + x2) / 2 - dy / L * bend, cy = (y1 + y2) / 2 + dx / L * bend;
   const a = Math.atan2(y2 - cy, x2 - cx), h = 24;
   const tip = s => `${x2 - h * Math.cos(a + s)} ${y2 - h * Math.sin(a + s)}`;
-  S('path', {d: `M${x1} ${y1}Q${cx} ${cy} ${x2} ${y2}M${tip(.5)}L${x2} ${y2}L${tip(-.45)}`, fill: 'none', clean: true,
-    stroke: C.biro, 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, step);
+  for (const d of [`M${x1} ${y1}Q${cx} ${cy} ${x2} ${y2}`, `M${tip(.5)}L${x2} ${y2}L${tip(-.45)}`])      // the line, then its head
+    S('path', {d, fill: 'none', clean: true, stroke: C.biro, 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, step);
 }
 /** A figure from facts.json, so no number is typed into a picture. */
 function fact(key) {

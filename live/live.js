@@ -9,6 +9,8 @@
   if (saved?.name in VISUALS) { ({name, shape, at} = saved); Object.assign(scribbles, saved.scribbles); }
   window.claude?.hot?.snapshot?.(() => ({name, shape, at, scribbles}));
 
+  const says = GROUPS.flatMap(g => g.says);         // [picture, first step, last step, words]
+  const words_at = n => says.find(s => s[0] === name && s[1] <= n && n <= s[2])?.[3] ?? '';
   const mine = () => scribbles[name + shape] ??= [];
   const path = pts => pts.length < 2 ? `M${pts[0]}l.1 0` : 'M' + pts[0] + pts.slice(1).map((p, i) => {
     const q = pts[i]; return `Q${q[0]} ${q[1]} ${(q[0] + p[0]) / 2} ${(q[1] + p[1]) / 2}`; }).join('') + 'L' + pts.at(-1);
@@ -18,6 +20,8 @@
     ink.append(el); return el;
   }
   function status() {
+    const now = words_at(at), next = at < steps() ? words_at(at + 1) : '';
+    $('line').textContent = now; $('after').textContent = next === now ? '' : next;
     ink.replaceChildren(); mine().forEach(line);
     $('where').textContent = at ? `Step ${at} of ${steps()}` : 'Blank paper';
     $('undo').disabled = $('clear').disabled = !mine().length;
@@ -56,8 +60,11 @@
 
   if (location.hash === '#still') document.body.className = 'still';
   else {
-    $('pick').innerHTML = GROUPS.map((g, i) => `<optgroup label="${i + 1}. ${g.title}">${g.visuals.map(v => `<option value="${v}">${g.titles[v]}</option>`).join('')}</optgroup>`).join('');
-    for (const id in act) $(id)?.addEventListener('click', () => act[id]());
+    $('pick').append(...GROUPS.map((g, i) => {
+      const group = Object.assign(document.createElement('optgroup'), {label: `${i + 1}. ${g.title}`});
+      group.append(...g.visuals.map(v => new Option(g.titles[v], v))); return group;
+    }));
+    for (const id in act) $(id)?.addEventListener('click', e => { if (e.detail) e.currentTarget.blur(); act[id](); });     // so Space means Next again after a click
     $('pick').onchange = e => { open_(e.target.value); e.target.blur(); };
     $('pace').onchange = e => e.target.blur();
     document.querySelectorAll('[name=pen]').forEach(r => r.onchange = () => { colour = C[r.value]; r.blur(); });

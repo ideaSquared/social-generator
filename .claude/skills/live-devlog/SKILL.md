@@ -61,5 +61,4 @@ Then add it to its devlog (its `**Pictures:**` line puts it in the page), run `p
 
 Give Alex the devlog file and the page. Do not post anything.
 
-Only if asked for a generated video instead: copy the stills from `out/live/<show>/` to `media/Wellyboot Games/the-train-NN/` and follow the
-`viral-video-drafts` skill, with a `- file: the-train-NN/tall-N.png` line for each scene.
+For a video with Alex's own voice, follow the `drawing-video` skill from its first `--video` command, with the devlog's number: `python live.py <show> 01 --video`.
