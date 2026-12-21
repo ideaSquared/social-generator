@@ -13,5 +13,7 @@
   "clues": {"value": "4 to 6", "quote": "Between 4 and 6 clues can be found across both carriages, and at least 2 come only from conversation."},
   "clues_talk": {"value": "2", "quote": "Between 4 and 6 clues can be found across both carriages, and at least 2 come only from conversation."},
   "testers": {"value": "5", "quote": "5 people who are not the developer play it, at least 3 want to see the next carriage"},
-  "testers_pass": {"value": "3", "quote": "5 people who are not the developer play it, at least 3 want to see the next carriage"}
+  "testers_pass": {"value": "3", "quote": "5 people who are not the developer play it, at least 3 want to see the next carriage"},
+  "residents": {"value": "8", "quote": "Eight named residents follow daily routines on a clock (Residents | 8 named, with daily routines)"},
+  "session": {"value": "20 to 40", "quote": "A session lasts 20 to 40 minutes."}
 }

@@ -1,6 +1,6 @@
 # Devlogs
 
-Seven, in posting order. They go from the idea, to what was cut, to how it plays, to what is still undecided. Everything is a draft until
+Seven short ones, in posting order, and one long one that covers the lot. The short ones go from the idea, to what was cut, to how it plays, to what is still undecided. Everything is a draft until
 Alex has made it sound like Alex.
 
 | # | Devlog | Pictures | About |
@@ -12,3 +12,4 @@ Alex has made it sound like Alex.
 | 5 | [Nobody on this train is the villain](05-nobody-is-the-villain.md) | 07 | Four groups run the train. All of them have a point. |
 | 6 | [The train never goes anywhere](06-the-train-does-not-move.md) | 09 | How to fake a moving train, and why it decides whether the game works. |
 | 7 | [Five chances to stop](07-five-signals.md) | 11, 12 | The project has to earn each stage, and there are three things viewers can help decide. |
+| 8 | [The whole design, start to finish](08-the-whole-train.md) | All 18 | One long video with gaps for Alex to talk off script. |
