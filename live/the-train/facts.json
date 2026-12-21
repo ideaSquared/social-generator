@@ -1,0 +1,17 @@
+{
+  "hours_before": {"value": "35 to 50", "quote": "35 to 50 hours, fully voiced, five companions, 25 to 35 carriages"},
+  "hours_after": {"value": "6 to 10", "quote": "Proposed: a first release of 6 to 10 hours"},
+  "carriages_before": {"value": "25 to 35", "quote": "25 to 35 playable carriages: 8 to 12."},
+  "carriages_after": {"value": "8 to 12", "quote": "25 to 35 playable carriages: 8 to 12."},
+  "companions_before": {"value": "5", "quote": "Companions | None | 1 | Up to 5, each able to die"},
+  "companions_after": {"value": "1", "quote": "Companions | None | 1 | Up to 5, each able to die"},
+  "backgrounds_before": {"value": "6", "quote": "Six backgrounds and a character creator: three backgrounds and no character creator."},
+  "backgrounds_after": {"value": "3", "quote": "Six backgrounds and a character creator: three backgrounds and no character creator."},
+  "carriages_total": {"value": "100", "quote": "More than 100 carriages, built as an experimental industrial machine"},
+  "carriages_prototype": {"value": "2", "quote": "Carriages | 2: home and market | 8 to 12 in 4 districts"},
+  "years": {"value": "40", "quote": "The story is set about 40 years after the catastrophe"},
+  "clues": {"value": "4 to 6", "quote": "Between 4 and 6 clues can be found across both carriages, and at least 2 come only from conversation."},
+  "clues_talk": {"value": "2", "quote": "Between 4 and 6 clues can be found across both carriages, and at least 2 come only from conversation."},
+  "testers": {"value": "5", "quote": "5 people who are not the developer play it, at least 3 want to see the next carriage"},
+  "testers_pass": {"value": "3", "quote": "5 people who are not the developer play it, at least 3 want to see the next carriage"}
+}

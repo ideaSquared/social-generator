@@ -193,6 +193,7 @@ These are made on their own, not from a draft. Each has its own notes in `docs/`
 | `python motion.py out-drafts/<key>` | Old: a `video_motion.mp4` with a push-in and transitions. Not needed now that the text videos move by themselves | `docs/motion.md` |
 | `python product_shots.py shots.example.json --out out/library/product-shots` | Screenshots of your own pages in phone or browser frames. Needs internet access | `docs/product-shots.md` |
 | `python walkthrough.py walkthroughs/adoptdontshop.json --out out/library/walkthroughs` | "Screen recording" videos made by a script tapping through a demo copy of the product (AdoptDontShop and CreatrGrid). Needs the demo product running on your machine. `--check` proves the steps still work without making a video | `docs/walkthroughs.md` |
+| `python live.py the-train` | A page to present from: pictures that draw themselves on as you talk, with a pen to draw over them | `docs/live.md` |
 | `python brandkit.py --out out` | Banners, avatars, highlight covers and link preview images per brand | `docs/brandkit.md` |
 | `python find_cuts.py` | Clean start points and the tempo of each music track (`music/cuts.json`, `music/tempo.json`). Needs `librosa`. Only run after changing the tracks | `docs/music.md` |
 

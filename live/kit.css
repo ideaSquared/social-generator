@@ -1,0 +1,26 @@
+/* The look: railway print on cold paper, with Alex's blue biro over the top.
+   Amber always means "in, lit, lived in". Red always means "cut or stopped". Blue is only ever handwriting. */
+@font-face{font-family:Sign;font-weight:500;src:url(fonts/barlow-condensed-latin-500-normal.woff2)}
+@font-face{font-family:Sign;font-weight:600;src:url(fonts/barlow-condensed-latin-600-normal.woff2)}
+@font-face{font-family:Sign;font-weight:700;src:url(fonts/barlow-condensed-latin-700-normal.woff2)}
+@font-face{font-family:Text;font-weight:400;src:url(fonts/barlow-latin-400-normal.woff2)}
+@font-face{font-family:Text;font-weight:500;src:url(fonts/barlow-latin-500-normal.woff2)}
+@font-face{font-family:Text;font-weight:600;src:url(fonts/barlow-latin-600-normal.woff2)}
+@font-face{font-family:Pen;src:url(fonts/gochi-hand-latin-400-normal.woff2)}
+:root{--ice:#dfe8eb;--snow:#f5f9fa;--ink:#15242e;--steel:#5a6f7b;--frost:#b3c3ca;--lamp:#f2a51d;--red:#cf3527;--biro:#2039b4}
+*{box-sizing:border-box;margin:0;padding:0}
+#stage{position:absolute;overflow:hidden;background:var(--ice);color:var(--ink);font-family:Text;font-size:30px;line-height:1.3;transform-origin:0 0}
+#stage.wide{width:1920px;height:1080px}
+#stage.tall{width:1080px;height:1350px}
+#stage.blank>:not(#ink){visibility:hidden}
+#art,#ink{position:absolute;inset:0;width:100%;height:100%}
+.t,.pen{position:absolute}
+.w{display:inline-block}
+#stage h1{position:absolute;left:72px;top:56px;font-family:Sign;font-weight:700;font-size:92px;line-height:.98;letter-spacing:-.005em;text-wrap:balance}
+#stage.wide h1{width:1500px}#stage.tall h1{width:936px;font-size:84px}
+.sign{font-family:Sign;font-weight:600;font-size:42px;line-height:1.05}
+.big{font-family:Sign;font-weight:700;font-size:76px;line-height:1}
+.small{font-size:26px;color:var(--steel);line-height:1.25}
+.pen{font-family:Pen;color:var(--biro);font-size:44px;line-height:1.02}
+.foot{position:absolute;left:72px;bottom:34px;font-size:24px;color:var(--steel)}
+[data-step]{visibility:hidden}[data-step].on{visibility:visible}
