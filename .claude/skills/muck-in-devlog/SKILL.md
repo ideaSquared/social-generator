@@ -1,6 +1,6 @@
 ---
 name: muck-in-devlog
-description: Use a Muck In devlog (the clean video, clips and scene list the game repo makes for every ticket) for Wellyboot Games. By default the video stays as it is, with no text and no voice, because the owner narrates it. Use when asked for a devlog video or post, "use the T207 clips", or, only when asked, to add captions or a generated voice to one.
+description: Use a Muck In devlog (the clean video, clips and scene list the game repo makes for every ticket) for Wellyboot Games. By default the video stays as it is, with no text and no voice, because the owner narrates it. Use when asked for a devlog video or post, "use the T207 clips", or, only when asked, to add captions or a generated voice to one. Also use for the weekly devlog the owner voices: script, recording, voice clean-up, subtitles, long video and shorts.
 ---
 
 # Muck In devlogs
@@ -12,6 +12,9 @@ unless the owner asks for that in the request. Give them the full paths of `snip
 `snippet-scenes.txt` (section 1) and stop.
 
 Sections 2 to 5 are only for when the owner asks for captions or a generated voice. Add only what they asked for.
+
+**The weekly devlog narrated by the owner** (one long video for a version, cut into shorts, on their own recording) is a different job:
+follow [voiced/voiced.md](voiced/voiced.md), which has the tools and the finished 0.5 devlog as its example. Sections 2 to 4 do not apply to it.
 
 ## 1. What the game repo gives you
 

@@ -79,8 +79,22 @@ brand, logo and visuals reserved, so do not use the name or logo on an asset.
 | `Muck In/misty-clearing.mp3` | Misty Clearing | [Melodic Autumn, by Blue Lava](https://blue-lava.itch.io/melodic-autumn-free-music-pack) | CC0 1.0 Universal |
 | `Muck In/cozy-fall-shop.mp3` | Cozy Fall Shop | [Melodic Autumn, by Blue Lava](https://blue-lava.itch.io/melodic-autumn-free-music-pack) | CC0 1.0 Universal |
 | `Muck In/an-evening-at-the-bar.mp3` | An Evening at the Bar | [Pelican Breeze: The Cozy Farm Music Pack, by Agavius](https://agavius.itch.io/pelicanbreeze) | CC0 1.0 Universal |
+| `Muck In/ladada-guitar.mp3` | LaDaDa Guitar | [LaDaDa Guitar, by Pro Sensory, on OpenGameArt](https://opengameart.org/content/ladada-guitar) | CC0 |
+| `Muck In/one-step-at-a-time.mp3` | One Step at a time | [One Step at a time, by Pro Sensory, on OpenGameArt](https://opengameart.org/content/one-step-at-a-time) | CC0 |
+| `Muck In/apple-cider.mp3` | Apple Cider | [Apple Cider, by Zane Little Music, on OpenGameArt](https://opengameart.org/content/apple-cider) | CC0 |
+| `Muck In/hush-hamlet.mp3` | Hush Hamlet | [Hush Hamlet, by Zane Little Music, on OpenGameArt](https://opengameart.org/content/hush-hamlet) | CC0 |
+| `Muck In/shepherd-dog.mp3` | Shepherd Dog Day 13 | [Shepherd Dog Day 13, by Zane Little Music, on OpenGameArt](https://opengameart.org/content/shepherd-dog-day-13) | CC0 |
+| `Muck In/banjo-something.mp3` | Banjo_something | [Banjo_something, by GP-0, on OpenGameArt](https://opengameart.org/content/banjosomething) | CC0 |
+| `Muck In/happy-ukulele-island.mp3` | Happy Ukelele Island Surfing Theme | [Happy Ukelele Island Surfing Theme, by Tarush Singhal, on OpenGameArt](https://opengameart.org/content/happy-ukelele-island-surfing-theme) | CC0 |
+| `Muck In/harvest-season.mp3` | Medieval: Harvest Season | [Medieval: Harvest Season, by RandomMind, on OpenGameArt](https://opengameart.org/content/medieval-harvest-season) | CC0 |
+| `Muck In/green-hills.mp3` | Green Hills | [Green Hills, by Igor Gundarev, on OpenGameArt](https://opengameart.org/content/green-hills) | CC0 |
+| `Muck In/feel-good-island.mp3` | Feel good island | [Feel good island, by HaelDB, on OpenGameArt](https://opengameart.org/content/feel-good-island) | CC0 (the page also offers OGA-BY 3.0; used under CC0) |
+| `Muck In/homely-arcade.mp3` | Homely Arcade | [Homely Arcade, by Spring Spring, on OpenGameArt](https://opengameart.org/content/homely-arcade) | CC0 (the page also offers OGA-BY 3.0; used under CC0) |
+| `Muck In/walk-with-me.mp3` | Walk with me | [Walk with me, by HaelDB, on OpenGameArt](https://opengameart.org/content/walk-with-me) | CC0 (the page also offers OGA-BY 3.0; used under CC0) |
 
-Each file is the first 100 seconds of the original, re-encoded as a 128 kbit/s MP3 with its tags removed.
+Each file is the first 100 seconds of the original, re-encoded as a 128 kbit/s MP3 with its tags removed. The twelve
+OpenGameArt tracks (from LaDaDa Guitar down) were added on 20 December 2026: each is the whole track as a 192 kbit/s MP3,
+and each page's "License(s)" field was read that day.
 The longest video so far is about 26 seconds, so the rest of each track is never needed.
 
 Nobody chose these by ear: they were picked from their titles and catalogue tags. Listen before relying on them.
