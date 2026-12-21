@@ -6,6 +6,8 @@
 
     --page          only the page. No Chrome needed
     --tall          with --video: tall in place of wide
+    --doc gdd.md    with --video: the document it was written from. Any number in the session that is not in the document is listed
+    --private w.txt with --video: words that must not appear, one a line. It stops if one does
     --shorts 1,3-5  with --voice: which pictures make each short. Without it, pictures are joined until each short is 15 seconds or more
     the-train 02    a show with several devlogs needs to know which one, for a video
     example 02 05   without --video or --voice: only the stills of these pictures
@@ -14,7 +16,7 @@ A session is a text file, live/sessions/<name>.md, or a path to one anywhere. A 
 code. Everything goes in out/live/<name>/. Set CHROME to its full path if it is not found. Videos need ffmpeg, and --voice needs
 faster-whisper as well (see voiceover.py). Exits 1 if any words run off a picture or over each other.
 """
-import argparse, array, base64, contextlib, hashlib, html, json, math, os, pathlib, re, shutil, subprocess, sys, tempfile
+import argparse, array, base64, contextlib, hashlib, html, itertools, json, math, os, pathlib, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 import cdp, voiceover
@@ -23,6 +25,8 @@ ROOT = pathlib.Path(__file__).resolve().parent
 KIT, OUT = ROOT / 'live', ROOT / 'out' / 'live'
 SIZES = {'wide': (1920, 1080), 'tall': (1080, 1350)}
 FPS = 30
+PACE = 2.2           # words a second in a silent video
+TURN = 20            # seconds a silent video waits at "Your turn"
 SHORT = 15          # seconds: pictures are joined until a short is at least this long
 HOLD = .6           # the last picture stays up this long after the last word
 # The diagrams a session can use: the fewest and most parts, and whether it names its two sides (live/boards.js draws them).
@@ -74,13 +78,17 @@ def parse_session(text):
         if not line or line.startswith('<!--'):
             continue
         if line.startswith('## '):
-            out.append({'headline': line[3:].strip(), 'kind': None, 'axes': [], 'parts': [], 'notes': [], 'says': [], 'line': n})
+            out.append({'headline': line[3:].strip(), 'kind': None, 'axes': [], 'parts': [], 'notes': [], 'says': [], 'turns': [], 'line': n})
         elif line.startswith('# '):
             title = line[2:].strip()
         elif line.lower().startswith('foot:'):
             foot = line[5:].strip()
         elif not out:
             stop(n, 'a picture starts with "## " and its headline')
+        elif line[:2] == '? ':
+            if not out[-1]['says']:
+                stop(n, 'a "? " goes after something to draw')
+            out[-1]['turns'].append([len(out[-1]['says']), line[2:].strip()])
         elif line[:2] in ('- ', '* '):
             board = out[-1]
             if not board['kind']:
@@ -122,7 +130,8 @@ def parse_session(text):
 
 def load(show):
     """A show or a session -> its data: name, foot, facts, notes, the code of each picture, and the groups they come in.
-    A group is one video: its title, its pictures, and what is said: [picture, first step, last step, words]."""
+    A group is one video: its title, its pictures, and what is said: [picture, first step, last step, words]. A gap for Alex to talk
+    off the script has no steps, its question for words, and 'turn' on the end."""
     path = session_file(show)
     if path:
         title, foot, boards = parse_session(path.read_text(encoding='utf-8'))
@@ -132,7 +141,8 @@ def load(show):
                 note['key'] = f'{b["id"]}.{k}'
                 notes[note['key']] = note.pop('words')
             code[b['id']] = 'board(' + json.dumps({k: b[k] for k in ('headline', 'kind', 'axes', 'parts', 'notes')}, ensure_ascii=False) + ');'
-            says += [[b['id'], i, i, s] for i, s in enumerate(b['says'], 1)]
+            for i, s in enumerate(b['says'], 1):
+                says += [[b['id'], i, i, s]] + [[b['id'], i + 1, i, ask, 'turn'] for at, ask in b['turns'] if at == i]
         return {'id': path.stem, 'name': title, 'foot': foot, 'facts': {}, 'notes': notes, 'code': code,
                 'groups': [{'title': title, 'visuals': list(code), 'titles': {b['id']: b['headline'] for b in boards}, 'says': says}]}
     if show not in shows():
@@ -154,7 +164,12 @@ def groups(show):
         stems = re.findall(r'`([\w-]+)`', re.search(r'^\*\*Pictures:\*\* (.+)', md, re.M).group(1))
         titles = {v: v[3:].replace('-', ' ').capitalize() for v in stems}
         says, last = [], {}
-        for name, a, b, words in re.findall(r'^\| (.+?), steps? (\d+)(?: (?:to|and) (\d+))? \| (.+?) \|$', md, re.M):
+        for name, a, b, words in re.findall(r'^\| (.+?)(?:, steps? (\d+)(?: (?:to|and) (\d+))?)? \| (.+?) \|$', md, re.M):
+            if not a:
+                if name == 'Your turn' and says:
+                    stem = says[-1][0]
+                    says.append([stem, last[stem] + 1, last[stem], words, 'turn'])
+                continue
             stem = next((v for v, t in titles.items() if t == name), None)
             if not stem:
                 raise ValueError(f'{p.name}: there is no picture called "{name}"')
@@ -207,6 +222,68 @@ def opened(page):
             cdp._shut_down(proc, ws)
 
 
+def faults(page, names):
+    """What is wrong with how these pictures are laid out, in both shapes, without taking any stills."""
+    out = []
+    with opened(page) as (tab, js):
+        for shape, (w, h) in SIZES.items():
+            tab.call('Emulation.setDeviceMetricsOverride', cdp.metrics(w, h, 1, False))
+            for name in names:
+                out += [f'{name} {shape}: {f}' for f in js(f'build({json.dumps(name)}, {json.dumps(shape)}); show(steps()); faults()')]
+    return out
+
+
+def sheet(files, out):
+    """One small image with every picture finished, to look at in one go."""
+    from PIL import Image
+    across, w = min(4, len(files)), 480
+    with Image.open(files[0]) as im:
+        h = round(im.height * w / im.width)
+    whole = Image.new('RGB', (across * w, -(-len(files) // across) * h))
+    for i, f in enumerate(files):
+        with Image.open(f) as im:
+            whole.paste(im.convert('RGB').resize((w, h)), (i % across * w, i // across * h))
+    whole.save(out, quality=85)
+    print(f'Every picture, finished: {out}')
+
+
+NUMBERS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split()
+TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split()
+
+
+def numbers(text):
+    """Every number in some text, whether in figures or words. One, two and three are left out: they are mostly just ways of talking."""
+    text = re.sub(r'(?<=\d),(?=\d{3})', '', text.lower())
+    out = {int(n) for n in re.findall(r'\d+', text)}
+    for tens, unit in re.findall(rf'\b({"|".join(TENS)})(?:[- ]({"|".join(NUMBERS[1:10])}))?\b', text):
+        out.add((TENS.index(tens) + 2) * 10 + (NUMBERS.index(unit) if unit else 0))
+    out |= {NUMBERS.index(w) for w in re.findall(rf'\b({"|".join(NUMBERS[4:])})\b', re.sub(rf'\b({"|".join(TENS)})[- ]\w+', '', text))}
+    return out - {1, 2, 3}
+
+
+def everything(d, g):
+    """All the words of one video, said and shown."""
+    code = ' '.join(d['code'][v] for v in g['visuals'] if d['code'][v].startswith('board('))
+    return '\n'.join([g['title'], d['foot'], *(s[3] for s in g['says']), *d['notes'].values(), *re.findall(r'"(?:headline|name|more)": "((?:[^"\\]|\\.)*)"', code)])
+
+
+def check(d, g, page, doc, private):
+    """Everything that can be checked without a person. Raises ValueError for what must be put right, and prints what needs a look."""
+    text = everything(d, g)
+    words = [w.strip() for w in private.read_text(encoding='utf-8').splitlines() if w.strip()] if private else []
+    wrong = [f'the words "{w}" are private' for w in words if w.lower() in (text + ''.join(d['code'][v] for v in g['visuals'])).lower()] + faults(page, g['visuals'])
+    if wrong:
+        raise ValueError('put these right first:\n  ' + '\n  '.join(wrong))
+    if doc:
+        loose = sorted(numbers(text) - numbers(doc.read_text(encoding='utf-8')))
+        print(f'Not in {doc.name}, so check them: {", ".join(map(str, loose))}' if loose else f'Every number is in {doc.name}.')
+    said = [s for s in g['says'] if len(s) == 4]
+    long = [s[3] for s in said if len(s[3].split()) > 60]
+    if long:
+        print('Long to say in one breath:' + ''.join(f'\n  {x[:70]}...' for x in long))
+    print(f'{len(g["visuals"])} pictures, {sum(len(s[3].split()) for s in said)} words, {len(g["says"]) - len(said)} gaps for you to talk')
+
+
 def draw(page, names):
     """A still of every step -> ({picture: {shape: steps}}, what is wrong with them)."""
     problems, made = [], {}
@@ -238,11 +315,12 @@ def film(page, scene, shape, folder):
     with opened(page) as (tab, js):
         tab.call('Emulation.setDeviceMetricsOverride', cdp.metrics(w, high, 1, False))
         js(read('film.js') + f';frame({json.dumps(shape)});build({json.dumps(scene["name"])}, {json.dumps(shape)})')
-        rows = [[a, b, len(said.split()), *t] for (a, b, said), t in zip(scene['rows'], scene.get('times') or [[]] * len(scene['rows']))]
+        rows = [[a, b, TURN if turn else len(said.split()) / PACE + .7, *t] for (a, b, said, *turn), t in zip(scene['rows'], scene.get('times') or [[]] * len(scene['rows']))]
         plan = js(f'paced({json.dumps(rows)})')
-        words = scene.get('words') or [x for (_, _, said), t in zip(scene['rows'], plan['times']) for x in voiceover.spread(said, *t)]
+        words = scene.get('words') or [x for (_, _, said, *turn), t in zip(scene['rows'], plan['times']) if not turn for x in voiceover.spread(said, *t)]
         n = scene.get('frames') or math.ceil(plan['length'] * FPS)
         subs = [[a, min(b, n / FPS), text] for a, b, text in voiceover.subtitles(words, shape == 'wide')]
+        subs += [[*t, f'Your turn: {ask}'] for (_, _, ask, *turn), t in zip(scene['rows'], plan['times']) if turn]
         js(f'cue({json.dumps(plan["events"])}, {json.dumps(subs)})')
         for i in range(n):
             now = js(f'seek({i / FPS})')
@@ -295,31 +373,20 @@ def save(made, samples, out):
     for one, some in made:
         subs += [[a + at, b + at, text] for a, b, text in some]
         at += len(one) / FPS
-    args = ['ffmpeg', '-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', str(FPS), '-i', '-']
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        # Each picture is read once and held, not read again for every frame it is up: most of a long video is held.
+        held = pathlib.Path(tmp) / 'frames.txt'
+        held.write_text(''.join(f"file '{f.as_posix()}'\noption framerate {FPS}\nduration {len(list(same)) / FPS:.6f}\n" for f, same in itertools.groupby(files)), encoding='utf-8')
+        args = ['-f', 'concat', '-safe', '0', '-i', held]
         if samples is not None:
             raw = pathlib.Path(tmp) / 'voice.raw'
             raw.write_bytes(samples.tobytes())
-            args += ['-f', 's16le', '-ar', str(voiceover.RATE), '-ac', '1', '-i', str(raw), '-af', f'apad=whole_dur={len(files) / FPS:.4f}',
+            args += ['-f', 's16le', '-ar', voiceover.RATE, '-ac', 1, '-i', raw, '-af', f'apad=whole_dur={len(files) / FPS:.4f}',
                      '-c:a', 'aac', '-b:a', '192k']
             out.with_suffix('.srt').write_text(voiceover.srt(subs), encoding='utf-8')
-        args += ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', '17',
-                 '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
-                 '-t', f'{len(files) / FPS:.4f}', '-movflags', '+faststart', str(out)]
-        with open(pathlib.Path(tmp) / 'log.txt', 'w+b') as log:
-            proc = subprocess.Popen(args, stdin=subprocess.PIPE, stderr=log)
-            last = data = None
-            try:
-                for f in files:
-                    if f != last:
-                        last, data = f, f.read_bytes()
-                    proc.stdin.write(data)
-                proc.stdin.close()
-            except OSError:
-                pass                                           # it stopped: its own words, below, say why
-            if proc.wait():
-                log.seek(0)
-                raise RuntimeError('ffmpeg: ' + log.read().decode(errors='replace')[-600:])
+        run([*args, '-vf', f'fps={FPS},tpad=stop_mode=clone:stop=-1,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-frames:v', len(files),
+             '-c:v', 'libx264', '-preset', 'medium', '-crf', 17, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+             '-color_range', 'tv', '-movflags', '+faststart', out])
     return len(files) / FPS
 
 
@@ -336,21 +403,23 @@ def group(d, which):
 def scenes(says):
     """Lines of script -> its pictures: [{'name', 'rows'}]."""
     out = []
-    for name, a, b, said in says:
+    for name, *row in says:
         if not out or out[-1]['name'] != name:
             out.append({'name': name, 'rows': []})
-        out[-1]['rows'].append([a, b, said])
+        out[-1]['rows'].append(row)
     return out
 
 
 def silent(page, g, shape, out):
     """The video to watch and read over, and the script to read from. -> its length in seconds."""
     pics = scenes(g['says'])
-    script = f'{g["title"]}\n' + ''.join(f'\n[{g["titles"][s["name"]]}]\n' + ''.join(f'{said}\n' for _, _, said in s['rows']) for s in pics)
+    script = f'{g["title"]}\n' + ''.join(f'\n[{g["titles"][s["name"]]}]\n' + ''.join(f'    >> Your turn: {said}\n' if turn else f'{said}\n' for _, _, said, *turn in s['rows']) for s in pics)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.with_name(out.name.replace(f'-{shape}-silent.mp4', '-script.txt')).write_text(script, encoding='utf-8')
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        return save(films(page, [(s, shape) for s in pics], pathlib.Path(tmp)), None, out)
+        made = films(page, [(s, shape) for s in pics], pathlib.Path(tmp))
+        sheet([files[-1] for files, _ in made], out.with_suffix('.jpg'))
+        return save(made, None, out)
 
 
 def timed(says, words, length):
@@ -408,6 +477,7 @@ def shorts(pics, wanted):
 
 def voiced(page, g, name, recording, wanted):
     """Put a voice in: the long video, the shorts and their subtitles, saying what was made and what was cut."""
+    lines = [s for s in g['says'] if len(s) == 4]             # what is said in the gaps belongs to the line before
     folder = page.parent / 'video'
     folder.mkdir(parents=True, exist_ok=True)
     heard_file, key = folder / f'{name}-heard.json', hashlib.sha256(recording.read_bytes()).hexdigest()
@@ -417,16 +487,17 @@ def voiced(page, g, name, recording, wanted):
         kept = json.loads(heard_file.read_text(encoding='utf-8')) if heard_file.is_file() else {}
         heard = kept['words'] if kept.get('recording') == key else voiceover.hear(recording)
         heard_file.write_text(f'{{"recording": "{key}", "words": [\n' + ',\n'.join(json.dumps(w, ensure_ascii=False) for w in heard) + '\n]}\n', encoding='utf-8')
-        words, gone = voiceover.match([line[3] for line in g['says']], heard)
+        words, gone = voiceover.match([line[3] for line in lines], heard)
         if not words:
             raise ValueError(f'no words were heard in {recording}')
         keep = voiceover.cuts(heard, gone, quiet, len(samples) / voiceover.RATE)
         words = [[voiceover.moved(a, keep), voiceover.moved(b, keep), w, k] for a, b, w, k in words]
         before, samples = len(samples), voiceover.splice(samples, keep)
-        pics, unsaid = timed(g['says'], words, len(samples) / voiceover.RATE)
+        pics, unsaid = timed(lines, words, len(samples) / voiceover.RATE)
         split = shorts(pics, wanted)
         tall = sorted({i for one in split for i in one})
         made = films(page, [(s, 'wide') for s in pics] + [(pics[i], 'tall') for i in tall], tmp)
+        sheet([files[-1] for files, _ in made[:len(pics)]], folder / f'{name}-long.jpg')
         secs = save(made[:len(pics)], samples, folder / f'{name}-long.mp4')
         print(f'{folder / f"{name}-long.mp4"} ({secs:.0f} seconds)')
         for old in folder.glob(f'{name}-short-*'):
@@ -473,6 +544,8 @@ def main(args):
         ap.add_argument(flag, action='store_true')
     ap.add_argument('--voice', type=pathlib.Path)
     ap.add_argument('--shorts')
+    ap.add_argument('--doc', type=pathlib.Path)
+    ap.add_argument('--private', type=pathlib.Path)
     a = ap.parse_intermixed_args(args)
     problems = []
     try:
@@ -486,6 +559,7 @@ def main(args):
             if a.voice:
                 voiced(page, g, name, a.voice, a.shorts)
             else:
+                check(d, g, page, a.doc, a.private)
                 shape = 'tall' if a.tall else 'wide'
                 out = page.parent / 'video' / f'{name}-{shape}-silent.mp4'
                 print(f'{out} ({silent(page, g, shape, out):.0f} seconds)\nThe script: {out.parent / f"{name}-script.txt"}')

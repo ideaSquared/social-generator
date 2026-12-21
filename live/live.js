@@ -21,7 +21,8 @@
   }
   function status() {
     const now = words_at(at), next = at < steps() ? words_at(at + 1) : '';
-    $('line').textContent = now; $('after').textContent = next === now ? '' : next;
+    const turn = says.filter(s => s[4] && s[0] === name && s[2] === at).map(s => ` Your turn: ${s[3]}`).join('');
+    $('line').textContent = now + turn; $('after').textContent = next === now ? '' : next;
     ink.replaceChildren(); mine().forEach(line);
     $('where').textContent = at ? `Step ${at} of ${steps()}` : 'Blank paper';
     $('undo').disabled = $('clear').disabled = !mine().length;

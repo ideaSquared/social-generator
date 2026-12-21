@@ -27,6 +27,7 @@ loop
 
 - `## ` starts a picture. The line under it is the diagram.
 - `- shown = small print | what you say`. `* handwriting | what you say`. Each is drawn as it is said.
+- `? A question` is a gap for you to talk off the script. The silent video waits 20 seconds with "Your turn" and the question. In the real one, the picture waits for as long as you talk.
 
 | Diagram | For | Lines |
 |---|---|---|
@@ -41,6 +42,18 @@ loop
 | `venn` | What things share. The last line is the middle | 3 or 4 |
 
 A mistake in the file is reported with its line number.
+
+## From a design document
+
+Give Claude the document and ask for a drawing video. Claude writes one session file and runs one command. The rest is done here, with no Claude in it:
+
+```
+python live.py my-game --video --doc gdd.md --private words.txt
+```
+
+- It stops, and says why, if words run off a picture or over each other, or if a private word is in there. `--private` is a list, one a line. Keep that list out of this repo.
+- It lists every number in the script or on a picture that is not in the document.
+- It saves one image with every picture finished, `<name>-wide-silent.jpg`, so there is one thing to look at and not a hundred.
 
 ## Your voice
 
@@ -57,7 +70,8 @@ A mistake in the file is reported with its line number.
 
 The drawing follows your voice. Silences over a second are shortened, first tries of a line are cut, and what you add to the script stays in. It prints what it cut, and the lines you never said.
 
-A show with several devlogs needs the number of one: `python live.py the-train 01 --voice me.m4a`.
+A show with several devlogs needs the number of one: `python live.py the-train 01 --voice me.m4a`. Number 8 is the whole design in one long video.
+In a devlog, a gap is a `Your turn` row in the script's table.
 
 ## Presenting live
 

@@ -28,7 +28,7 @@ class Shows(unittest.TestCase):
     def test_facts_and_notes_are_all_real_and_all_used(self):
         for show, _, facts, notes in self.each():
             code = '\n'.join(text(p) for p in live.pictures(show))
-            self.assertEqual(set(re.findall(r"pen\('([^']+)'", code)), set(notes))
+            self.assertEqual(set(re.findall(r"(?:pen\(|\{key: )'([^']+)'", code)), set(notes))
             used = set(re.findall(r"(?:fact|top_)\('([^']+)'\)", code))
             # A picture may loop over names and add _before and _after itself.
             used |= {k for k in facts if k.endswith(('_before', '_after')) and f"'{k.rsplit('_', 1)[0]}'" in code}
@@ -73,8 +73,17 @@ class Sessions(unittest.TestCase):
         self.assertEqual(b['notes'], [{'words': 'again!', 'step': 3}])
         self.assertEqual(b['says'], ['You press.', 'See', 'Round again.'])
 
+    def test_your_turn_is_a_gap_with_nothing_drawn_and_nothing_to_say(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp) / 'talk.md'
+            p.write_text(OPEN + 'list\n- One | Say one.\n? What do you think?\n- Two | Say two.\n', encoding='utf-8')
+            says = live.load(str(p))['groups'][0]['says']
+        self.assertEqual([s[1:] for s in says], [[1, 1, 'Say one.'], [2, 1, 'What do you think?', 'turn'], [2, 2, 'Say two.']])
+        whole = live.groups('the-train')[-1]['says']
+        self.assertGreater(sum(len(s) == 5 for s in whole), 10)
+
     def test_a_mistake_names_its_line(self):
-        for text, line in ((OPEN + 'circle\n', 3), (OPEN + '- a\n', 3), (OPEN + 'loop\n- a\n', 2), (OPEN, 2), (OPEN + 'graph\n', 3), (OPEN + 'loop: a > b\n', 3),
+        for text, line in ((OPEN + 'circle\n', 3), (OPEN + '- a\n', 3), (OPEN + 'list\n? why\n', 4), (OPEN + 'loop\n- a\n', 2), (OPEN, 2), (OPEN + 'graph\n', 3), (OPEN + 'loop: a > b\n', 3),
                            (OPEN + 'graph: a > b\n- x = sideways\n', 4), (OPEN + 'bars\n- x = lots\n', 4), (OPEN + 'loop\nsteps\n', 4), (OPEN + 'loop\n- | said\n', 4),
                            ('- a\n', 1), ('## a\nlist\n- a\n', 1)):
             with self.subTest(text), self.assertRaisesRegex(ValueError, f'line {line}:'):
@@ -104,7 +113,7 @@ class Sessions(unittest.TestCase):
             d = live.load(show)
             for i in range(1, len(d['groups']) + 1):
                 for s in live.scenes(live.group(d, str(i))[0]['says']):
-                    steps = [n for a, b, _ in s['rows'] for n in range(a, b + 1)]
+                    steps = [n for a, b, *_ in s['rows'] for n in range(a, b + 1)]
                     self.assertEqual(steps, list(range(1, len(steps) + 1)), f'{show} {i} {s["name"]}')
 
     def test_which_video_must_be_said_when_there_are_several(self):
@@ -177,6 +186,18 @@ class Voice(unittest.TestCase):
         self.assertEqual([[r[:2] for r in p['rows']] for p in pics], [[[1, 2]], [[1, 3]]])
         self.assertEqual(sum(p['frames'] for p in pics), 8 * live.FPS)
         self.assertEqual(pics[1]['at'], pics[0]['frames'])
+
+    def test_numbers_are_found_in_figures_and_in_words(self):
+        self.assertEqual(live.numbers('Thirty-five to fifty hours, 1,200 people, eight cases, 6 to 10, twenty one, and one or two more'), {35, 50, 1200, 8, 6, 10, 21})
+
+    def test_the_words_shown_are_checked_as_well_as_the_words_said(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp) / 'odd.md'
+            p.write_text(OPEN + 'list\n- Shown = Small print | Said.\n* scribble\n? Asked?\n', encoding='utf-8')
+            d = live.load(str(p))
+        text_ = live.everything(d, d['groups'][0])
+        for w in ('A session', 'A picture', 'Shown', 'Small print', 'Said.', 'scribble', 'Asked?'):
+            self.assertIn(w, text_)
 
     def test_shorts(self):
         pics = [{'frames': n * live.FPS} for n in (20, 5, 12, 30, 4)]
