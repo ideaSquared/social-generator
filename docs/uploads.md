@@ -7,6 +7,7 @@ Everything you need is in `out/`. Open `out/index.html` to see what is left to u
 | `out/1-review/<batch>/` | New videos waiting for your yes or no | Open its `index.html` and say yes or no. Once approved, Claude moves it on |
 | `out/2-manual/<Platform>/<Brand>/<ID>_<Platform>/` | Videos to upload yourself, each with its words | Upload it, then drag its folder into `out/3-uploaded/` |
 | `out/3-uploaded/` | Already up, by you or by the app | Nothing |
+| `out/4-voiceover-needed/<video>/` | Videos waiting for your voice, each with its script | Record it, save the recording in the same folder, and tell Claude |
 | `out/index.html` | The same list as a page, with a copy button for every field | Work from this |
 | `out/Refresh.cmd` | Updates the folders and the page | Double-click it after moving folders |
 | `out/library/` | Product screenshots and walkthrough clips to use in videos | Nothing |

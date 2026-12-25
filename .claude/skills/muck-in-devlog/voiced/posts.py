@@ -72,6 +72,8 @@ SHORTS = {
                 ["game bugs", "funny game bugs"], "The farm was finished. Nobody could get in. 🔒", "What's the silliest bug you've ever found?"),
 }
 
+LONG = "Every machine in my farming game was broken"     # the long video's title: every Short's description names it, as links there cannot be tapped
+
 def secs(f): return float(cut.probe(f, "format=duration"))
 def tags(extra): return ", ".join(extra + TAGS)
 
@@ -94,6 +96,8 @@ Turn automatic captions off everywhere: the captions are already on the video.
 {desc}
 
 {q} Follow the build.
+
+The full story is on our channel: "{LONG}".
 
 {ABOUT}
 {LINK}
@@ -121,7 +125,7 @@ Follow the build: wellybootgames.com
 def long_post(video):
     marks = json.load(open(video[:-4] + ".chapters.json"))
     ch = "\n".join(f"{cut.clock(t)} {name}" for name, t in marks)
-    title = f"Every machine in my farming game was broken | Muck In devlog {cut.VERSION}"
+    title = f"{LONG} | Muck In devlog {cut.VERSION}"
     extra = ["game bugs", "funny game bugs", "blender", "3d modelling"]
     assert len(title) <= 100 and len(tags(extra)) <= 500
     return f"""=== CHECK FIRST ===

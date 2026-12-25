@@ -13,7 +13,7 @@ One long YouTube video (wide) and one vertical short per chapter, all from the s
 - Music picked per chapter by mood and pace. Silly sound effects, kept low under the voice.
 - The story is what went wrong and how it was fixed. Open on the funniest failures. End on "Follow the build" and one easy question.
 - Never a release date, never "it's out". YouTube: not made for kids. No co-op footage exists yet, so do not plan around it.
-- One `post.txt` per video, and three thumbnails for the long one.
+- One `post.txt` per video, and three thumbnails for the long one, made with the `thumbnails` skill (use its `thumbs.py`, not the older one here).
 
 ## Set up
 
@@ -31,7 +31,7 @@ Then replace 0.5's content:
 | `cut.py` | `VERSION`, `DIRS` (ticket to promo folder), `BLOCKS` (what is said, and the shots under it), and the special clips `207`, `old` and `still/` in `path()` |
 | `vo.py` | `SPOKEN` (empty it), `GAIN` (empty it), `HOOKS`, `MOOD`, `SFX` |
 | `align.py` | `SAID`: how the version numbers in the script are read out. It is used for 0.5 and 0.6, so change the `0\.[56]` patterns too |
-| `posts.py` | `SHORTS`, and the words in `long_post()` |
+| `posts.py` | `SHORTS`, `LONG` (the long video's title), and the words in `long_post()` |
 | `thumbs.py` | `FRAMES`, `THUMBS` |
 | `script-head.md` | the idea in one line |
 
@@ -67,3 +67,10 @@ level, limiter. The final mix is about -14 LUFS with peaks under -1.5 dB.
 - Subtitles early or late: Whisper's own times can be seconds out, so never skip `align.py`.
 - `parts/` holds the cut shots by shot, not by filter: after changing a crop in `piece()`, delete the parts it affects.
 - Tell real faults from mishearings ("tyres" and "tires", "Muck In" and "mucking") before reporting them.
+
+## Once it is live
+
+Shorts are how strangers find the long video, and the publisher app cannot do these (YouTube gives apps no "Related video" setting). Remind the owner, in YouTube Studio:
+
+1. On each Short, the evening it goes out: Related video, and pick the long one. It is the only link on a Short that can be tapped.
+2. When all the Shorts are up: Content, tick them all and the long video, and add them to that version's playlist, long video first.

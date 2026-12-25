@@ -166,6 +166,11 @@ def splice(samples, keep, rate=RATE):
     return out
 
 
+def no_stops(text):
+    """Subtitles never have a full stop (Alex's rule). "..." and the point in 0.7 stay."""
+    return re.sub(r'(?<!\.)\.(?=[\'"\u2019\u201d)|]*(?:\s|$))', '', text)
+
+
 def subtitles(words, wide):
     """[[start, end, word, ...]] -> [[start, end, text]]. A new one starts after a sentence and at a pause, and a sentence too long
     for one is split into even parts, after a comma where there is one."""
@@ -184,7 +189,7 @@ def subtitles(words, wide):
                     key=lambda k: abs(size[k] - fair) - (8 if one[k - 1][2][-1] in ',;:' else 0))
             said.insert(0, one[k:])
             one = one[:k]
-        out.append([one[0][0], one[-1][1], ' '.join(w[2] for w in one)])
+        out.append([one[0][0], one[-1][1], no_stops(' '.join(w[2] for w in one))])
     for a, b in zip(out, out[1:]):                              # stay up until the next one, unless there is a real gap
         a[1] = b[0] if b[0] - a[1] < 1 else a[1] + .5
     if out:

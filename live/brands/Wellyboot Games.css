@@ -1,0 +1,10 @@
+/* Wellyboot Games: cream, deep green and welly yellow, from its design system, which has no red: this one is a brick to sit with the mud brown.
+   Arial Black comes with Windows and macOS. */
+@font-face{font-family:Tight;font-weight:700;src:url(../../fonts/inter-tight-latin-700-normal.woff2)}
+:root{--ice:#f6f1e4;--snow:#fff;--ink:#13261b;--steel:#6b4a2f;--frost:#9fb3a6;--lamp:#f2b632;--red:#b3392b;--biro:#2f7d4a}
+#stage{font-family:"Helvetica Neue",Arial,sans-serif}
+#stage h1,#stage .last,#stage .name,#stage .sign{font-family:"Arial Black",Tight,sans-serif;font-weight:900}
+#stage h1{font-size:76px}
+#stage.tall h1{font-size:66px}
+#sub{font-family:"Helvetica Neue",Arial,sans-serif!important}
+#stage .sign{line-height:1.3}

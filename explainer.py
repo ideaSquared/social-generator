@@ -33,6 +33,7 @@ import reel
 import render
 import scenes as script
 import voice
+import voiceover
 
 W, H, FPS = reel.W, reel.H, reel.FPS
 PAUSE = 0.16                # seconds between two sentences of a line
@@ -160,6 +161,7 @@ class Page:
     def captions(self, top, height, size=96):
         starts, k = self.starts, 0
         for words in chunks(self.say):
+            words = [voiceover.no_stops(w) for w in words]
             spans = ''
             for w in words:
                 spans += f'<span data-at="{starts[k]}">{html.escape(w)}</span> '
@@ -226,6 +228,7 @@ body,p,h1{{font-family:{s["font"]}}}
 .hook{{font-weight:700;line-height:1.34;text-wrap:balance}}
 .hook span{{background:{s["box"]};color:{s["box_text"]};padding:.04em .26em;border-radius:.16em;box-decoration-break:clone;-webkit-box-decoration-break:clone}}
 .scrim{{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.15) 0%,rgba(0,0,0,.2) 45%,rgba(0,0,0,.6) 68%,rgba(0,0,0,.35) 100%)}}
+.light{{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.08) 0%,rgba(0,0,0,0) 40%,rgba(0,0,0,.34) 66%,rgba(0,0,0,.1) 88%)}}
 .art svg{{display:block;width:100%;height:100%;overflow:visible}}
 .art svg>g{{transform-box:fill-box;transform-origin:center}}'''
 
@@ -252,6 +255,39 @@ def draw_art(page, brand, name, box, times):
         page.sounds.append((at, 'pop'))
         rules += f'.art svg>g:nth-of-type({i + 1}){{animation:pop .35s cubic-bezier(.2,1.3,.4,1) {at}s both}}'
     page.add(f'<style>{rules}</style><div class="art" style="position:absolute;--len:{page.length:.3f}s;{box}">{text}</div>')
+
+
+INK_AT = re.compile(r'data-(at|out)="(?:w(\d+))?([+-]?[\d.]+)?"')
+INK_CSS = f"""
+@font-face{{font-family:Pen;src:url({(Path(__file__).resolve().parent / 'live/fonts/gochi-hand-latin-400-normal.woff2').as_uri()})}}
+@keyframes ink{{from{{stroke-dashoffset:1;opacity:0}}1%{{opacity:1}}to{{stroke-dashoffset:0;opacity:1}}}}
+@keyframes write{{from{{clip-path:inset(-20% 100% -20% -5%)}}to{{clip-path:inset(-20% -5% -20% -5%)}}}}
+@keyframes gone{{to{{opacity:0;visibility:hidden}}}}
+@keyframes boil{{0%{{filter:url(#boil0)}}33.4%{{filter:url(#boil1)}}66.7%,to{{filter:url(#boil2)}}}}
+.ink{{position:absolute;inset:0;animation:boil .5s step-end infinite}}
+.ink path{{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 2;animation:ink var(--for,.3s) ease-in-out var(--at,0s) both}}
+.ink .pop{{transform-box:fill-box;transform-origin:center;animation:pop .3s cubic-bezier(.2,1.3,.4,1) var(--at) both}}
+.ink .pop path{{animation:none;stroke-dasharray:none}}
+.ink .part{{animation:gone .01s linear var(--out,99s) both}}
+.ink text{{font-family:Pen;text-anchor:middle;paint-order:stroke;stroke-linejoin:round;animation:write var(--for,.3s) linear var(--at,0s) both}}
+.ink .pop text{{animation:none}}"""
+
+
+def draw_ink(page, path):
+    """Marks drawn by hand over a clip: the svg beside it, 1080 x 1920. data-at="w3" draws a mark when word 3 is said (from 0), data-at="w3+.2"
+    a little later; data-out takes a <g class="part"> away again. The lines wobble a little all the time, as if drawn again for each frame."""
+    def when(m):
+        name, word, more = m.groups()
+        at = round(max(0.0, (page.starts[int(word)] if word else 0.0) + float(more or 0)), 3)
+        page.busy.append((at, at + (.45 if name == 'at' else 0)))
+        if name == 'at' and all(abs(at - t) > .12 for t, n in page.sounds if n == 'pen'):
+            page.sounds.append((at, 'pen'))
+        return f'style="--{name}:{at}s"'
+    text = INK_AT.sub(when, path.read_text(encoding='utf-8'))
+    page.busy += [(i / 6, i / 6) for i in range(math.ceil(page.length * 6))]
+    boil = ''.join(f'<filter id="boil{i}" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".014" numOctaves="2" seed="{i + 3}"/>'
+                   '<feDisplacementMap in="SourceGraphic" scale="11" xChannelSelector="R" yChannelSelector="G"/></filter>' for i in range(3))
+    page.add(f'<style>{INK_CSS}</style><svg width="0" height="0" style="position:absolute">{boil}</svg><div class="ink">{text}</div>')
 
 
 def label(part):
@@ -324,9 +360,11 @@ def draw(page, brand, scene, footage):
     """Fill the page for one scene of the draft."""
     k, kind, parts, e = LOOK[brand], scene['type'], scene['parts'], html.escape
     page.sounds.append((0.0, 'whoosh'))
-    if kind in ('stock', 'file'):
+    if kind in ('stock', 'file', 'ink'):
         if footage:                                 # else the search found nothing: captions on the brand's background
-            page.add('<div class="scrim"></div>')
+            page.add(f'<div class="{"light" if kind == "ink" else "scrim"}"></div>')
+        if kind == 'ink':
+            draw_ink(page, footage)
     elif kind == 'art':
         draw_art(page, brand, parts[0], 'left:140px;top:190px;width:800px;height:880px', [page.share(x) for x in (.25, .5, .72, .86)])
     elif kind == 'count':
@@ -367,17 +405,21 @@ def draw(page, brand, scene, footage):
     page.captions(1110, 400)
 
 
-def draw_hook(page, brand, art, footage):
+def draw_hook(page, brand, art, footage, ink=None):
     if footage:
-        page.add('<div class="scrim"></div>')
+        page.add(f'<div class="{"light" if ink else "scrim"}"></div>')
+    if ink:
+        draw_ink(page, ink)
     page.add(page.box(f'<p class="hook" style="font-size:{reel.hook_size(page.say)}px"><span>{html.escape(page.say)}</span></p>', 0.0, 'slam',
-                      'top:200px;height:540px' if art else 'top:430px;height:800px', 'mid', 0.22, 'thud'))
+                      'top:200px;height:540px' if art or ink else 'top:430px;height:800px', 'mid', 0.22, 'thud'))
     if art:
         draw_art(page, brand, art, 'left:150px;top:760px;width:740px;height:740px', [page.share(x) for x in (.35, .6, .8)])
 
 
-def draw_end(page, brand):
+def draw_end(page, brand, footage=False):
     k = LOOK[brand]
+    if footage:
+        page.add('<div class="light"></div>')
     size = render.pick(page.say, [(30, 120), (60, 100), (90, 84), (999, 68)])
     page.sounds.append((0.0, 'whoosh'))
     page.add(page.box(html.escape(page.say), 0.0, 'slam', f'top:330px;height:560px;line-height:1.14;color:#fff;font-size:{size}px', 'mid', sound='ding')
@@ -388,7 +430,7 @@ def draw_end(page, brand):
 # ---------------------------------------------------------------- sound
 def effect(name):
     """One short sound effect, made here (16-bit samples at voice.RATE). The same every time."""
-    length, peak = {'whoosh': (0.3, .16), 'pop': (0.09, .2), 'ding': (0.45, .16), 'thud': (0.2, .33)}[name]
+    length, peak = {'whoosh': (0.3, .16), 'pop': (0.09, .2), 'ding': (0.45, .16), 'thud': (0.2, .33), 'pen': (0.22, .1)}[name]
     rnd, out, low = random.Random(name), array.array('h'), 0.0
     for i in range(int(length * voice.RATE)):
         t = i / voice.RATE
@@ -396,6 +438,9 @@ def effect(name):
         if name == 'whoosh':
             low += (0.05 + 0.4 * p) * (rnd.uniform(-1, 1) - low)
             x = low * math.sin(math.pi * p) * 1.6
+        elif name == 'pen':                         # a felt tip on paper, there and back
+            x = (rnd.uniform(-1, 1) - low) * math.sin(math.pi * p) * (.35 + .65 * abs(math.sin(2 * math.pi * p * 1.5))) * .5
+            low += .5 * (rnd.uniform(-1, 1) - low)
         elif name == 'pop':
             x = math.sin(2 * math.pi * (700 * t - 2600 * t * t)) * (1 - p) ** 2
         elif name == 'ding':
@@ -501,7 +546,11 @@ def build(brand, key, d, folder, track=None, track_name=None, start=0.0, tempos=
 
 def cut(brand, key, d, plan, mp4, stills, limits, track, start, stock, warn, footnote_html, speak):
     """Make one video and its stills from these scenes. -> manifest fields."""
-    lines = [(d.get('visuals') or ['brand'])[0].lstrip('-• ')] + [f'{s["type"]}: {s["parts"][0]}' if s['type'] in ('stock', 'file') else 'brand' for s in plan]
+    given = [x.lstrip('-• ') for x in d.get('visuals') or []]
+    first, last = (given or ['brand'])[0], next((x for x in given[1:] if x.lower().startswith('end:')), 'brand')
+    hook_ink = first.lower().startswith('ink:')
+    lines = ([first] + [f'{s["type"]}: {s["parts"][0]}' if s['type'] in ('stock', 'file', 'ink') else 'brand' for s in plan] + [last])
+    lines = [re.sub('(?i)^(ink|end):', 'file:', x) for x in lines]
     hook_art = None
     if lines[0].lower().startswith('art:'):
         hook_art, lines[0] = lines[0][4:].strip(), 'brand'
@@ -528,11 +577,11 @@ def cut(brand, key, d, plan, mp4, stills, limits, track, start, stock, warn, foo
             pick = picks[i] if i < len(picks) else media.Picked()
             page, footage = Page(text, v, length, spoken[i][1] if spoken else None), pick.kind is not None
             if i == 0:
-                draw_hook(page, brand, hook_art, footage)
+                draw_hook(page, brand, hook_art, footage, pick.path.with_suffix('.svg') if hook_ink else None)
             elif i == len(said) - 1:
-                draw_end(page, brand)
+                draw_end(page, brand, footage)
             else:
-                draw(page, brand, plan[i - 1], footage)
+                draw(page, brand, plan[i - 1], pick.path.with_suffix('.svg') if plan[i - 1]['type'] == 'ink' and footage else footage)
             shot = reel.Scene('beat', text, length, pick)       # 'beat': reel.command drifts the background or plays the clip
             if not footage:
                 shot.background = bg

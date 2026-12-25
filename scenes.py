@@ -6,7 +6,7 @@ A line that starts with + instead of - is only in the longer TikTok cut.
 import re
 
 TYPES = {                       # type: (fewest parts, most parts) in "what is shown", split at ' > '
-    'stock': (1, 1), 'file': (1, 1), 'art': (1, 1), 'count': (1, 1),
+    'stock': (1, 1), 'file': (1, 1), 'ink': (1, 1), 'art': (1, 1), 'count': (1, 1),
     'myth': (2, 2), 'compare': (2, 2), 'steps': (2, 4), 'takeaway': (3, 5),
     'send': (3, 4), 'loop': (3, 4), 'timeline': (3, 5), 'stack': (2, 4),
 }

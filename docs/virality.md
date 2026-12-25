@@ -69,6 +69,7 @@ The video gets the click, the caption gets the comment. Put the engagement bait 
 
 ## Before you ship a draft
 
+- [ ] Does it pass `docs/marketing-rules.md`? Paid things show their price, and "free" shows its limits.
 - [ ] Could the hook be said to a stranger on the street and make them look up?
 - [ ] Does the video give something away only in the last beat?
 - [ ] Is every scene's picture something you can **see** (the `Visuals:` line says what), not a mood?

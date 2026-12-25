@@ -184,6 +184,36 @@ Rules that matter:
 `python uploads.py` sorts finished videos into `out/2-manual` and `out/3-uploaded`, and makes `out/index.html`: each video to upload,
 the platform it is for, and its words with copy buttons. See `docs/uploads.md`.
 
+## Drawing videos with your own voice
+
+Pictures that draw themselves while you talk, made from a design document (GDD) or a topic: one long video with
+subtitles, and shorts. Full notes: `docs/live.md`.
+
+1. **Write the session.** Give Claude the document and ask for a drawing video. It follows the `drawing-video` skill
+   (`.claude/skills/drawing-video/SKILL.md`) and writes one text file. To write it yourself, copy `live/sessions/example.md`.
+   This repo is public: keep a session that must stay private outside it, and give its path in place of its name.
+2. **Make the silent video and the script.** Save the document as text outside the repo first.
+
+   ```
+   python live.py my-game --video --doc gdd.txt --private words.txt
+   ```
+
+   It stops if words do not fit a picture or a word on your private list appears, and lists every number that is not
+   in the document. The silent mp4, the script and one image of every finished picture go in `out/live/my-game/video/`.
+3. **Record.** Watch the silent mp4, then read the script straight through into one file. A phone is fine. If you fluff
+   a line, say it again: the first try is cut. At each "Your turn", talk as long as you like.
+4. **Put your voice in.** Once: `pip install faster-whisper` (it downloads a 500 MB model the first time).
+
+   ```
+   python live.py my-game --voice recording.m4a
+   ```
+
+   The long video, the shorts and `.srt` subtitles go in the same folder. Read what it prints: lines it cut as
+   "said again", and lines you "never said".
+
+The Train has its own pictures and eight devlogs: `python live.py the-train 08 --video`, then
+`python live.py the-train 08 --voice recording.m4a` for the whole design in one long video.
+
 ## Extra assets
 
 These are made on their own, not from a draft. Each has its own notes in `docs/`.
