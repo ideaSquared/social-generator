@@ -179,6 +179,11 @@ Rules that matter:
 - "Footnote on asset" is optional. When present it appears small at the bottom of every frame.
 - Text sizes shrink automatically for long lines. For video: hook up to 10 words, up to 5 beats of up to 10 words each (the claims check warns past these).
 
+## Studio: everything on one page
+
+Double-click `Studio.cmd` (or run `python studio.py`) to review videos, copy their words, mark them as uploaded and see what is
+rendering. It runs on this computer only. See `docs/studio.md`.
+
 ## Uploading by hand
 
 `python uploads.py` sorts finished videos into `out/2-manual` and `out/3-uploaded`, and makes `out/index.html`: each video to upload,

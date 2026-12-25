@@ -70,6 +70,8 @@ If the tools are not there, give Alex the script to paste into the website, and 
 
 You cannot hear whether it is funny. Ask Alex to listen, and offer the other take.
 
+Alex may answer in Studio instead of in chat: read `out/1-review/<name>/review.json` (`docs/studio.md`).
+
 ## Before it goes out
 
 - `post.txt` says: turn on TikTok's AI-generated content label, and say that the take came from a paid plan.
