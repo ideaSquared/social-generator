@@ -8,6 +8,7 @@ description: Write, render and review text-on-screen video drafts (Hook / Beats 
 Make drafts people stop for, render them with real pictures, and put them in a review page. The theory is in
 `docs/virality.md` (read it first: hook shapes, beats, loop or next-step close, caption question, per-brand angles).
 `examples.csv` next to this file is the approved set of nine (3 per brand): copy its style, never its stories.
+`docs/marketing-rules.md` is the law and the advertising rules: a paid feature shows its price, "free" shows its limits. Follow it in every draft.
 
 ## 1. Write the drafts
 
@@ -59,6 +60,7 @@ Every batch moves through these folders in this order. Never make another folder
 | Approved | `out/archive/sent/<batch>/` | You move the whole folder, then package, send and run `python uploads.py` |
 | The user must upload it | `out/2-manual/<Platform>/<Brand>/` | `uploads.py`. Never copy files in by hand |
 | It is up | `out/3-uploaded/<Platform>/<Brand>/` | `uploads.py`, or the user drags it there |
+| It needs Alex's voice | `out/4-voiceover-needed/<nn>-<ID>-<name>/` | You: the video as `watch.mp4`, `script.txt`, and a row in its `README.md`. Remove the folder once the voice is in |
 
 - There is no working folder. `out/archive/sent/` is the scripts' copy: **never send the user there.** Before approval, link `out/1-review/<batch>/index.html`.
   After approval, link `out/index.html` (the upload page) and name the folder in `out/2-manual/`.
