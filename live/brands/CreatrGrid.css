@@ -1,0 +1,8 @@
+/* CreatrGrid: cool paper, brand violet with white words on it, pink handwriting, from its design system. */
+@font-face{font-family:Plain;font-weight:400;src:url(../../fonts/inter-latin-400-normal.woff2)}
+@font-face{font-family:Plain;font-weight:500;src:url(../../fonts/inter-latin-500-normal.woff2)}
+@font-face{font-family:Plain;font-weight:600;src:url(../../fonts/inter-latin-600-normal.woff2)}
+@font-face{font-family:Plain;font-weight:700;src:url(../../fonts/inter-latin-700-normal.woff2)}
+:root{--ice:#f8fafc;--snow:#fff;--ink:#0f172a;--steel:#475569;--frost:#cbd5e1;--lamp:#7c3aed;--on-lamp:#fff;--red:#dc2626;--biro:#ec4899}
+#stage{font-family:Plain}
+#stage h1,#stage .last,#stage .name,#stage .sign,#sub{font-family:Plain!important;font-weight:700;letter-spacing:-.02em}

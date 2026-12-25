@@ -7,7 +7,7 @@
 @font-face{font-family:Text;font-weight:500;src:url(fonts/barlow-latin-500-normal.woff2)}
 @font-face{font-family:Text;font-weight:600;src:url(fonts/barlow-latin-600-normal.woff2)}
 @font-face{font-family:Pen;src:url(fonts/gochi-hand-latin-400-normal.woff2)}
-:root{--ice:#dfe8eb;--snow:#f5f9fa;--ink:#15242e;--steel:#5a6f7b;--frost:#b3c3ca;--lamp:#f2a51d;--red:#cf3527;--biro:#2039b4}
+:root{--ice:#dfe8eb;--snow:#f5f9fa;--ink:#15242e;--steel:#5a6f7b;--frost:#b3c3ca;--lamp:#f2a51d;--on-lamp:#15242e;--red:#cf3527;--biro:#2039b4}
 *{box-sizing:border-box;margin:0;padding:0}
 #stage{position:absolute;overflow:hidden;background:var(--ice);color:var(--ink);font-family:Text;font-size:30px;line-height:1.3;transform-origin:0 0}
 #stage.wide{width:1920px;height:1080px}
@@ -26,3 +26,9 @@
 [data-step]{visibility:hidden}[data-step].on{visibility:visible}
 /* Said outright, not left to be inherited: Chrome can lose track of that on a word that has been animated, and never show it. */
 #stage:not(.blank)>:not([data-step])>.w,[data-step].on>.w{visibility:visible}
+.foot svg{height:46px;vertical-align:-12px;margin-right:16px}
+#stage.ending{background:var(--ink);color:#fff}
+.last{font-family:Sign;font-weight:700;font-size:130px;line-height:1.05;text-wrap:balance}
+#stage.tall .last{font-size:112px}
+.name{font-family:Sign;font-weight:700;font-size:64px;line-height:1}
+.name svg{height:92px;vertical-align:middle;margin-right:24px}

@@ -12,7 +12,10 @@ Four steps. Alex does two of them. How the files and commands work: `docs/live.m
 3. **Alex**: gives you the recording.
 4. **You**: put it in, check it, and hand over the long video and the shorts, with subtitles.
 
-The voice is always Alex's. Never generate one, not even to fill in a missing line.
+Muck In and every other Wellyboot Games video is in Alex's own voice. Never generate one for those, not even to fill in a missing line. Put them in
+`out/4-voiceover-needed/`, and use the `voiceover` skill once they are recorded. Every other brand uses its local voice (`VOICES` in `voice.py`), so steps 2 and 3 are yours: speak the script a sentence
+at a time with `voice.speak`, leave out the `>> Your turn` lines, and write the word times to `<name>-heard.json` so that `--voice` does not need
+faster-whisper.
 
 ## Keep it cheap
 
@@ -64,8 +67,15 @@ Ask only for the topic if it is missing. Write `live/sessions/<name>.md`, copyin
 - Each line is one thing drawn and one or two spoken sentences: first person, short, plain British English. About 2.5 words a second.
 - Shown words are a few words, not the sentence being said.
 - Each picture must make sense alone, because it may become a short.
-- Handwriting (`*`) is the aside or the punchline. One a picture at most.
+- Handwriting (`*`) is the aside or the punchline. One a picture at most. Point it at the line it is about: `* watch this -> Read`.
+- Put an icon on the cards when one fits what is said (`@eye`, `@bug`; the list is in `docs/live.md`): all the cards in a picture or none. Never a loose match.
+- When something is the wrong way and something the right way, mark them `@bad` and `@good`, and keep to it in every picture. Otherwise leave both out.
+- For software, show it: `code` types itself, `x` crosses a line out, and `photo:` puts rings on a screenshot. Check a screenshot for names, emails and keys first. Code must be real and correct, apart from the fault it is there to show.
+- A line is drawn on the word that names it. If it should be another word, put `^` in front of that one.
+- Write the words to paste as well: `title:`, `post:`, `tags:` and `hashtags:` at the top, and a `post:` under each `## `. End each on one easy question. Tell Alex they are drafts.
+- Put the brand at the top: `brand: ideaSquared`, `AdoptDontShop`, `CreatrGrid` or `Wellyboot Games`. Give a video an `end:`, a short question to the viewer.
 - For a long video, write 10 to 20 pictures with two or three sentences a line, and end most pictures with a `? question` only Alex can answer. That is where Alex talks off the script, and it is what makes it theirs. A short video needs one or none.
+- If it mentions one of our products, follow `docs/marketing-rules.md`: a paid feature has its price in the same picture and in its `post:`, and "free" has its limits.
 - Get facts and figures from a source, and tell Alex what it was. Never invent a story or an opinion for Alex: ask, or leave it out. `bars` need real numbers.
 
 Then:
@@ -75,6 +85,8 @@ python live.py <name> --video --doc <the document as text> --private <a list of 
 ```
 
 It stops and says what is wrong if a picture does not fit. Put those lines right, run it again, then look at the `.jpg` once. Check every number it lists.
+
+If Alex scribbled on the live page, add `--pen <the saved file>` to this and to `--voice`.
 
 Send Alex `<name>-wide-silent.mp4` and `<name>-script.txt`. Tell them: record it straight through, in one file. If a line goes wrong, stop and say it again; the first try is cut. The words can change, and the pace is theirs: the drawing follows the voice.
 
@@ -99,4 +111,4 @@ Look at `<name>-long.jpg` once before handing over.
 
 ## 3. Hand over
 
-Send the mp4s, and say what was cut and what was never said. The subtitles are already in the picture; the `.srt` files are for YouTube. Do not post anything.
+Each video has its cover and `post.txt` beside it. Send the mp4s, and say what was cut and what was never said. The subtitles are already in the picture; the `.srt` files are for YouTube. For ideaSquared, or if Alex wants a LinkedIn post, run `python live.py <name> --slides` too and send the PDF and its post words. Do not post anything.

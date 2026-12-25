@@ -9,6 +9,10 @@
   if (saved?.name in VISUALS) { ({name, shape, at} = saved); Object.assign(scribbles, saved.scribbles); }
   window.claude?.hot?.snapshot?.(() => ({name, shape, at, scribbles}));
 
+  const KEPT = 'pen:' + SHOW.id;                     // and on this computer: they are still there when the page is opened again
+  try { if (!saved) Object.assign(scribbles, JSON.parse(localStorage.getItem(KEPT) ?? '{}')); } catch {}
+  const remember = () => { try { localStorage.setItem(KEPT, JSON.stringify(scribbles)); } catch {} };
+
   const says = GROUPS.flatMap(g => g.says);         // [picture, first step, last step, words]
   const words_at = n => says.find(s => s[0] === name && s[1] <= n && n <= s[2])?.[3] ?? '';
   const mine = () => scribbles[name + shape] ??= [];
@@ -47,8 +51,15 @@
       else if (names.indexOf(name)) open_(names[names.indexOf(name) - 1], 99);
     },
     again() { if (at) ahead(); },
-    undo() { mine().pop(); status(); },
-    clear() { mine().length = 0; status(); },
+    undo() { mine().pop(); remember(); status(); },
+    clear() { mine().length = 0; remember(); status(); },
+    save() {
+      const pictures = {};
+      for (const n of names) for (const shape of ['wide', 'tall']) if (scribbles[n + shape]?.length)
+        (pictures[n] ??= {})[shape] = scribbles[n + shape].map(s => ({step: s.step ?? 99, secs: s.secs ?? 1, colour: s.colour, d: path(s.pts)}));
+      const a = Object.assign(document.createElement('a'), {download: SHOW.id + '-pen.json', href: URL.createObjectURL(new Blob([JSON.stringify({pictures})], {type: 'application/json'}))});
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    },
     turn() { shape = shape === 'wide' ? 'tall' : 'wide'; open_(name, at); },
     hide() {
       const bare = document.body.classList.toggle('bare');
@@ -57,7 +68,7 @@
     },
     full() { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); }
   };
-  const keys = {' ': 'next', ArrowRight: 'next', PageDown: 'next', ArrowLeft: 'back', PageUp: 'back', r: 'again', z: 'undo', c: 'clear', t: 'turn', h: 'hide', f: 'full'};
+  const keys = {' ': 'next', ArrowRight: 'next', PageDown: 'next', ArrowLeft: 'back', PageUp: 'back', r: 'again', z: 'undo', c: 'clear', s: 'save', t: 'turn', h: 'hide', f: 'full'};
 
   if (location.hash === '#still') document.body.className = 'still';
   else {
@@ -88,7 +99,7 @@
       }
       if (stroke) return;
       ink.setPointerCapture(e.pointerId);
-      stroke = {id: e.pointerId, colour, pts: [point(e)]}; stroke.el = line(stroke);
+      stroke = {id: e.pointerId, colour, pts: [point(e)], began: e.timeStamp}; stroke.el = line(stroke);
     });
     ink.addEventListener('pointermove', e => {
       if (e.pointerId !== stroke?.id) return;
@@ -99,11 +110,25 @@
     const up = e => {
       if (e.pointerType === 'touch') touches = Math.max(0, touches - 1);
       if (e.pointerId !== stroke?.id) return;
-      mine().push({colour: stroke.colour, pts: stroke.pts}); stroke = null; status();
+      mine().push({colour: stroke.colour, pts: stroke.pts, step: at, secs: +((e.timeStamp - stroke.began) / 1000).toFixed(2)}); stroke = null; remember(); status();
     };
     ink.addEventListener('pointerup', up); ink.addEventListener('pointercancel', up);
     addEventListener('resize', fit);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) $('pace').value = 'instant';
-    document.fonts.ready.then(() => open_(name, at));
+    const look = SHOW.watch && JSON.parse(sessionStorage.getItem('look') ?? 'null');      // --watch: the picture that changed, finished
+    if (look) { shape = look.shape; name = VISUALS[look.name] ? look.name : name; at = 99; }
+    document.fonts.ready.then(() => { open_(name, at); if (SHOW.watch) watch(); });
+    function watch() {
+      const wrong = say => { $('hint').textContent = say; $('hint').classList.toggle('on', !!say); };
+      const bad = faults_here(); wrong(bad.join('. '));
+      window.changed = ({stamp, picture, error}) => {
+        if (error) return wrong(error);
+        if (stamp !== SHOW.watch) { sessionStorage.setItem('look', JSON.stringify({name: picture || name, shape})); location.reload(); }
+        else wrong(bad.join('. '));
+      };
+      setInterval(() => { const s = Object.assign(document.createElement('script'), {src: 'changed.js?' + Date.now()}); s.onload = s.onerror = () => s.remove(); document.head.append(s); }, 700);
+    }
+    /** faults() measures the page at full size, so lay it out that way for a moment. */
+    function faults_here() { const was = stage.style.transform; stage.style.transform = 'none'; const out = faults(); stage.style.transform = was; return out; }
   }
 }

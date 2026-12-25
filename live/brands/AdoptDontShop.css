@@ -1,0 +1,11 @@
+/* AdoptDontShop: soft rose paper and teal, from its design system. The brand rose is the handwriting and the logo and never a card, because a
+   red card means "the wrong way". */
+@font-face{font-family:Round;font-weight:500;src:url(../../fonts/fredoka-latin-500-normal.woff2)}
+@font-face{font-family:Round;font-weight:600;src:url(../../fonts/fredoka-latin-600-normal.woff2)}
+@font-face{font-family:Round;font-weight:700;src:url(../../fonts/fredoka-latin-700-normal.woff2)}
+@font-face{font-family:Plain;font-weight:400;src:url(../../fonts/inter-latin-400-normal.woff2)}
+@font-face{font-family:Plain;font-weight:500;src:url(../../fonts/inter-latin-500-normal.woff2)}
+@font-face{font-family:Plain;font-weight:600;src:url(../../fonts/inter-latin-600-normal.woff2)}
+:root{--ice:#fff1f2;--snow:#fff;--ink:#0f172a;--steel:#334155;--frost:#fecdd3;--lamp:#14b8a6;--red:#b91c1c;--biro:#dc1a45}
+#stage{font-family:Plain}
+#stage h1,#stage .last,#stage .name,#stage .sign,#sub{font-family:Round!important;font-weight:600}
