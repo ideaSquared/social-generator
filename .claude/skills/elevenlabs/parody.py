@@ -105,6 +105,14 @@ class Video:
         on = self.score if on is None else on; i = int(round(at * SR)); x = x[:self.n - i]
         on[0, i:i + len(x)] += x * gain * np.sqrt(1 - pan); on[1, i:i + len(x)] += x * gain * np.sqrt(1 + pan)
 
+    def track(self, name, start=0, at=0, to=None, level=-20, stop=None):
+        """A real track in the joke's music: out/live/parodies/music/<name>/, or music/<name>.mp3. From `start` seconds into it, between `at` and `to` (the farm), at `level` dB. stop='wind' slows it down to nothing, like a tape."""
+        own = [f for f in (ROOT / 'out/live/parodies/music' / name).glob('**/*') if f.suffix in ('.mp3', '.ogg', '.wav')]; f = own[0] if own else ROOT / f'music/{name}.mp3'
+        long = (self.farm if to is None else to) - at; x = load(f, start, long + 1, 2); x = x[:, :int(long * SR)]
+        if stop == 'wind':
+            n = min(int(1.2 * SR), x.shape[1]); t = np.arange(n) / n; where = x.shape[1] - n + (t - t * t / 2) * n; x[:, -n:] = [np.interp(where, np.arange(x.shape[1]), c) * (1 - t) ** .5 for c in x]
+        x *= 10 ** (level / 20) / np.sqrt((x ** 2).mean()); k = int(.02 * SR); x[:, :k] *= np.linspace(0, 1, k); x[:, -k:] *= np.linspace(1, 0, k); i = int(round(at * SR)); x = x[:, :self.n - i]; self.score[:, i:i + x.shape[1]] += x
+
     def clip(self, name, kind): return (ROOT if name.startswith('out/') else PROMO) / f'{name}-{kind}.mp4'
 
     def make(self, cuts, lines, text, cover):
