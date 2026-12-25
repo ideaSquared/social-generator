@@ -227,6 +227,21 @@ class Art(unittest.TestCase):
             explainer.art_file('ideaSquared', 'no-such-thing')
 
 
+class Ink(unittest.TestCase):
+    def test_marks_are_drawn_when_their_word_is_said(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            svg = Path(tmp) / 'a.svg'
+            svg.write_text('<svg><g class="part" data-out="w2"><path data-at="w1+.2" d="M0 0L9 9"/></g><text data-at="0.5">hi</text></svg>', encoding='utf-8')
+            page = explainer.Page('one two three', 1.5, 2.0, [0.1, 0.4, 0.9])
+            explainer.draw_ink(page, svg)
+        body = ''.join(page.html)
+        self.assertIn('<path style="--at:0.6s"', body)
+        self.assertIn('style="--out:0.9s"', body)
+        self.assertIn('<text style="--at:0.5s"', body)
+        self.assertNotIn('data-at', body)
+        self.assertEqual([n for _, n in page.sounds], ['pen'])      # two marks close together make one sound
+
+
 class Sound(unittest.TestCase):
     def test_effects_repeat_exactly(self):
         for name in ('whoosh', 'pop', 'ding', 'thud'):

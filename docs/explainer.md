@@ -47,6 +47,7 @@ shown are split by ` > `, and ` = ` gives a part a coloured label.
 |---|---|---|
 | `stock` | A Pixabay clip or photo | a search |
 | `file` | Your own clip or photo from `media/<Brand>/` | a file name |
+| `ink` | Your own clip, with marks drawn over it by hand as the words are said: arrows, rings, notes. See below | a clip in `media/<Brand>/`, with a `.svg` of the same name beside it |
 | `art` | A drawing from `art/<Brand>/`, built up piece by piece | its name, without `.svg` |
 | `count` | A number counting up | `90% of the code` |
 | `myth` | MYTH, crossed out, then FACT | myth > fact |
@@ -92,3 +93,14 @@ For something no scene type can show, ask an agent for a custom moving scene: `/
 Drawings are kept in the repository and used again: drawing one costs something once, using it is free. To add one, save
 `art/<Brand>/<name>.svg` with `viewBox="0 0 900 900"`, no background, no text, and 3 to 5 top-level `<g>` groups. The first group
 shows at once, and the others pop in, in order.
+
+## Ink: hand-drawn marks over a clip
+
+The liveliest look for a game: real footage behind every line, cut to the words, with the joke or the point drawn on top.
+
+- `clip.svg` is 1080 x 1920, the whole picture. The spoken words sit at 1110 to 1510 down, so draw above that.
+- A `<path data-at="w3" pathLength="1" .../>` or `<text data-at="w3" ...>` is drawn when word 3 of the line is said, counting from 0. `w3+.2` is a little
+  later, and a plain number is seconds. `--for` on a group around it is how long it takes. The lines wobble by themselves.
+- `<g class="part" data-out="w8">` takes everything in it away again, for when the clip cuts. `<g class="pop" data-at="w5">` pops in whole: a speech bubble, a coin.
+- The clip must be at least as long as its line, or it freezes. One under 1.5 seconds longer plays from its start, so cuts inside it land on the words.
+- `Visuals:` can start with `- ink: hook.mp4`, and `- end: close.mp4` puts a clip behind the closing question.
