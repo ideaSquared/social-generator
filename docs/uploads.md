@@ -19,7 +19,7 @@ Everything you need is in `out/`. Open `out/index.html` to see what is left to u
 `PUBLISHER_IMPORT_KEY` (`docs/publisher.md`), and only reads.
 
 - Posted by the app: `3-uploaded`.
-- On TikTok, X or LinkedIn, which the app never posts (`BY_HAND` in `uploads.py`): `2-manual` straight away, even before you
+- On TikTok or X, which the app never posts (`BY_HAND` in `uploads.py`): `2-manual` straight away, even before you
   approve the post in the app. If you scheduled it on the platform itself and the app knows, it is in neither folder.
 - Anywhere else, in the app but not posted yet (scheduled, or waiting for approval): in neither folder, as the app will post
   it. The page still says so on the video's other cards.

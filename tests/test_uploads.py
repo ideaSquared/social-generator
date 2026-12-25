@@ -82,6 +82,11 @@ class Uploads(unittest.TestCase):
         self.run_it(variant('tiktok', 'published', '2099-01-02T18:00:00Z'))
         self.assertEqual(self.where('2-manual'), ['Instagram/AdoptDontShop/ADS-V01_Instagram', 'YouTube/AdoptDontShop/ADS-V01_YouTube'])     # scheduled on TikTok itself
 
+    def test_a_linkedin_post_waiting_for_approval_is_the_apps_to_post(self):
+        now = '2026-01-01T00:00:00Z'
+        found = uploads.statuses([{'key': 'ADS-V01', 'variants': [variant('linkedin', 'draft'), variant('tiktok', 'draft')]}], now)
+        self.assertEqual((found['ADS-V01', 'LinkedIn'][0], found['ADS-V01', 'TikTok'][0]), ('waiting', 'by hand'))
+
     def test_a_dragged_folder_stays_uploaded_wherever_it_lands(self):
         self.run_it()
         (self.out / '2-manual/YouTube/AdoptDontShop/ADS-V01_YouTube').rename(self.out / '3-uploaded/ADS-V01_YouTube')
