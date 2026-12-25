@@ -238,6 +238,18 @@ class Actor:
         for o in objs:
             if o.parent not in objs: o.parent = e
         e.parent = self.rig; e.parent_type = "BONE"; e.parent_bone = self.head; bpy.context.view_layer.update(); e.matrix_world = moved @ root @ put_on @ Matrix.Scale(size, 4); return e
+    def aim(self, bone, way):
+        """Points a bone this way, said as the actor sees it: -y is in front of them, x is their left (the picture's right when they face us)."""
+        bpy.context.view_layer.update(); b = self.rig.pose.bones[bone]; w = self.rig.matrix_world; m = w @ b.matrix; want = self.root.matrix_world.to_quaternion() @ V(way).normalized()
+        n = (w @ b.tail - w @ b.head).rotation_difference(want).to_matrix().to_4x4() @ m.to_3x3().to_4x4(); n.translation = m.translation; b.matrix = w.inverted() @ n
+    def sit(self, seat, k=1.0):
+        """Puts a person ON a seat, not in it: legs over the front, shins hanging clear of it. seat: the middle of the seat's front edge, at its top, in the world. Call it after play(), every frame.
+        k 1 sits, 0 stands (the legs only: move root yourself on the way up). Gives back where root is when they sit."""
+        size = self.root.scale.x; home = V(seat) + self.root.matrix_world.to_quaternion() @ V((0, .06 * size, -.4 * size))
+        if k == 1: self.root.location = home
+        for side, s in (("l", 1), ("r", -1)):
+            for bone, up, down in (("upperleg.", (0, 0, -1), (s * .08, -1, .02)), ("lowerleg.", (0, .05, -1), (0, -.35, -1)), ("foot.", (0, -1, -.75), (0, -1, -.35))): self.aim(bone + side, V(up).normalized().lerp(V(down).normalized(), k))
+        return home
     def face(self, **much):
         """face(sad=1), face(shocked=ease(t, 1, 1.15)): 0 to 1 each. People only. The game has no such faces: they are ours."""
         if not self.faces: self._faces()
@@ -329,6 +341,32 @@ def check(cam, name, t):
         if low < -.03: said.append(f"{-low * 100:.0f} cm INTO THE FLOOR")
         print(f"{name} {t:.2f}  {a.name}: across {l:.2f} to {r:.2f}, down {top:.2f} to {foot:.2f}, lowest point {low:.2f} m  {', '.join(said)}")
 
+def inside(name, t, deep=.035):
+    """Shouts when a part of somebody is inside a thing: legs in a sofa, a hand in a table. A cushion may give 3 cm. Open shapes (cloth, pictures) and actors in each other it cannot judge: look at the still."""
+    from mathutils.bvhtree import BVHTree
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); own = {o for a in _cast for o in a.new}; things = []
+    def worn(o):
+        while o:
+            if o in own: return True
+            o = o.parent
+    for o in bpy.context.scene.objects:
+        if o.type != "MESH" or o.hide_render or worn(o): continue
+        e = o.evaluated_get(dg); me = e.data; uses = {}
+        for p in me.polygons:
+            for k in p.edge_keys: uses[k] = uses.get(k, 0) + 1
+        if not uses or set(uses.values()) != {2}: continue
+        ps = [e.matrix_world @ v.co for v in me.vertices]; things.append((o, BVHTree.FromPolygons(ps, [p.vertices for p in me.polygons]), [min(p[i] for p in ps) for i in range(3)], [max(p[i] for p in ps) for i in range(3)], e.matrix_world.determinant() < 0))
+    for a in _cast:
+        for o in a.new:
+            if o.type != "MESH" or o.hide_render: continue
+            e = o.evaluated_get(dg); ps = [e.matrix_world @ v.co for v in list(e.data.vertices)[::3]]
+            for thing, tree, lo, hi, flipped in things:
+                near = [p for p in ps if all(lo[i] < p[i] < hi[i] for i in range(3))]; depth = []
+                for p in near:
+                    at, normal, *_ = tree.find_nearest(p); d = (at - p).dot(normal) * (-1 if flipped else 1)
+                    if d > deep: depth.append(d)
+                if len(depth) > .03 * len(ps): print(f"{name} {t:.2f}  INSIDE: {100 * len(depth) // len(ps)}% of {o.name} is in the {thing.name.split('.')[0]} ({thing.active_material.name if thing.active_material else 'no material'}) at {', '.join(f'{x:.2f}' for x in thing.matrix_world.translation)}, up to {max(depth) * 100:.0f} cm deep")
+
 def film(file, shots, build, exposure=.75, samples=48):
     """build(name) makes the scene of one shot and returns frame(t), which sets everything as it is t seconds in."""
     here = Path(file).resolve().parent; a = sys.argv[sys.argv.index("--") + 1:]; todo = list(shots) if a[0] == "all" else a[0].split(","); stills = [float(x) for x in a[1].split(",")] if len(a) > 1 else None
@@ -352,8 +390,9 @@ def film(file, shots, build, exposure=.75, samples=48):
             to = out / (f"{name}-{t:.2f}.png" if stills else f"{i:04d}.jpg")
             if not stills and to.exists() and to.stat().st_size and (out / f"{i + 1:04d}.jpg").exists(): continue             # made before it was stopped
             if os.environ.get("RENDER_PROGRESS"): Path(os.environ["RENDER_PROGRESS"]).write_text(f"{i} {n} {name}")          # for the window of the render queue
-            t = min(t, shot.length); frame(t); shot.camera(cam, t); r.filepath = str(to); bpy.ops.render.render(write_still=True); done += 1
-            if stills: check(cam, name, t)
+            t = min(t, shot.length); frame(t); shot.camera(cam, t); r.filepath = str(to); done += 1
+            if stills: check(cam, name, t); inside(name, t)
+            if len(a) < 3: bpy.ops.render.render(write_still=True)          # a third word, 'check', only checks: a few seconds a shot, no picture
             if done == 20 and not stills: print(f"{name}: {(time.time() - began) / 20:.2f} s a frame, {n - i} to go", flush=True)
         if not stills:
             clip = here / f"clips/{name}-tall.mp4"; subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", str(out / "%04d.jpg"), "-c:v", "h264_nvenc", "-preset", "p6", "-cq", "15", "-b:v", "0", "-pix_fmt", "yuv420p", str(clip)], check=True)

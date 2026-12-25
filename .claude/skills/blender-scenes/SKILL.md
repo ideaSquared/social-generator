@@ -16,7 +16,8 @@ Blender is for sets and gags. **Anything that shows the game itself is filmed in
 3. Copy `example.py` to `out/1-review/<name>/set.py`. Write `SHOTS` and `build`.
 4. **Stills**, at the times that matter (before, during and after each move):
    `sh .claude/skills/blender-scenes/film.sh out/1-review/<name>/set.py two,reg 0,1.3,1.6`
-   It prints where each actor is in the picture and shouts about a cut-off head or feet in the floor. Then open the stills **full size** and look. Numbers do not see an ugly pose.
+   It prints where each actor is in the picture and shouts about a cut-off head, feet in the floor, and **INSIDE**: a part of somebody that is in the furniture. Fix every INSIDE that is not meant (standing in mud is).
+   With `check` after the times it only checks: a few seconds a shot, no pictures. Then open the stills **full size** and look. Numbers do not see an ugly pose.
 5. **Clips**, in the background: the same command with `all` and no times. They land in `clips/<shot>-tall.mp4`, ready for `CUTS` in `build.py`. For a parody, `make.py` in the `elevenlabs` skill does this, the build and the checks together. It carries on where it stopped, and starts again if a script has changed.
 6. Watch the frames around every move in the finished clip, not only the stills.
 
@@ -31,6 +32,7 @@ Tell Alex how long it will take: about 1 second a frame, so a 20 second video is
 | Things | `box`, `rod`, `ball`, `words`, `picture` (a sign or photo drawn with Pillow), `drape` (a table skirt too) |
 | Somebody | `Actor("Cow", (x, y, 0), turn)`, or `"Farmhand"`, `"FarmerBeard"`, `"Hen"`... Then in `frame(t)`: `play("Idle", t)`, `turn(yaw, tilt, nod)`, `face(sad=1)` |
 | A hat on a person | `actor.hat([objects])`. Never `wear()`: see "Hats" |
+| Somebody sitting | `actor.sit((x, y, z))` after `play()`, every frame: the middle of the seat's front edge, at its top. See "Sitting" |
 | A bell, a tag, a headset, a hat on an animal | `actor.wear([objects], where, ...)`, after posing them |
 | Fur | `play = fur(at, r, m, seconds, mouth, puffs)`, then `play(t)`. Real hair physics (Hair Dynamics, Blender 5.2 and later), about 20 s to work out per shot. It hangs still and moves only for a cause: `puffs=[(when, strength, seconds)]`, .1 a whisper, .3 a strong breath, put on the words. No puff in a shot where nobody speaks into it: Alex noticed at once. Never sway fur, cloth or hair with a sine wave: it looks like jelly |
 | Faces | `sad`, `shocked`, `smug`, `suspicious`, `bliss` (eyes shut), 0 to 1. They can grow: `face(sad=ease(t, 1.6, 1.8))`. People only. Beards hide the mouth, so let the brows and the head do it |
@@ -58,6 +60,15 @@ People have big hair, wider than their skull. A hat put on top of it sits there 
 - Look at a still from the front **and** one with the head turned or bowed. No hair through the hat, no gap under the rim, both eyes and brows showing (a peak may hide a bit of one), peak at the front, and the whole hat in the picture: a brim is wider than the head, so give the `Shot` box room.
 - Glasses, headsets and masks are not hats: they go on with `wear()`, over the hair, and need the same two stills.
 
+## Sitting
+
+Two farmers sat with their legs in the sofa, and Alex saw it at once (25 Dec 2026): the seat height had been a guess. Their legs are short, about .4 from the seat to the hip on somebody of size 1, so their feet hang clear of the floor. That is right for them.
+
+- `who.sit((x, front edge y, seat top z))` puts them on the seat with their shins in front of it. Never sink the root by hand until it looks right.
+- Getting up: `home = who.sit(seat, 1 - up)` bends only the legs. Move `root` yourself, from `home` to where they stand.
+- They sit higher than you expect: check the `Shot` box, and what hangs on the wall behind their heads.
+- INSIDE cannot judge cloth, pictures, or two actors in each other. Look at the still for those.
+
 ## Making it funny
 
 - **Hold still, then move.** The still moment before is the joke. One thing moves at a time.
@@ -79,6 +90,7 @@ People have big hair, wider than their skull. A hat put on top of it sits there 
 | Something worn was inside the body | Measure in the world, not from the actor's feet, and look at the still |
 | A piece has the wrong place or size | Call `bpy.context.view_layer.update()` before reading where anything is |
 | A thing fixed to a bone jumps away | Blender fixes to the bone's far end. `wear()` handles it |
+| Legs are in the sofa | The seat height was a guess. Use `sit()`, and read INSIDE in what the stills print |
 | A hat sits on the hair like a lid | It was put on with `wear()`. Use `hat()` |
 | Two flat things flicker | They lie in the same plane. Move one 2 mm |
 | Light comes through a wall | It is too thin. 10 cm or more |
