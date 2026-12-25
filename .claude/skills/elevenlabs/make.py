@@ -8,10 +8,10 @@ import ast, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'voice.py').is_file()); SKILLS = ROOT / '.claude/skills'; QUEUE = Path.home() / '.claude/tools/render.py'
+ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'voice.py').is_file()); SKILLS = ROOT / '.claude/skills'; QUEUE = ROOT.parents[1] / 'tools/render-queue/render.py'
 def sh(*cmd): return subprocess.run([str(c) for c in cmd], cwd=ROOT, capture_output=True, text=True, encoding='utf8', errors='replace', env={**os.environ, 'PYTHONUTF8': '1'})
 def queued(name, minutes, *cmd):
-    if not QUEUE.is_file(): return sh(*cmd)
+    if not QUEUE.is_file(): print('no render queue on this PC, running straight away:', name, flush=True); return sh(*cmd)
     return sh(sys.executable, QUEUE, '-n', name, '-m', round(minutes, 1), *cmd)
 def stop(why, r): print(f'{why}\n{(r.stdout + r.stderr)[-1500:]}'); sys.exit(1)
 
