@@ -64,6 +64,7 @@ Every batch moves through these folders in this order. Never make another folder
 
 - There is no working folder. `out/archive/sent/` is the scripts' copy: **never send the user there.** Before approval, link `out/1-review/<batch>/index.html`.
   After approval, link `out/index.html` (the upload page) and name the folder in `out/2-manual/`.
+- The user may answer in Studio (`docs/studio.md`) instead of in chat: look for `out/1-review/<batch>/review.json`. It counts only while the video is older than the file.
 - Do not move a batch out of `1-review` before the user says yes, and do not leave it there after.
 - After `uploads.py`, check the result: every video the user must upload is in `2-manual`. TikTok, X and
   LinkedIn are always by hand, so they are there straight away. One the app will post itself is in neither folder.

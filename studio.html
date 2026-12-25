@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Studio</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face{font-family:Barlow;font-weight:400;src:url(/fonts/barlow-latin-400-normal.woff2)}
+@font-face{font-family:Barlow;font-weight:600;src:url(/fonts/barlow-latin-600-normal.woff2)}
+@font-face{font-family:"Barlow Condensed";font-weight:600;src:url(/fonts/barlow-condensed-latin-600-normal.woff2)}
+/* A light table: cool lit glass, film frames, and a grease pencil for your choices */
+:root{color-scheme:light dark;--glass:light-dark(#e6edf0,#1d2830);--sheet:light-dark(#f8fbfc,#27343d);--film:#17212b;--ink:light-dark(#17212b,#e8eff2);--soft:light-dark(#4c5d69,#a9bac4);--line:light-dark(#b9c8d0,#445662);--act:light-dark(#1b4f9c,#9cc4ff);--on-act:light-dark(#fff,#10203a);--yes:#ffd429;--no:#ff5a4d;--warn:light-dark(#a3271c,#ff9d93)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--glass);color:var(--ink);font:400 1rem/1.5 Barlow,system-ui,sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:600;line-height:1.15;margin:0}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+a{color:var(--act)}
+
+.top{position:sticky;top:0;z-index:2;background:var(--glass);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;padding:10px 24px}
+.top h1{font-size:1.5rem}
+.tabs{display:flex;flex-wrap:wrap;gap:4px}
+.tabs button{border:0;background:none;padding:8px 14px;border-radius:4px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--film);color:#fff}
+.tabs b{margin-left:4px;font-variant-numeric:tabular-nums}
+.top input{margin-left:auto;width:min(240px,100%);padding:7px 10px;border:1px solid var(--line);border-radius:4px;background:var(--sheet)}
+
+main{display:grid;grid-template-columns:minmax(280px,5fr) minmax(0,8fr);gap:32px;padding:24px;align-items:start}
+.sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:18px 12px;align-items:start}
+.frame{border:0;background:none;padding:0;text-align:left;cursor:pointer;min-width:0}
+.pic{position:relative;display:block;aspect-ratio:9/16;background:var(--film);border:4px solid var(--film);border-radius:3px}
+.pic img,.pic video{width:100%;height:100%;object-fit:cover;display:block}
+.frame[aria-pressed=true] .pic{outline:4px solid var(--act);outline-offset:2px}
+.pic svg{position:absolute;inset:-5%;width:110%;height:110%;fill:none;stroke-width:5;stroke-linecap:round;pointer-events:none}
+.pic .yes{stroke:var(--yes)}.pic .no{stroke:var(--no)}
+.frame .name{display:block;margin-top:8px;font-size:.9rem;line-height:1.3;overflow-wrap:anywhere}
+.frame .tag{display:block;font-size:.85rem;color:var(--soft)}
+.frame .tag.hot{color:var(--warn);font-weight:600}
+.making{margin-top:28px;color:var(--soft)}
+.making p{margin:6px 0 0}
+summary{cursor:pointer}
+
+.view{position:sticky;top:76px;display:grid;grid-template-columns:minmax(200px,340px) minmax(0,1fr);gap:28px;max-height:calc(100vh - 96px);overflow:auto;padding:4px}
+.view>video,.view>.none{width:100%;max-height:calc(100vh - 120px);background:var(--film);border-radius:3px;position:sticky;top:0}
+.view>.none{color:#fff;padding:24px;aspect-ratio:9/16;display:grid;place-items:center;text-align:center}
+.view h2{font-size:1.9rem;overflow-wrap:anywhere}
+.view h3{font-size:1.3rem}
+.sub{color:var(--soft);margin:4px 0 16px}
+.choice{background:var(--sheet);border-radius:4px;padding:16px;margin-bottom:20px}
+.choice label{font-weight:600}
+textarea{display:block;width:100%;min-height:76px;margin:6px 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:4px;background:var(--glass);resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{border:1px solid var(--act);color:var(--act);background:none;border-radius:4px;padding:7px 14px;cursor:pointer;font-weight:600}
+.btn.main{background:var(--act);color:var(--on-act)}
+.btn:disabled{opacity:.55;cursor:default}
+.said{margin:0 0 12px;font-weight:600}
+.group{border-top:1px solid var(--line);padding:14px 0 18px}
+.group>.row{justify-content:space-between}
+.field{margin-top:10px}
+.field .row{justify-content:space-between}
+.field .btn{padding:2px 10px;font-weight:400}
+.field pre,.check{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:4px 0 0;max-width:75ch}
+.field pre{background:var(--sheet);border-radius:4px;padding:8px 10px;max-height:320px;overflow:auto}
+.check{margin-bottom:0}
+.view details{margin-bottom:16px}
+
+.empty{grid-column:1/-1;max-width:60ch;padding:32px 0}
+.wide{grid-column:1/-1;overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin-top:16px}
+th,td{text-align:left;vertical-align:top;padding:8px 16px 8px 0;border-top:1px solid var(--line)}
+th{font-weight:600}
+td .btn{padding:1px 8px;font-weight:400;font-size:.9rem;margin-left:6px}
+td li{margin-bottom:4px}td ul{list-style:none;margin:0;padding:0}
+.jobs{list-style:none;padding:0;margin:16px 0 0;max-width:80ch}
+.jobs li{padding:7px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.jobs .head{border:0;padding-top:18px;font:600 1.3rem "Barlow Condensed",Barlow,sans-serif}
+.jobs .run{font-weight:600}.jobs .bad{color:var(--warn)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:min(640px,92vw);background:var(--film);color:#fff;padding:12px 18px;border-radius:4px;z-index:3;display:flex;gap:16px;align-items:center;white-space:pre-wrap}
+#toast button{background:none;border:0;color:var(--yes);font-weight:600;cursor:pointer;padding:0}
+@media(max-width:1100px){main{grid-template-columns:minmax(0,1fr)}.view{position:static;max-height:none;overflow:visible;order:-1}}
+@media(max-width:640px){main,.top{padding-inline:14px}.view{grid-template-columns:minmax(0,1fr)}.view>video,.view>.none{position:static;max-height:70vh}.top input{margin-left:0;width:100%}}
+</style>
+<header class="top"><h1>Studio</h1><nav class="tabs" aria-label="Stage"></nav><input id="find" type="search" placeholder="Find a video" aria-label="Find a video"></header>
+<main><p class="empty">Looking through your videos</p></main>
+<div id="toast" role="status" hidden></div>
+<script>
+const $ = (s, r = document) => r.querySelector(s)
+const TABS = [['review', 'Review'], ['voice', 'Needs your voice'], ['upload', 'Upload'], ['uploaded', 'Uploaded'], ['rendering', 'Rendering']]
+const YES = '<svg class="yes" viewBox="0 0 100 178" preserveAspectRatio="none" aria-hidden="true"><path d="M58 9C20 6 7 42 8 92c1 46 16 78 45 77 30-1 41-40 39-86C90 38 76 8 44 14"/></svg>'
+const NO = '<svg class="no" viewBox="0 0 100 178" preserveAspectRatio="none" aria-hidden="true"><path d="M14 22c22 40 48 92 74 134M87 20C62 64 38 108 12 158"/></svg>'
+let data, jobs = [], tab = 'review', picked = {}, drafts = {}, shown = '', toastTimer
+
+// el('p', {class: 'x'}, 'text', child): text is never read as HTML
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag)
+  for (const [k, v] of Object.entries(props)) k.startsWith('on') ? n.addEventListener(k.slice(2), v) : v === true ? n.setAttribute(k, '') : v !== false && v != null && n.setAttribute(k, v)
+  n.append(...kids.flat().filter(k => k != null && k !== false && k !== ''))
+  return n
+}
+const file = (rel, v) => '/files/' + rel.split('/').map(encodeURIComponent).join('/') + (v ? '?v=' + v : '')
+const day = iso => iso ? new Date(iso.slice(0, 10) + 'T12:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}) : ''
+const today = () => new Date().toLocaleDateString('sv')
+const waiting = i => i.stage !== 'review' || !i.decision
+
+function toast(text, undo) {
+  const t = $('#toast')
+  t.replaceChildren(el('span', {}, text), undo ? el('button', {type: 'button', onclick: () => { t.hidden = true; undo() }}, 'Undo') : '')
+  t.hidden = false
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => t.hidden = true, 8000)
+}
+async function act(what, ask, done, undo) {
+  try {
+    const r = await fetch('/api/' + what, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(ask)})
+    const said = await r.json()
+    if (!r.ok) { toast(said.error); await load(); return false }
+    if (done || said.said) toast(done || said.said, undo)
+    await load()
+    return true
+  } catch { toast('Studio is not running. Open Studio.cmd again, then try once more'); return false }
+}
+async function load() {
+  try {
+    const fresh = await (await fetch('/api/state')).json()
+    if (JSON.stringify(fresh) !== JSON.stringify(data)) { data = fresh; draw() }
+  } catch { toast('Studio is not running. Open Studio.cmd again') }
+}
+async function loadJobs() {
+  try { jobs = await (await fetch('/api/rendering')).json(); drawTabs(); if (tab === 'rendering') draw() } catch {}
+}
+
+function drawTabs() {
+  if (!data) return
+  const count = {rendering: jobs.filter(l => /^  (Running|Waiting)/.test(l)).length}
+  for (const [k] of TABS.slice(0, 4)) count[k] = k === 'uploaded' ? rows().length : data.items.filter(i => i.stage === k && waiting(i)).length
+  const had = document.activeElement?.dataset?.tab
+  $('.tabs').replaceChildren(...TABS.map(([k, name]) => el('button', {type: 'button', 'data-tab': k, 'aria-pressed': String(tab === k), onclick: () => { tab = k; draw() }}, name, el('b', {}, String(count[k])))))
+  if (had) $(`[data-tab=${had}]`).focus()
+}
+const matches = text => text.toLowerCase().includes($('#find').value.trim().toLowerCase())
+const list = () => {
+  const l = data.items.filter(i => i.stage === tab && matches([i.id, i.title, i.brand].join(' ')))
+  if (tab === 'review') l.sort((a, b) => waiting(b) - waiting(a))
+  if (tab === 'upload') l.sort((a, b) => (a.from > today()) - (b.from > today()) || (a.by || '9').localeCompare(b.by || '9'))
+  return l
+}
+
+function tag(i) {
+  if (i.remade) return ['Made again', true]
+  if (i.decision === 'changes') return ['Changes asked for']
+  if (i.stage === 'upload' && i.kind === 'review') return [`${i.groups.filter(g => g.uploaded).length} of ${i.groups.length} uploaded`]
+  if (i.by) return i.by < today() ? [`Too late, was for ${day(i.by)}`, true] : [`${i.platform}, by ${day(i.by)}`, true]
+  if (i.from > today()) return [`${i.platform}, wait until ${day(i.from)}`]
+  if (i.kind === 'packaged') return [i.platform]
+  if (i.stage === 'review' && !i.cover && i.video) return ['No cover yet, may still be building']
+  return ['']
+}
+function frame(i, on) {
+  const [text, hot] = tag(i)
+  const pic = el('span', {class: 'pic'}, i.cover ? el('img', {src: file(i.cover, i.stamp), alt: '', loading: 'lazy'}) : i.video ? el('video', {src: file(i.video, i.stamp) + '#t=1', preload: 'metadata', muted: true, tabindex: '-1'}) : '')
+  if (i.decision) pic.insertAdjacentHTML('beforeend', i.decision === 'approved' ? YES : NO)
+  return el('button', {type: 'button', class: 'frame', 'data-id': i.id, 'aria-pressed': String(on), onclick: () => { picked[tab] = i.id; draw() }}, pic, el('span', {class: 'name'}, i.title), el('span', {class: 'tag' + (hot ? ' hot' : '')}, text))
+}
+
+function copyButton(label, text) {
+  return el('button', {type: 'button', class: 'btn', 'aria-label': 'Copy ' + label, onclick: async e => {
+    const b = e.currentTarget
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied' } catch { b.textContent = 'Select the text and press Ctrl+C' }
+    setTimeout(() => b.textContent = 'Copy', 1500)
+  }}, 'Copy')
+}
+const field = (where, f) => el('div', {class: 'field'}, el('div', {class: 'row'}, el('b', {}, f.label), copyButton(`${f.label}, ${where}`, f.text)), el('pre', {}, f.text))
+
+function decide(i, decision, note) {
+  const l = list(), next = l.slice(l.findIndex(x => x.id === i.id) + 1).find(x => waiting(x)) || l.find(x => x.id !== i.id && waiting(x))
+  const before = {id: i.id, decision: i.decision, note: i.note, stamp: i.stamp}
+  const words = {approved: `Approved ${i.title}`, changes: `Changes asked for on ${i.title}`, '': `${i.title} is back in review`}[decision]
+  act('decide', {id: i.id, decision, note, stamp: i.stamp}, words, () => act('decide', before)).then(ok => {
+    if (!ok) return
+    delete drafts[i.id]
+    if (decision && tab === 'review' && next) { picked.review = next.id; draw() }
+  })
+}
+function choice(i) {
+  if (i.stage === 'review') {
+    const note = el('textarea', {id: 'note', oninput: e => drafts[i.id] = e.target.value})
+    note.value = drafts[i.id] ?? i.note
+    return el('div', {class: 'choice'},
+      i.remade ? el('p', {class: 'said'}, 'Made again since your last choice. Your note then is below.') : i.decision === 'changes' ? el('p', {class: 'said'}, 'You asked for changes. Claude reads your note from here.') : '',
+      el('label', {for: 'note'}, 'What should change?'), note,
+      el('div', {class: 'row'}, el('button', {type: 'button', class: 'btn main', onclick: () => decide(i, 'approved', '')}, 'Approve'), el('button', {type: 'button', class: 'btn', onclick: () => decide(i, 'changes', note.value)}, 'Ask for changes')))
+  }
+  if (i.stage === 'upload' && i.kind === 'review') return el('div', {class: 'choice'}, i.groups.length ? '' : el('p', {class: 'said'}, 'Approved. There are no words here to copy: tell Claude, who sends it to the app.'), el('button', {type: 'button', class: 'btn', onclick: () => decide(i, '', '')}, 'Move back to review'))
+  if (i.kind === 'voice') return el('p', {}, 'Watch the video, read the script aloud in one go, and save the recording in this folder. Then tell Claude.')
+}
+const setUp = (i, name, on) => {
+  const [what, ask] = i.kind === 'packaged' ? ['move', {id: i.id}] : ['tick', {id: i.id, platform: name}]
+  return act(what, {...ask, on}, `${on ? 'Marked as uploaded to' : 'No longer marked as uploaded to'} ${name}: ${i.title}`, () => act(what, {...ask, on: !on}))
+}
+function group(i, g) {
+  const box = el('section', {class: 'group'}, el('div', {class: 'row'}, el('h3', {}, g.name),
+    i.stage === 'upload' ? el('button', {type: 'button', class: 'btn' + (g.uploaded ? '' : ' main'), onclick: () => {
+      if (i.kind === 'packaged') { const v = $('.view video'); v?.removeAttribute('src'); v?.load() }
+      setUp(i, g.name, !g.uploaded)
+    }}, g.uploaded ? `Uploaded ${day(g.uploaded)}. Undo` : 'Mark as uploaded') : ''), g.fields.map(f => field(g.name, f)))
+  return box
+}
+function view(i) {
+  return el('section', {class: 'view', 'aria-label': i.title},
+    i.video ? el('video', {src: file(i.video, i.stamp), poster: i.cover ? file(i.cover, i.stamp) : null, controls: true, preload: 'metadata', playsinline: true}) : el('div', {class: 'none'}, i.gallery ? el('a', {href: file(i.gallery), target: '_blank'}, 'Open this batch') : 'No video in this folder'),
+    el('div', {}, el('h2', {}, i.title), el('p', {class: 'sub'}, [i.id !== i.title && i.id, i.brand].filter(Boolean).join(', ')), choice(i),
+      el('div', {class: 'row', style: 'margin-bottom:16px'}, el('button', {type: 'button', class: 'btn', onclick: () => act('show', {path: i.video || i.folder})}, 'Show in folder'), i.gallery && i.video ? el('a', {href: file(i.gallery), target: '_blank'}, 'Open the whole batch') : ''),
+      i.stage === 'upload' ? field(i.title, {label: 'Video file', text: i.path}) : '',
+      i.check ? el('details', {open: i.stage === 'upload'}, el('summary', {}, el('b', {}, 'Check first')), el('p', {class: 'check'}, i.check)) : '',
+      i.groups.map(g => group(i, g))))
+}
+
+function rows() {
+  const by = {}
+  for (const i of data.items.filter(i => i.stage === 'uploaded')) {
+    const r = by[i.video_id || i.id] ??= {id: i.video_id || i.id, brand: i.brand || '', title: i.title, up: []}
+    for (const g of i.groups) r.up.push({i, name: g.name, when: g.uploaded || i.posted})
+  }
+  return Object.values(by).filter(r => matches([r.id, r.title, r.brand].join(' ')))
+}
+function uploadedPage() {
+  const l = rows()
+  return el('div', {class: 'wide'}, el('h2', {}, 'Uploaded'), l.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Video', 'Brand', 'Where it is'].map(t => el('th', {scope: 'col'}, t)))),
+    el('tbody', {}, l.map(r => el('tr', {}, el('td', {}, r.up[0].i.video ? el('a', {href: file(r.up[0].i.video), target: '_blank'}, r.title) : r.title, el('div', {class: 'sub', style: 'margin:0'}, r.id)), el('td', {}, r.brand),
+      el('td', {}, el('ul', {}, r.up.map(u => el('li', {}, `${u.name}${u.when ? ', ' + day(u.when) : ''}`, u.i.posted ? '' : el('button', {type: 'button', class: 'btn', 'aria-label': `Move back to upload: ${r.title}, ${u.name}`, onclick: () => setUp(u.i, u.name, false)}, 'Move back to upload'))))))))) : el('p', {}, 'Nothing here yet.'))
+}
+function renderingPage() {
+  return el('div', {class: 'wide'}, el('h2', {}, 'Rendering'), jobs.length ? el('ul', {class: 'jobs'}, jobs.map(l => el('li', {class: /^\S.*:( free)?$/.test(l) ? 'head' : /^  Running/.test(l) ? 'run' : /^Failed/.test(l) ? 'bad' : ''}, l.trim()))) : el('p', {}, 'The render queue has nothing to say, or is not on this computer.'))
+}
+const EMPTY = {review: 'Nothing to review. New videos appear here when they are built.', voice: 'Nothing needs your voice.', upload: 'Nothing to upload. Approve a video in Review and it appears here.'}
+const refresh = () => el('p', {class: 'wide', style: 'margin:0'}, el('button', {type: 'button', class: 'btn', onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Asking social-publisher'; await act('refresh', {}); b.disabled = false; b.textContent = 'Check what the app has posted' }}, 'Check what the app has posted'), ' ', data.asked ? `Last checked ${new Date(data.asked).toLocaleString('en-GB', {dateStyle: 'medium', timeStyle: 'short'})}` : '')
+
+function draw() {
+  if (!data) return
+  drawTabs()
+  const main = $('main'), focus = document.activeElement
+  if (tab === 'uploaded' || tab === 'rendering') { shown = ''; return main.replaceChildren(...(tab === 'uploaded' ? [refresh(), uploadedPage()] : [renderingPage()])) }
+  const l = list(), now = l.find(i => i.id === picked[tab]) || l[0]
+  const making = tab === 'review' && data.making.length ? el('details', {class: 'making', open: $('.making')?.open}, el('summary', {}, `${data.making.length} still being made`), el('p', {}, data.making.join(', '))) : ''
+  const left = el('div', {class: 'left'}, l.length ? el('div', {class: 'sheet'}, l.map(i => frame(i, i === now))) : el('p', {class: 'empty'}, $('#find').value ? 'No video here matches that.' : EMPTY[tab]), making)
+  // Leave the open video and a half-written note alone unless something about that video changed
+  const is = now ? tab + JSON.stringify(now) : ''
+  const keep = is && is === shown && $('.view')
+  shown = is
+  if (keep) $('.left').replaceWith(left)
+  else main.replaceChildren(...[tab === 'upload' ? refresh() : '', left, now ? view(now) : ''].filter(Boolean))
+  if (focus?.dataset?.id) document.querySelector(`.frame[data-id="${CSS.escape(focus.dataset.id)}"]`)?.focus({preventScroll: true})
+}
+$('#find').addEventListener('input', draw)
+load(); loadJobs()
+setInterval(() => document.hidden || load(), 10000)
+setInterval(() => document.hidden || loadJobs(), 15000)
+</script>
+</html>

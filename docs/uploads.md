@@ -1,6 +1,6 @@
 # From a finished batch to uploaded
 
-Everything you need is in `out/`. Open `out/index.html` to see what is left to upload by hand.
+Everything you need is in `out/`, and `Studio.cmd` shows all of it on one page (`docs/studio.md`). Or open `out/index.html` to see what is left to upload by hand.
 
 | Where | What it is | What you do |
 |---|---|---|
