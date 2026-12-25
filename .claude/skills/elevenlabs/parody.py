@@ -8,7 +8,7 @@
 CUTS  (clip, from, to, how loud its own sound is, ffmpeg filter or ''). A clip is a path without -tall.mp4: from Builds/promo in the game repo, or out/ here.
 LINES (from, to in voice/take-N.mp3, when it is said, words). It prints OVERLAPS.
 TEXT  (start, end, style, small line, big line). What comes after a | is not shown yet, but has its place already. Never a full stop: taken out here.
-Styles: ad, farm, whisper, news, live, profile (a card from a dating app: small is the name). Needs numpy, scipy, Pillow, ffmpeg (nvenc)."""
+Styles: ad, farm, whisper, news, live, profile (a card from a dating app: small is the name). Needs numpy, scipy, Pillow, ffmpeg."""
 import subprocess, sys, wave
 from pathlib import Path
 import numpy as np
@@ -135,7 +135,7 @@ class Video:
                 p = self.here / f'text/{kind}-{k:02d}.png'; picture(kind, style, small, big).save(p); cmd += ['-i', str(p)]
                 g += f";[v{k}][{k + m + 1}:v]overlay=enable='gte(t,{a})*lt(t,{b})'[v{k + 1}]"
             g += f';[{m}:a]volume={up}dB,alimiter=limit=0.8:level=false:attack=2:release=60[a]'
-            subprocess.run(cmd + ['-filter_complex', g, '-map', f'[v{len(text)}]', '-map', '[a]', '-t', str(self.length), '-c:v', 'h264_nvenc', '-preset', 'p6', '-cq', '19', '-b:v', '0', '-pix_fmt', 'yuv420p',
+            subprocess.run(cmd + ['-filter_complex', g, '-map', f'[v{len(text)}]', '-map', '[a]', '-t', str(self.length), '-c:v', 'libx264', '-preset', 'fast', '-crf', '17', '-pix_fmt', 'yuv420p',
                                   '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', str(self.here / f'{self.name}-{kind}.mp4')], check=True)
         render('tall')
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(cover), '-i', str(self.here / f'{self.name}-tall.mp4'), '-frames:v', '1', '-q:v', '2', str(self.here / 'cover-tall.jpg')], check=True)

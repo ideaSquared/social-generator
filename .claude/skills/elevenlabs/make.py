@@ -2,7 +2,7 @@
 
     python .claude/skills/elevenlabs/make.py out/1-review/<name> [shot,shot]      run it in the background. Name shots to film them again; without names, those whose clip is missing or older than set.py
 
-Every shot and the build go through the PC's render queue one by one, so that other projects can go in between. Then it prints one report: words, loudness, flashes, overlaps, and a sheet of
+Every shot goes through the PC's render queue one by one, so that other projects can go in between. The build goes on the processor lane, beside the shots. Then it prints one report: words, loudness, flashes, overlaps, and a sheet of
 frames (sheet.jpg) for you to look at. Exits with 1 when something is wrong. A clip from Unity that is not there yet stops the build, not the filming."""
 import ast, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -10,9 +10,9 @@ from pathlib import Path
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'voice.py').is_file()); SKILLS = ROOT / '.claude/skills'; QUEUE = ROOT.parents[1] / 'tools/render-queue/render.py'
 def sh(*cmd): return subprocess.run([str(c) for c in cmd], cwd=ROOT, capture_output=True, text=True, encoding='utf8', errors='replace', env={**os.environ, 'PYTHONUTF8': '1'})
-def queued(name, minutes, *cmd):
+def queued(name, minutes, *cmd, lane=()):
     if not QUEUE.is_file(): print('no render queue on this PC, running straight away:', name, flush=True); return sh(*cmd)
-    return sh(sys.executable, QUEUE, '-n', name, '-m', round(minutes, 1), *cmd)
+    return sh(sys.executable, QUEUE, *lane, '-n', name, '-m', round(minutes, 1), *cmd)
 def stop(why, r): print(f'{why}\n{(r.stdout + r.stderr)[-1500:]}'); sys.exit(1)
 
 here = (ROOT / sys.argv[1]).resolve(); at = here.relative_to(ROOT).as_posix(); title = here.name.replace('-', ' ').capitalize(); again = sys.argv[2].split(',') if len(sys.argv) > 2 else None
@@ -24,7 +24,7 @@ if (here / 'set.py').is_file():
         r = queued(f'{title}, {name}', seconds + .3, 'sh', SKILLS / 'blender-scenes/film.sh', f'{at}/set.py', name)
         if r.returncode: stop(f'FILMING {name} WENT WRONG', r)
         print('filmed', name, flush=True)
-r = queued(f'{title}, build the video', .6, sys.executable, f'{at}/build.py'); video = here / f'{here.name}-tall.mp4'
+r = queued(f'{title}, build the video', .8, sys.executable, f'{at}/build.py', lane=['--cpu']); video = here / f'{here.name}-tall.mp4'
 if r.returncode: stop('THE BUILD WENT WRONG', r)
 wrong = ['words overlap'] if 'OVERLAPS' in r.stdout else []
 with ThreadPoolExecutor(4) as pool:
