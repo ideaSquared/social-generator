@@ -320,11 +320,19 @@ def main():
     ap.add_argument('--port', default=PORT, type=int)
     ap.add_argument('--no-browser', action='store_true')
     ap.add_argument('--notes', action='store_true', help='print the review answers that wait for Claude, and stop')
+    ap.add_argument('--start', action='store_true', help='open Studio with no window of its own, leave it running, and stop')
     a = ap.parse_args()
+    url = f'http://127.0.0.1:{a.port}'
+    if a.start:                          # if one is running already, the new one only opens the page
+        subprocess.Popen([sys.executable, __file__, '--out', a.out.resolve(), '--port', str(a.port), *(['--no-browser'] if a.no_browser else [])], cwd=ROOT,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        print(f'Studio is opening in the browser at {url}. Give the user that link in your first reply.')
     if a.notes:
         sys.stdout.reconfigure(encoding='utf-8')
-        return print(notes(a.out.resolve()), end='')
-    url = f'http://127.0.0.1:{a.port}'
+        print(notes(a.out.resolve()), end='')
+    if a.start or a.notes:
+        return
     try:
         server = Server(('127.0.0.1', a.port), handler(a.out.resolve()))
     except OSError:

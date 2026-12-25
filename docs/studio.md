@@ -28,12 +28,14 @@ Review never moves a folder, as a build may be working in it. Your answer is sav
   to Review with your old note beside it.
 - `uploaded` has the platforms you marked, by the names on the page.
 
-When a Claude session starts in this folder, a hook in `.claude/settings.json` runs `python studio.py --notes`, so Claude tells you
+When a Claude session starts in this folder, a hook in `.claude/settings.json` runs `python studio.py --start --notes`. It opens
+Studio in the browser, with no black window, and Claude gives you the link. Studio stays on when the session ends: to stop it, end
+the `python` that runs `studio.py` in Task Manager, or restart the PC. Claude also tells you
 which changes are waiting and asks before it starts. A session that is already open is not told: say "check my reviews".
 
 Marking a video from `out/2-manual/` as uploaded moves its folder to `out/3-uploaded/`, the same as dragging it.
 
 ## Settings
 
-`--out` for another output folder, `--port` for another port, `--no-browser`. `RENDER_QUEUE` is the path of `render.py` in the
+`--out` for another output folder, `--port` for another port, `--no-browser`, `--start` to leave it running with no window. `RENDER_QUEUE` is the path of `render.py` in the
 render queue, if it is not in `G:/ideasquared/tools/render-queue/`.
