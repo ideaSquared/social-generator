@@ -57,6 +57,9 @@ If the tools are not there, give Alex the script to paste into the website, and 
 1. Hear it: `.venv/Scripts/python.exe .claude/skills/voiceover/hear.py <folder>/voice/take-1.mp3` gives the words and times (it writes Bert as "Burt"). A tag read out loud, or a noise, means another take.
 2. Find the gaps: `ffmpeg -i take-1.mp3 -af silencedetect=noise=-38dB:d=0.25 -f null -`. Cut in the gaps, never inside a word.
 3. Put each line on its shot. The sound, text and rendering are in `parody.py` beside this file: a video's `build.py` is only its cuts, lines, text and music, and it prints any overlap. Copy `out/1-review/hens-on-strike/build.py`.
+   Music: a real track that fits the genre, with `v.track(...)` in `parody.py`, from a strong part of it, and our own hits on top (Alex, 25 Dec 2026: "sounds GREAT"). It stops dead,
+   or winds down (`stop='wind'`), where the joke turns back into the farm. Free licences only, preferably CC0; name the track in `post.txt`, with the full credit in every post if it is CC BY.
+   Not ElevenLabs music: its Starter plan is for individuals only (music terms of 9 October 2026).
 4. Set one level for the whole take. Levelling every line to the same loudness flattens the acting.
    **Film new shots for every video, and re-use clips as little as possible** (Alex, 25 Dec 2026). Never a shot from another parody. Custom sets and gags: Blender, with the game's own models. Anything that shows the game itself: filmed in-game, in Unity.
    Blender shots: the `blender-scenes` skill. Tall only: a short gets no wide version (Alex, 25 Dec 2026).
