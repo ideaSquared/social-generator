@@ -221,6 +221,23 @@ class Actor:
         for o in objs:
             if o.parent not in objs: o.parent = e
         bpy.context.view_layer.update(); m = e.matrix_world.copy(); e.parent = self.rig; e.parent_type = "BONE"; e.parent_bone = bone or self.head; bpy.context.view_layer.update(); e.matrix_world = m; return e
+    def hat(self, objs, size=.5, up=1.84, nod=-6, turn=0, back=0):
+        """A hat that fits a person: down over the skull, with the hair tucked in under it. size .5 suits the game's hats (theirs are 1 across the opening), up is where the rim is on somebody of size 1.
+        nod - tips it back. FlatCap and HardHat need turn=180, or the peak is at the back. objs: what to put on, its opening at 0, 0, 0."""
+        bpy.context.view_layer.update(); root = self.root.matrix_world.copy(); rig = self.rig.matrix_world.copy()
+        put_on = Matrix.Translation((0, back, up)) @ Matrix.Rotation(math.radians(nod), 4, "X") @ Matrix.Rotation(math.radians(turn), 4, "Z"); level = put_on.inverted(); skull, wide = V((0, -.03, 1.6)), V((.51, .53, .47))
+        for o in self.new:
+            part = o.name.split(".")[0].split("_")[-1]
+            if part == "HairTop": o.hide_render = o.hide_viewport = True
+            if part != "HairSides": continue
+            there = root.inverted() @ o.matrix_world; home = there.inverted()
+            for v in o.data.vertices:
+                p = there @ v.co; d = p - skull; far = V(d[i] / wide[i] for i in range(3)).length; most = 1.02 + 1.2 * max(0, -(level @ p).z - .02)
+                if far > most: v.co = home @ (skull + d * (most / far))
+        b = self.rig.pose.bones[self.head]; moved = rig @ b.matrix @ b.bone.matrix_local.inverted() @ rig.inverted(); e = empty()
+        for o in objs:
+            if o.parent not in objs: o.parent = e
+        e.parent = self.rig; e.parent_type = "BONE"; e.parent_bone = self.head; bpy.context.view_layer.update(); e.matrix_world = moved @ root @ put_on @ Matrix.Scale(size, 4); return e
     def face(self, **much):
         """face(sad=1), face(shocked=ease(t, 1, 1.15)): 0 to 1 each. People only. The game has no such faces: they are ours."""
         if not self.faces: self._faces()

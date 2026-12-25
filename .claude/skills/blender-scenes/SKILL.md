@@ -1,6 +1,6 @@
 ---
 name: blender-scenes
-description: Build and film a scene in Blender for a video - a set with real surfaces, the Muck In animals and people as actors with faces, lights, framing that leaves room for captions, and the finished clips. Use for a parody shot, a sketch, a gag, a set (press conference, news desk, courtroom, advert, kitchen), an evidence photo, a character reacting, or any custom shot that is not the game itself, even if nobody says "Blender". Not for making a new model (blender-models), a still pose for a thumbnail (pose-characters), or footage of the game (Unity).
+description: Build and film a scene in Blender for a video - a set with real surfaces, the Muck In animals and people as actors with faces, hats and other things they wear, lights, framing that leaves room for captions, and the finished clips. Use for a parody shot, a sketch, a gag, a set (press conference, news desk, courtroom, advert, kitchen), an evidence photo, a character reacting, or any custom shot that is not the game itself, even if nobody says "Blender". Not for making a new model (blender-models), a still pose for a thumbnail (pose-characters), or footage of the game (Unity).
 ---
 
 # Filming a scene in Blender
@@ -30,7 +30,8 @@ Tell Alex how long it will take: about 1 second a frame, so a 20 second video is
 | A surface | `look("oak")`. All of them are in `LOOKS`: add yours there. `plain()` is for small things only: paper, ink, brass |
 | Things | `box`, `rod`, `ball`, `words`, `picture` (a sign or photo drawn with Pillow), `drape` (a table skirt too) |
 | Somebody | `Actor("Cow", (x, y, 0), turn)`, or `"Farmhand"`, `"FarmerBeard"`, `"Hen"`... Then in `frame(t)`: `play("Idle", t)`, `turn(yaw, tilt, nod)`, `face(sad=1)` |
-| A hat, a bell, a tag | `actor.wear([objects], where, ...)`, after posing them |
+| A hat on a person | `actor.hat([objects])`. Never `wear()`: see "Hats" |
+| A bell, a tag, a headset, a hat on an animal | `actor.wear([objects], where, ...)`, after posing them |
 | Fur | `play = fur(at, r, m, seconds, mouth, puffs)`, then `play(t)`. Real hair physics (Hair Dynamics, Blender 5.2 and later), about 20 s to work out per shot. It hangs still and moves only for a cause: `puffs=[(when, strength, seconds)]`, .1 a whisper, .3 a strong breath, put on the words. No puff in a shot where nobody speaks into it: Alex noticed at once. Never sway fur, cloth or hair with a sine wave: it looks like jelly |
 | Faces | `sad`, `shocked`, `smug`, `suspicious`, `bliss` (eyes shut), 0 to 1. They can grow: `face(sad=ease(t, 1.6, 1.8))`. People only. Beards hide the mouth, so let the brows and the head do it |
 | An audience | `crowd([...])`, backs to the camera, low in the picture |
@@ -45,6 +46,17 @@ Tell Alex how long it will take: about 1 second a frame, so a 20 second video is
 - No fine threads or thin stripes: they shimmer as soon as the camera moves.
 - White paper is about .74, not 1, or the lamps burn it out. Black ink is rough, or it shines grey.
 - If a model or prop is missing, look for it in the game first (`B:/GameDev/game-muck-in/Assets/MuckIn/Art`, and `Tools/models/build_*.py` that made them). Then the `blender-models` skill. Soft things: the game's `cloth` skill. Hands and gestures: `pose-characters`, and the game's `posing` skill.
+
+## Hats
+
+People have big hair, wider than their skull. A hat put on top of it sits there like a lid, with hair out past the brim: Alex noticed in two finished videos (25 Dec 2026).
+`actor.hat([objects])` hides the hair on top, tucks the sides in under the hat, seats it on the skull and makes it follow the head.
+
+- **The game's hats** (`HATS`): `new, _ = scene._load(HATS / "BobbleHat.fbx"); who.hat(new)`. `FlatCap` and `HardHat` need `turn=180`, or the peak is at the back.
+- **Your own hat**: build it around 0, 0, 0 with the opening at z = 0, .5 to .54 from the middle to the inside of the band and at least .27 high inside, for somebody of size 1. Then `who.hat([parts], size=1)`.
+- `up` is how high the rim is: 1.84 is just above the brows. `nod` tips it: -6 is pushed back a little, 3 is low over the eyes, for a detective.
+- Look at a still from the front **and** one with the head turned or bowed. No hair through the hat, no gap under the rim, both eyes and brows showing (a peak may hide a bit of one), peak at the front, and the whole hat in the picture: a brim is wider than the head, so give the `Shot` box room.
+- Glasses, headsets and masks are not hats: they go on with `wear()`, over the hair, and need the same two stills.
 
 ## Making it funny
 
@@ -67,6 +79,7 @@ Tell Alex how long it will take: about 1 second a frame, so a 20 second video is
 | Something worn was inside the body | Measure in the world, not from the actor's feet, and look at the still |
 | A piece has the wrong place or size | Call `bpy.context.view_layer.update()` before reading where anything is |
 | A thing fixed to a bone jumps away | Blender fixes to the bone's far end. `wear()` handles it |
+| A hat sits on the hair like a lid | It was put on with `wear()`. Use `hat()` |
 | Two flat things flicker | They lie in the same plane. Move one 2 mm |
 | Light comes through a wall | It is too thin. 10 cm or more |
 | A check says all is well, and it is not | It measured nothing. Break something on purpose once and see that it shouts |
