@@ -24,6 +24,7 @@ class Studio(unittest.TestCase):
         self.rooster = self.out / '1-review/rooster'; self.rooster.mkdir(parents=True)
         (self.rooster / 'post.txt').write_text(POST, encoding='utf-8')
         self.video = self.rooster / 'rooster-tall.mp4'; self.video.write_bytes(bytes(range(256)) * 10)
+        (self.rooster / 'cover-tall.jpg').write_bytes(b'jpg')
         unfinished = self.out / '1-review/lost-dog'; unfinished.mkdir()
         (unfinished / 'post.txt').write_text(POST, encoding='utf-8')
         self.manual = self.out / '2-manual/TikTok/ideaSquared/ISQ-V01_TikTok'; self.manual.mkdir(parents=True)
@@ -56,7 +57,12 @@ class Studio(unittest.TestCase):
         i = self.item('rooster')
         self.assertEqual((i['stage'], i['title'], i['check']), ('review', 'Rooster. Pour homme.', 'Cover: cover-tall.jpg.'))
         self.assertEqual([g['name'] for g in i['groups']], ['TikTok', 'YouTube Shorts', 'Instagram and Facebook'])
-        self.assertEqual(json.loads(self.ask('GET', '/api/state')[1])['making'], ['lost-dog'])
+        self.assertEqual(json.loads(self.ask('GET', '/api/state')[1])['making'], [{'id': 'lost-dog', 'title': 'Rooster. Pour homme.', 'test': False}])
+
+    def test_a_test_build_with_no_cover_is_still_being_made(self):
+        (self.rooster / 'cover-tall.jpg').unlink()
+        s = json.loads(self.ask('GET', '/api/state')[1])
+        self.assertEqual(([(m['id'], m['test']) for m in s['making']], [i['id'] for i in s['items'] if i['stage'] == 'review']), ([('lost-dog', False), ('rooster', True)], []))
 
     def test_approve_then_upload_everywhere_moves_no_files(self):
         self.assertEqual(self.decide('approved'), 200)

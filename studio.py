@@ -68,8 +68,10 @@ def review_items(out):
     for folder in sorted(d for d in (out / REVIEW).glob('*') if d.is_dir()):
         check, groups = read_post(folder)
         seen = stamp(folder)
-        if not seen:
-            making += [folder.name] if groups else []
+        titles = [f['text'] for g in groups for f in g['fields'] if f['label'] == 'Title']
+        title = titles[0] if titles else folder.name
+        if not seen or groups and not cover(folder):         # a test build with stand-in shots has a video but no cover yet
+            making += [{'id': folder.name, 'title': title, 'test': bool(seen)}] if groups else []
             continue
         choice, gallery = read_choice(folder), folder / 'index.html'
         up = choice.get('uploaded', {})
@@ -78,8 +80,7 @@ def review_items(out):
         remade = bool(choice.get('decision')) and choice.get('stamp') != seen
         decision = '' if remade else choice.get('decision', '')
         stage = 'uploaded' if groups and all(g['uploaded'] for g in groups) else 'upload' if decision == 'approved' else 'review'
-        titles = [f['text'] for g in groups for f in g['fields'] if f['label'] == 'Title']
-        items.append({'kind': 'review', 'stage': stage, 'id': folder.name, 'title': titles[0] if titles else folder.name, 'folder': folder,
+        items.append({'kind': 'review', 'stage': stage, 'id': folder.name, 'title': title, 'folder': folder,
                       'video': main_video(folder), 'cover': cover(folder), 'gallery': gallery if gallery.is_file() else None, 'stamp': seen, 'check': check,
                       'groups': groups, 'decision': decision, 'note': choice.get('note', ''), 'remade': remade})
     return sorted(items, key=lambda i: -int(i['stamp'])), making

@@ -37,8 +37,6 @@ main{display:grid;grid-template-columns:minmax(280px,5fr) minmax(0,8fr);gap:32px
 .frame .name{display:block;margin-top:8px;font-size:.9rem;line-height:1.3;overflow-wrap:anywhere}
 .frame .tag{display:block;font-size:.85rem;color:var(--soft)}
 .frame .tag.hot{color:var(--warn);font-weight:600}
-.making{margin-top:28px;color:var(--soft)}
-.making p{margin:6px 0 0}
 summary{cursor:pointer}
 
 .view{position:sticky;top:76px;display:grid;grid-template-columns:minmax(200px,340px) minmax(0,1fr);gap:28px;max-height:calc(100vh - 96px);overflow:auto;padding:4px}
@@ -86,7 +84,7 @@ td li{margin-bottom:4px}td ul{list-style:none;margin:0;padding:0}
 <div id="toast" role="status" hidden></div>
 <script>
 const $ = (s, r = document) => r.querySelector(s)
-const TABS = [['review', 'Review'], ['voice', 'Needs your voice'], ['upload', 'Upload'], ['uploaded', 'Uploaded'], ['rendering', 'Rendering']]
+const TABS = [['build', 'In build'], ['review', 'Review'], ['voice', 'Needs your voice'], ['upload', 'Upload'], ['uploaded', 'Uploaded'], ['rendering', 'Rendering']]
 const YES = '<svg class="yes" viewBox="0 0 100 178" preserveAspectRatio="none" aria-hidden="true"><path d="M58 9C20 6 7 42 8 92c1 46 16 78 45 77 30-1 41-40 39-86C90 38 76 8 44 14"/></svg>'
 const NO = '<svg class="no" viewBox="0 0 100 178" preserveAspectRatio="none" aria-hidden="true"><path d="M14 22c22 40 48 92 74 134M87 20C62 64 38 108 12 158"/></svg>'
 let data, jobs = [], tab = 'review', picked = {}, drafts = {}, shown = '', toastTimer
@@ -127,13 +125,13 @@ async function load() {
   } catch { toast('Studio is not running. Open Studio.cmd again') }
 }
 async function loadJobs() {
-  try { jobs = await (await fetch('/api/rendering')).json(); drawTabs(); if (tab === 'rendering') draw() } catch {}
+  try { jobs = await (await fetch('/api/rendering')).json(); drawTabs(); if (tab === 'rendering' || tab === 'build') draw() } catch {}
 }
 
 function drawTabs() {
   if (!data) return
-  const count = {rendering: jobs.filter(l => /^  (Running|Waiting)/.test(l)).length}
-  for (const [k] of TABS.slice(0, 4)) count[k] = k === 'uploaded' ? rows().length : data.items.filter(i => i.stage === k && waiting(i)).length
+  const count = {build: data.making.length, rendering: jobs.filter(l => /^  (Running|Waiting)/.test(l)).length}
+  for (const [k] of TABS.slice(1, 5)) count[k] = k === 'uploaded' ? rows().length : data.items.filter(i => i.stage === k && waiting(i)).length
   const had = document.activeElement?.dataset?.tab
   $('.tabs').replaceChildren(...TABS.map(([k, name]) => el('button', {type: 'button', 'data-tab': k, 'aria-pressed': String(tab === k), onclick: () => { tab = k; draw() }}, name, el('b', {}, String(count[k])))))
   if (had) $(`[data-tab=${had}]`).focus()
@@ -153,7 +151,6 @@ function tag(i) {
   if (i.by) return i.by < today() ? [`Too late, was for ${day(i.by)}`, true] : [`${i.platform}, by ${day(i.by)}`, true]
   if (i.from > today()) return [`${i.platform}, wait until ${day(i.from)}`]
   if (i.kind === 'packaged') return [i.platform]
-  if (i.stage === 'review' && !i.cover && i.video) return ['No cover yet, may still be building']
   return ['']
 }
 function frame(i, on) {
@@ -233,17 +230,28 @@ function uploadedPage() {
 function renderingPage() {
   return el('div', {class: 'wide'}, el('h2', {}, 'Rendering'), jobs.length ? el('ul', {class: 'jobs'}, jobs.map(l => el('li', {class: /^\S.*:( free)?$/.test(l) ? 'head' : /^  Running/.test(l) ? 'run' : /^Failed/.test(l) ? 'bad' : ''}, l.trim()))) : el('p', {}, 'The render queue has nothing to say, or is not on this computer.'))
 }
-const EMPTY = {review: 'Nothing to review. New videos appear here when they are built.', voice: 'Nothing needs your voice.', upload: 'Nothing to upload. Approve a video in Review and it appears here.'}
+// The queue names a job "Villains lair, turn" for the shot turn of villains-lair
+function queued(id) {
+  const mine = jobs.filter(l => /^  (Running|Waiting)/.test(l) && l.toLowerCase().includes(` ${id.replaceAll('-', ' ')},`))
+  const now = mine.find(l => /^  Running/.test(l)), when = mine[0]?.match(/starts in about ([^)]+)\)/)
+  return now ? 'Rendering now' : when ? `In the render queue, starts in about ${when[1]}` : mine.length ? 'In the render queue' : 'Not in the render queue now'
+}
+function buildPage() {
+  const l = data.making.filter(m => matches(m.id + ' ' + m.title))
+  return el('div', {class: 'wide'}, el('h2', {}, 'In build'), el('p', {}, 'These move to Review by themselves when they are finished.'), l.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Video', 'So far', 'Next'].map(t => el('th', {scope: 'col'}, t)))),
+    el('tbody', {}, l.map(m => el('tr', {}, el('td', {}, m.title, el('div', {class: 'sub', style: 'margin:0'}, m.id)), el('td', {}, m.test ? 'Test build, shots missing' : 'No video yet'), el('td', {}, queued(m.id)))))) : el('p', {}, 'Nothing is being built.'))
+}
+const EMPTY = {review: 'Nothing to review. Videos appear here when they are finished: see In build.', voice: 'Nothing needs your voice.', upload: 'Nothing to upload. Approve a video in Review and it appears here.'}
 const refresh = () => el('p', {class: 'wide', style: 'margin:0'}, el('button', {type: 'button', class: 'btn', onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Asking social-publisher'; await act('refresh', {}); b.disabled = false; b.textContent = 'Check what the app has posted' }}, 'Check what the app has posted'), ' ', data.asked ? `Last checked ${new Date(data.asked).toLocaleString('en-GB', {dateStyle: 'medium', timeStyle: 'short'})}` : '')
 
 function draw() {
   if (!data) return
   drawTabs()
   const main = $('main'), focus = document.activeElement
-  if (tab === 'uploaded' || tab === 'rendering') { shown = ''; return main.replaceChildren(...(tab === 'uploaded' ? [refresh(), uploadedPage()] : [renderingPage()])) }
+  const whole = {build: () => [buildPage()], uploaded: () => [refresh(), uploadedPage()], rendering: () => [renderingPage()]}[tab]
+  if (whole) { shown = ''; return main.replaceChildren(...whole()) }
   const l = list(), now = l.find(i => i.id === picked[tab]) || l[0]
-  const making = tab === 'review' && data.making.length ? el('details', {class: 'making', open: $('.making')?.open}, el('summary', {}, `${data.making.length} still being made`), el('p', {}, data.making.join(', '))) : ''
-  const left = el('div', {class: 'left'}, l.length ? el('div', {class: 'sheet'}, l.map(i => frame(i, i === now))) : el('p', {class: 'empty'}, $('#find').value ? 'No video here matches that.' : EMPTY[tab]), making)
+  const left = el('div', {class: 'left'}, l.length ? el('div', {class: 'sheet'}, l.map(i => frame(i, i === now))) : el('p', {class: 'empty'}, $('#find').value ? 'No video here matches that.' : EMPTY[tab]))
   // Leave the open video and a half-written note alone unless something about that video changed
   const is = now ? tab + JSON.stringify(now) : ''
   const keep = is && is === shown && $('.view')

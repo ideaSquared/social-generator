@@ -5,7 +5,8 @@ this computer can reach. Close the black window to stop it.
 
 | Tab | What is there | What you can do |
 |---|---|---|
-| Review | Every video in `out/1-review/`, newest first, and the names of those still being made | Approve, or say what should change |
+| In build | Videos in `out/1-review/` that are not finished: no video yet, or a `post.txt` but no cover (a test build), and where each is in the render queue | Look only |
+| Review | The finished videos in `out/1-review/`, newest first | Approve, or say what should change |
 | Needs your voice | `out/4-voiceover-needed/`, with each script | Watch, read, open the folder |
 | Upload | Approved videos that have a `post.txt`, and everything in `out/2-manual/` | Copy each field, then mark each platform as uploaded |
 | Uploaded | What is up, and where | Move one back if it was a mistake |
