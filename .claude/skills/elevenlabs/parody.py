@@ -8,7 +8,7 @@
 CUTS  (clip, from, to, how loud its own sound is, ffmpeg filter or ''). A clip is a path without -tall.mp4: from Builds/promo in the game repo, or out/ here.
 LINES (from, to in voice/take-N.mp3, when it is said, words). It prints OVERLAPS.
 TEXT  (start, end, style, small line, big line). What comes after a | is not shown yet, but has its place already. Never a full stop: taken out here.
-Styles: ad, farm, whisper, news, live. Needs numpy, scipy, Pillow, ffmpeg (nvenc)."""
+Styles: ad, farm, whisper, news, live, profile (a card from a dating app: small is the name). Needs numpy, scipy, Pillow, ffmpeg (nvenc)."""
 import subprocess, sys, wave
 from pathlib import Path
 import numpy as np
@@ -73,6 +73,13 @@ def picture(kind, style, small, big):
     if not tall: s = int(s * .85)
     while max(d.textlength(r, main(s)) for r in rows) > W * .82: s -= 2
     f = main(s); step = int(s * 1.15); y = (1500 if tall else 900 if style == 'farm' else 1000) - step * len(rows)
+    if style == 'profile':
+        s = 64 if tall else 54
+        while max(d.textlength(r, medium(s)) for r in rows) > W - 240: s -= 2
+        step = int(s * 1.25); top = (1500 if tall else 1000) - step * len(rows) - 150; d.rounded_rectangle((60, top, W - 60, top + step * len(rows) + 150), 44, fill=(255, 255, 255, 240)); d.text((110, top + 30), small, font=heavy(62), fill=(24, 24, 30, 255))
+        x, r = W - 140, 15; d.ellipse((x - 2 * r, top + 46, x, top + 46 + 2 * r), fill=(240, 60, 90, 255)); d.ellipse((x, top + 46, x + 2 * r, top + 46 + 2 * r), fill=(240, 60, 90, 255)); d.polygon([(x - 2 * r + 2, top + 68), (x + 2 * r - 2, top + 68), (x, top + 102)], fill=(240, 60, 90, 255))
+        for k, q in enumerate(shown): d.text((110, top + 114 + k * step), q, font=medium(s), fill=(70, 72, 84, 255))
+        return img
     if style == 'news':                                             # a headline in the lower third
         d.rectangle((0, y - 24, W, y + step * len(rows) + 24), fill=(248, 248, 250, 245)); sf = heavy(46 if tall else 40)
         if small: d.rectangle((0, y - 100, d.textlength(small, sf) + 110, y - 24), fill=RED); d.text((60, y - 90), small, font=sf, fill=WHITE)

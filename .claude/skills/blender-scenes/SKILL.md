@@ -17,7 +17,7 @@ Blender is for sets and gags. **Anything that shows the game itself is filmed in
 4. **Stills**, at the times that matter (before, during and after each move):
    `sh .claude/skills/blender-scenes/film.sh out/1-review/<name>/set.py two,reg 0,1.3,1.6`
    It prints where each actor is in the picture and shouts about a cut-off head or feet in the floor. Then open the stills **full size** and look. Numbers do not see an ugly pose.
-5. **Clips**, in the background: the same command with `all` and no times. They land in `clips/<shot>-tall.mp4`, ready for `CUTS` in `build.py`. It carries on where it stopped, and starts again if a script has changed.
+5. **Clips**, in the background: the same command with `all` and no times. They land in `clips/<shot>-tall.mp4`, ready for `CUTS` in `build.py`. For a parody, `make.py` in the `elevenlabs` skill does this, the build and the checks together. It carries on where it stopped, and starts again if a script has changed.
 6. Watch the frames around every move in the finished clip, not only the stills.
 
 Tell Alex how long it will take: about 1 second a frame, so a 20 second video is about 20 minutes. Films wait for each other by themselves: four at once filled the graphics card and went about 9 times slower. Do not film in Blender and Unity at the same time.
@@ -31,7 +31,7 @@ Tell Alex how long it will take: about 1 second a frame, so a 20 second video is
 | Things | `box`, `rod`, `ball`, `words`, `picture` (a sign or photo drawn with Pillow), `drape` (a table skirt too) |
 | Somebody | `Actor("Cow", (x, y, 0), turn)`, or `"Farmhand"`, `"FarmerBeard"`, `"Hen"`... Then in `frame(t)`: `play("Idle", t)`, `turn(yaw, tilt, nod)`, `face(sad=1)` |
 | A hat, a bell, a tag | `actor.wear([objects], where, ...)`, after posing them |
-| Fur | `play = fur(at, r, m, seconds, mouth, puffs)`, then `play(t)`. Real hair physics (Hair Dynamics, Blender 5.2 and later), about 20 s to work out per shot. It hangs still and moves only for a cause: `puffs=[(when, strength, seconds)]`, .1 a whisper, .3 a strong breath, put on the words. Never sway fur, cloth or hair with a sine wave: it looks like jelly |
+| Fur | `play = fur(at, r, m, seconds, mouth, puffs)`, then `play(t)`. Real hair physics (Hair Dynamics, Blender 5.2 and later), about 20 s to work out per shot. It hangs still and moves only for a cause: `puffs=[(when, strength, seconds)]`, .1 a whisper, .3 a strong breath, put on the words. No puff in a shot where nobody speaks into it: Alex noticed at once. Never sway fur, cloth or hair with a sine wave: it looks like jelly |
 | Faces | `sad`, `shocked`, `smug`, `suspicious`, `bliss` (eyes shut), 0 to 1. They can grow: `face(sad=ease(t, 1.6, 1.8))`. People only. Beards hide the mouth, so let the brows and the head do it |
 | An audience | `crowd([...])`, backs to the camera, low in the picture |
 | Light | `light("press")`, `"photo"`, `"advert"`, `"night"`; `lamp()` for one more; `bursts()` for press cameras |

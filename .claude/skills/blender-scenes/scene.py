@@ -140,7 +140,7 @@ def fur(at, r, m, seconds, mouth=None, puffs=(), long=.45, strands=5000, thick=.
     near = new("ShaderNodeVectorMath"); near.operation = "DOT_PRODUCT"; link(maths("SUBTRACT", way, at), near.inputs[0]); near.inputs[1].default_value = -ahead / r          # 1 on the side that faces the mouth, 0 in the middle, less than 0 in its lee
     face = new("ShaderNodeMapRange"); link(near.outputs["Value"], face.inputs["Value"]); face.inputs["From Min"].default_value = -.5; face.inputs["From Max"].default_value = 1; much = maths("MULTIPLY", maths("MULTIPLY", face.outputs[0], blow.outputs[0], ""), uneven.outputs[0], "")
     link(maths("SCALE", ahead, much), push.inputs["Force"]); link(new("NodeGroupInput").outputs[0], solve.inputs["Hair"]); link(push.outputs[0], solve.inputs["Effectors"]); link(solve.outputs["Hair"], new("NodeGroupOutput").inputs[0])
-    for name, x in (("Mode", "Physics (Experimental)"), ("Bendiness", bend), ("Root Bendiness", bend), ("Linear", 5.0), ("Angular", 5.0), ("Substeps", 6)): solve.inputs[name].default_value = x
+    for name, x in (("Mode", "Physics (Experimental)"), ("Bendiness", bend), ("Root Bendiness", bend), ("Linear", 12.0), ("Angular", 12.0), ("Substeps", 6)): solve.inputs[name].default_value = x
     n = round(seconds * FPS) + 1
     for i in range(-before, n): blow.outputs[0].default_value = sum(p * math.sin(math.pi * min(1, max(0, (i / FPS - t0) / s)) ** .6) for t0, p, s in puffs); blow.outputs[0].keyframe_insert("default_value", frame=i + before + 1)
     hair.modifiers.new("fur", "NODES").node_group = g; sc.frame_start, sc.frame_end = 1, n + before + 1; film_ = np.zeros((n, strands * P * 3), "f"); began = time.time()

@@ -63,7 +63,7 @@ If the tools are not there, give Alex the script to paste into the website, and 
 5. **Move the picture to the voice**, not the other way round. Film after the voice exists if you can. An empty, still shot can be held longer; never freeze or slow a moving one.
 6. Where the narrator pauses on "...", the next word appears on screen only when it is said (Alex asked for this on 24 Dec 2026). The words before it stay where they are. Working example: the `|` in `TEXT` in `out/1-review/rooster/build.py`.
 7. **No full stops on screen, ever** (Alex's hard rule, 24 Dec 2026). `no_stops` in `voiceover.py` takes them out; "..." may stay. Two sentences go on two lines.
-8. Hear the finished video the same way. Loudness about -14 LUFS.
+8. **Film, build and check in one go**, in the background: `python .claude/skills/elevenlabs/make.py out/1-review/<name>`. It films the shots that are missing or older than `set.py` through the render queue, builds, then checks words, loudness (about -14 LUFS), flashes and size, and makes `sheet.jpg`. Read the words against the script and look at the sheet: it cannot tell whether a picture is wrong. A Unity clip that is not there yet stops the build, not the filming.
 
 You cannot hear whether it is funny. Ask Alex to listen, and offer the other take.
 
