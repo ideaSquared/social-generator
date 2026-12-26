@@ -167,6 +167,7 @@ def room(floor="dark boards", wall=None, back=1.5, sky=(.35, .45, .7), fill=.1):
 
 # ---- actors
 _kit, _cast = {}, []
+_checks = []          # more checks for stills, from other scripts: each is called as check(name, t)
 def _load(path):
     had = set(bpy.data.objects); acts = set(bpy.data.actions); bpy.ops.import_scene.fbx(filepath=str(path)); new = [o for o in bpy.data.objects if o not in had]
     for o in new:
@@ -401,7 +402,7 @@ def film(file, shots, build, exposure=.75, samples=48):
             try: msvcrt.locking(turn.fileno(), msvcrt.LK_NBLCK, 1); break
             except OSError: print("waiting for another film to finish", flush=True); time.sleep(10)
     for name in todo:
-        shot = shots[name]; bpy.ops.wm.read_factory_settings(use_empty=True); _kit.clear(); _cast.clear(); frame = build(name); sc = bpy.context.scene; r = sc.render; r.engine = "BLENDER_EEVEE"; sc.eevee.taa_render_samples = samples; sc.eevee.use_raytracing = True
+        shot = shots[name]; bpy.ops.wm.read_factory_settings(use_empty=True); _kit.clear(); _cast.clear(); _checks.clear(); frame = build(name); sc = bpy.context.scene; r = sc.render; r.engine = "BLENDER_EEVEE"; sc.eevee.taa_render_samples = samples; sc.eevee.use_raytracing = True
         r.fps = FPS; r.resolution_x, r.resolution_y = W, H; v = sc.view_settings; v.view_transform = "AgX"; v.look = "AgX - Medium High Contrast"; v.exposure = exposure
         cam = put("cam", bpy.data.cameras.new("cam")); sc.camera = cam; r.image_settings.file_format = "PNG" if stills else "JPEG"; r.image_settings.quality = 96
         out = here / "clips" / ("stills" if stills else f"frames-{name}"); out.mkdir(parents=True, exist_ok=True); mark = out / "made-by.txt"
@@ -414,7 +415,7 @@ def film(file, shots, build, exposure=.75, samples=48):
             if not stills and to.exists() and to.stat().st_size and (out / f"{i + 1:04d}.jpg").exists(): continue             # made before it was stopped
             if os.environ.get("RENDER_PROGRESS"): Path(os.environ["RENDER_PROGRESS"]).write_text(f"{i} {n} {name}")          # for the window of the render queue
             t = min(t, shot.length); frame(t); shot.camera(cam, t); r.filepath = str(to); done += 1
-            if stills: check(cam, name, t); inside(name, t); under(name, t)
+            if stills: check(cam, name, t); inside(name, t); under(name, t); [c(name, t) for c in _checks]
             if len(a) < 3: bpy.ops.render.render(write_still=True)          # a third word, 'check', only checks: a few seconds a shot, no picture
             if done == 20 and not stills: print(f"{name}: {(time.time() - began) / 20:.2f} s a frame, {n - i} to go", flush=True)
         if not stills:
