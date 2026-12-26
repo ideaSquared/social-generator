@@ -36,6 +36,7 @@ Tell Alex how long it will take: about 1 second a frame, so a 20 second video is
 | A hat on a person | `actor.hat([objects])`. Never `wear()`: see "Hats" |
 | Somebody sitting | `actor.sit((x, y, z))` after `play()`, every frame: the middle of the seat's front edge, at its top. See "Sitting" |
 | A bell, a tag, a headset, a hat on an animal | `actor.wear([objects], where, ...)`, after posing them |
+| Somebody realistic, in real clothes and kit | `Person(...)` from `people.py` in the `pose-characters` skill: shading, fit, crouching, aiming, hands that hold |
 | Fur | `play = fur(at, r, m, seconds, mouth, puffs)`, then `play(t)`. Real hair physics (Hair Dynamics, Blender 5.2 and later), about 20 s to work out per shot. It hangs still and moves only for a cause: `puffs=[(when, strength, seconds)]`, .1 a whisper, .3 a strong breath, put on the words. No puff in a shot where nobody speaks into it: Alex noticed at once. Never sway fur, cloth or hair with a sine wave: it looks like jelly |
 | Faces | `sad`, `shocked`, `smug`, `suspicious`, `bliss` (eyes shut), 0 to 1. They can grow: `face(sad=ease(t, 1.6, 1.8))`. People only. Beards hide the mouth, so let the brows and the head do it |
 | An audience | `crowd([...])`, backs to the camera, low in the picture |
@@ -69,7 +70,7 @@ Two farmers sat with their legs in the sofa, and Alex saw it at once (25 Dec 202
 - `who.sit((x, front edge y, seat top z))` puts them on the seat with their shins in front of it. Never sink the root by hand until it looks right.
 - Getting up: `home = who.sit(seat, 1 - up)` bends only the legs. Move `root` yourself, from `home` to where they stand.
 - They sit higher than you expect: check the `Shot` box, and what hangs on the wall behind their heads.
-- INSIDE cannot judge cloth, pictures, or two actors in each other. Look at the still for those.
+- INSIDE cannot judge cloth, pictures, or two actors in each other. Look at the still for those. For realistic people (`people.py`), THROUGH does see them in each other.
 
 ## Making it funny
 
@@ -94,6 +95,10 @@ Two farmers sat with their legs in the sofa, and Alex saw it at once (25 Dec 202
 | A thing fixed to a bone jumps away | Blender fixes to the bone's far end. `wear()` handles it |
 | Legs are in the sofa | The seat height was a guess. Use `sit()`, and read INSIDE in what the stills print |
 | Hands are inside the vest | A vest is wider than the body, so the usual arm poses go through it. Hold the arms further out, and read UNDER in what the stills print |
+| Black sleeves, mottled faces, a helmet in two halves | A packed normal map was read as an ordinary one. Use `bent()` in `pose-characters/people.py` |
+| Kit floats off, or the shirt shows through the vest | Weights guessed by distance. Use `Person` in `pose-characters/people.py` |
+| A hand is open beside what it holds | It was only pointed there. Use `grip()` and `hold()` in `pose-characters/people.py` |
+| A gun is in somebody's face, or in the next person | Its place was typed in. Use `Rifle` in `pose-characters/people.py`, and read THROUGH in what the stills print |
 | A hat sits on the hair like a lid | It was put on with `wear()`. Use `hat()` |
 | Two flat things flicker | They lie in the same plane. Move one 2 mm |
 | Light comes through a wall | It is too thin. 10 cm or more |
