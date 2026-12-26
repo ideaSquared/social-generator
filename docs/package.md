@@ -86,8 +86,8 @@ The description. Leave it out to use the general caption.
 - `_caption.txt` is the description, `_title.txt` the title and `_tags.txt` the tags, each ready to paste.
 
 The claims check warns (`youtube`) when the title or tags are missing or too long. `pull.py` sends the title, the tags, the brand's category and
-"made for kids: no" to social-publisher with the post. If the title or tags have a problem it sends none of them and says so,
-and you fill in the post's YouTube section there.
+"made for kids: no" to social-publisher with the post. With no `Title:` it uses the post's title, and with no `Tags:` the general caption's
+hashtags. If the title or tags are too long it sends none of them and says so, and you fill in the post's YouTube section there.
 
 ## Options
 

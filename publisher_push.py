@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import gallery
-from captions import PLATFORMS, caption_for, captions_in, youtube_parts, youtube_problems
+from captions import PLATFORMS, caption_for, captions_in, youtube_or_defaults, youtube_problems
 from package import SAFE_ID, kind_of, platforms_for
 
 API = '/api/v1/import'
@@ -439,8 +439,8 @@ def build_posts(rows, out_dir, only=None):
                 notes.append(f'{platform}: no caption, variant left out'); continue
             variants.append({'platform': platform, 'caption': text})
             if platform == 'YouTube':
-                yt_title, tags, _ = youtube_parts(captions)
-                problems = youtube_problems(yt_title, tags)
+                yt_title, tags = youtube_or_defaults(captions, title)
+                problems = youtube_problems(yt_title, tags or ['none'])        # the app takes a video with no tags
                 if problems:                           # the app would refuse the whole post
                     notes.append(f'YouTube: title, tags and "made for kids" not sent, so fill them in there ({"; ".join(problems)})')
                 else:

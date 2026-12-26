@@ -96,6 +96,13 @@ def youtube_parts(captions):
     return title, tags, None if block is None else '\n'.join(lines).strip()
 
 
+def youtube_or_defaults(captions, post_title):
+    """(title, [tags]) for YouTube: the block's own, else the post's title and the general caption's hashtags."""
+    title, tags, _ = youtube_parts(captions)
+    title = title or ' '.join(re.sub('[<>]', ' ', post_title).split())[:YOUTUBE_TITLE].rstrip()
+    return title, tags or [t.lstrip('#') for t in split_tags(captions.get('', ''))[1]]
+
+
 def youtube_problems(title, tags):
     """What stops YouTube taking this title and these tags, in words."""
     out = []

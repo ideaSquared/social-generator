@@ -68,11 +68,19 @@ class Flow(unittest.TestCase):
             self.assertTrue(all('youtube' not in v for p, v in sent.items() if p != 'YouTube'))        # the app refuses it on any other
             self.assertFalse(any('YouTube' in n for n in post.notes))
 
-            no_title = dict(r, Content=SCRIPT + '\n\nCaption for YouTube:\nTags: a, b\nWords.')
-            (post,), _ = publisher_push.build_posts([no_title], out)
+            # A draft with no YouTube block still answers "made for kids", or nobody can approve it (ADS-V68)
+            (post,), _ = publisher_push.build_posts([dict(row(SCRIPT), Title='Cats < dogs')], out)
+            sent = {v['platform']: v for v in post.body['variants']}
+            self.assertEqual(sent['YouTube']['youtube'], {'title': 'Cats dogs', 'tags': ['A', 'B', 'C', 'D'], 'madeForKids': False, 'categoryId': '15'})
+            (post,), _ = publisher_push.build_posts([dict(row(SCRIPT.split('#')[0]), Title='x' * 120)], out)
+            sent = {v['platform']: v for v in post.body['variants']}
+            self.assertEqual((sent['YouTube']['youtube']['title'], sent['YouTube']['youtube']['tags']), ('x' * 100, []))
+
+            too_long = dict(r, Content=SCRIPT + '\n\nCaption for YouTube:\nTitle: ' + 't' * 101 + '\nTags: a, b\nWords.')
+            (post,), _ = publisher_push.build_posts([too_long], out)
             sent = {v['platform']: v for v in post.body['variants']}
             self.assertNotIn('youtube', sent['YouTube'])
-            self.assertTrue(any('made for kids' in n and 'no title' in n for n in post.notes))
+            self.assertTrue(any('made for kids' in n and 'over the 100 limit' in n for n in post.notes))
 
     def test_only_videos_go_to_youtube(self):
         with tempfile.TemporaryDirectory() as tmp:

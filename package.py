@@ -23,7 +23,7 @@ import postprocess
 SAFE_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]*$')      # one plain folder name: no slashes, dots or drive letters
 SAFE_BRAND = re.compile(r'^[A-Za-z0-9](?:[A-Za-z0-9_-]| (?! ))*(?<! )$')   # the same, with single spaces inside ("Wellyboot Games")
 
-from captions import PLATFORMS, caption_for, captions_in, youtube_parts, youtube_problems  # noqa: F401  (re-exported for callers and tests)
+from captions import PLATFORMS, caption_for, captions_in, youtube_or_defaults, youtube_parts, youtube_problems  # noqa: F401  (re-exported for callers and tests)
 
 
 def warn(msg):
@@ -186,7 +186,7 @@ def run(out_dir, csv_path, only=None):
             name = f'{stem}_post.txt' if kind == 'text' else f'{stem}_caption.txt'
             (dest / name).write_text(text, encoding='utf-8')
             if platform == 'YouTube':              # its title and tags go in their own boxes
-                yt_title, tags, _ = youtube_parts(captions)
+                yt_title, tags = youtube_or_defaults(captions, (row.get('Title') or '').strip() or aid)
                 (dest / f'{stem}_title.txt').write_text(yt_title + '\n', encoding='utf-8')
                 (dest / f'{stem}_tags.txt').write_text(', '.join(tags) + '\n', encoding='utf-8')
                 files += [f'{stem}_title.txt', f'{stem}_tags.txt']
