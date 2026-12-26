@@ -17,6 +17,7 @@ Blender is for sets and gags. **Anything that shows the game itself is filmed in
 4. **Stills**, at the times that matter (before, during and after each move):
    `sh .claude/skills/blender-scenes/film.sh out/1-review/<name>/set.py two,reg 0,1.3,1.6`
    It prints where each actor is in the picture and shouts about a cut-off head, feet in the floor, and **INSIDE**: a part of somebody that is in the furniture. Fix every INSIDE that is not meant (standing in mud is).
+   **UNDER** means that a hand or forearm is under something worn, such as a vest: move the arm further out or forward.
    With `check` after the times it only checks: a few seconds a shot, no pictures. Then open the stills **full size** and look. Numbers do not see an ugly pose.
 5. **Clips**, in the background: the same command with `all` and no times. They land in `clips/<shot>-tall.mp4`, ready for `CUTS` in `build.py`. For a parody, `make.py` in the `elevenlabs` skill does this, the build and the checks together. It carries on where it stopped, and starts again if a script has changed.
 6. Watch the frames around every move in the finished clip, not only the stills.
@@ -91,6 +92,7 @@ Two farmers sat with their legs in the sofa, and Alex saw it at once (25 Dec 202
 | A piece has the wrong place or size | Call `bpy.context.view_layer.update()` before reading where anything is |
 | A thing fixed to a bone jumps away | Blender fixes to the bone's far end. `wear()` handles it |
 | Legs are in the sofa | The seat height was a guess. Use `sit()`, and read INSIDE in what the stills print |
+| Hands are inside the vest | A vest is wider than the body, so the usual arm poses go through it. Hold the arms further out, and read UNDER in what the stills print |
 | A hat sits on the hair like a lid | It was put on with `wear()`. Use `hat()` |
 | Two flat things flicker | They lie in the same plane. Move one 2 mm |
 | Light comes through a wall | It is too thin. 10 cm or more |

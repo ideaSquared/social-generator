@@ -367,6 +367,29 @@ def inside(name, t, deep=.035):
                     if d > deep: depth.append(d)
                 if len(depth) > .03 * len(ps): print(f"{name} {t:.2f}  INSIDE: {100 * len(depth) // len(ps)}% of {o.name} is in the {thing.name.split('.')[0]} ({thing.active_material.name if thing.active_material else 'no material'}) at {', '.join(f'{x:.2f}' for x in thing.matrix_world.translation)}, up to {max(depth) * 100:.0f} cm deep")
 
+def under(name, t, most=.12):
+    """Shouts when a forearm or a hand is under something worn that follows the body, such as a vest: looking out from the middle of the body, the cloth is in front of it. Sleeves count too: raise most for a coat."""
+    from mathutils.bvhtree import BVHTree
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
+    for a in _cast:
+        if not a.rig or not {"spine", "head"} <= set(a.rig.pose.bones.keys()): continue
+        low, high = ((a.rig.matrix_world @ a.rig.pose.bones[n].matrix).translation for n in ("spine", "head")); up = (high - low).normalized()
+        for cloth in bpy.context.scene.objects:
+            if cloth.type != "MESH" or cloth.hide_render or cloth in a.new or cloth.parent != a.rig or cloth.parent_type == "BONE": continue
+            e = cloth.evaluated_get(dg); tree = BVHTree.FromPolygons([e.matrix_world @ v.co for v in e.data.vertices], [p.vertices for p in e.data.polygons])
+            for side, which in ((".l", "left"), (".r", "right")):
+                hid = seen = 0
+                for o in a.new:
+                    if o.type != "MESH" or o.hide_render: continue
+                    groups = {g.index: g.name.lower() for g in o.vertex_groups}; e = o.evaluated_get(dg)
+                    if len(e.data.vertices) != len(o.data.vertices): continue
+                    for raw, v in zip(o.data.vertices, e.data.vertices):
+                        if not raw.groups: continue
+                        bone = groups[max(raw.groups, key=lambda g: g.weight).group]
+                        if not bone.endswith(side) or not bone.startswith(("lowerarm", "wrist", "hand")): continue
+                        p = e.matrix_world @ v.co; out = p - low - up * (p - low).dot(up); hit = tree.ray_cast(p, out.normalized(), 1); seen += 1; hid += bool(hit[0]) and hit[3] > .01
+                if seen and hid > most * seen: print(f"{name} {t:.2f}  UNDER: {100 * hid // seen}% of the {which} forearm and hand of {a.name} is under the {cloth.name.split('.')[0]}")
+
 def film(file, shots, build, exposure=.75, samples=48):
     """build(name) makes the scene of one shot and returns frame(t), which sets everything as it is t seconds in."""
     here = Path(file).resolve().parent; a = sys.argv[sys.argv.index("--") + 1:]; todo = list(shots) if a[0] == "all" else a[0].split(","); stills = [float(x) for x in a[1].split(",")] if len(a) > 1 else None
@@ -391,7 +414,7 @@ def film(file, shots, build, exposure=.75, samples=48):
             if not stills and to.exists() and to.stat().st_size and (out / f"{i + 1:04d}.jpg").exists(): continue             # made before it was stopped
             if os.environ.get("RENDER_PROGRESS"): Path(os.environ["RENDER_PROGRESS"]).write_text(f"{i} {n} {name}")          # for the window of the render queue
             t = min(t, shot.length); frame(t); shot.camera(cam, t); r.filepath = str(to); done += 1
-            if stills: check(cam, name, t); inside(name, t)
+            if stills: check(cam, name, t); inside(name, t); under(name, t)
             if len(a) < 3: bpy.ops.render.render(write_still=True)          # a third word, 'check', only checks: a few seconds a shot, no picture
             if done == 20 and not stills: print(f"{name}: {(time.time() - began) / 20:.2f} s a frame, {n - i} to go", flush=True)
         if not stills:
