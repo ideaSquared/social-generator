@@ -13,7 +13,7 @@ One long YouTube video (wide) and one vertical short per chapter, all from the s
 - Music picked per chapter by mood and pace. Silly sound effects, kept low under the voice.
 - The story is what went wrong and how it was fixed. Open on the funniest failures. End on "Follow the build" and one easy question.
 - Never a release date, never "it's out". YouTube: not made for kids. No co-op footage exists yet, so do not plan around it.
-- One `post.txt` per video, and three thumbnails for the long one, made with the `thumbnails` skill (use its `thumbs.py`, not the older one here).
+- One `post.txt` per video, and three thumbnails for the long one, made with the `thumbnails` skill (a 3D scene of the game's models, not the older `thumbs.py` here).
 
 ## Set up
 

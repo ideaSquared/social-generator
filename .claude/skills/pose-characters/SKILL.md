@@ -33,6 +33,8 @@ People spot a wrong arm at once, even on a cartoon, because they know how their 
 
 `pose.py` moves arms and head only. For legs, hips and leaning, use `aim()` on those bones, and check by eye.
 
+**In a lit scene**, use `farmer()` from the `thumbnails` skill (`muckin.py`), which calls this script. `shocked()` and `check()` take the first head they find by name, so with several characters rename each one's parts before bringing in the next; `farmer()` does.
+
 ## Check
 
 1. The script prints `pose is fine`, or `WRONG:` and what is wrong, and exits with 1. It knows elbows, wrists, the head's limits, and arms inside the head or body. Fix every one.
