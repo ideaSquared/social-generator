@@ -356,15 +356,26 @@ def draw_diagram(page, brand, kind, parts):
     page.add(f'<div class="stage">{out}</div>')
 
 
-def draw(page, brand, scene, footage):
-    """Fill the page for one scene of the draft."""
+def ink_marks(pick, name, where, warn):
+    """The svg of marks beside the clip an `ink:` line names, or None with a warning. The marks belong to that one clip: when it is
+    missing, the clip that plays in its place gets none, and when it has no svg there is nothing to draw."""
+    named = pick.path is not None and pick.path.as_posix().endswith(Path(name).as_posix()) if name else False
+    svg = pick.path.with_suffix('.svg') if named else None
+    if svg and svg.is_file():
+        return svg
+    warn(f'video warning: {where}: no marks drawn: ' + (f'{svg.name} is not beside the clip' if svg else f'the ink clip "{name}" is not in the media folder'))
+    return None
+
+
+def draw(page, brand, scene, footage, ink=None):
+    """Fill the page for one scene of the draft. ink: the marks to draw over an `ink` scene's clip (ink_marks)."""
     k, kind, parts, e = LOOK[brand], scene['type'], scene['parts'], html.escape
     page.sounds.append((0.0, 'whoosh'))
     if kind in ('stock', 'file', 'ink'):
         if footage:                                 # else the search found nothing: captions on the brand's background
-            page.add(f'<div class="{"light" if kind == "ink" else "scrim"}"></div>')
-        if kind == 'ink':
-            draw_ink(page, footage)
+            page.add(f'<div class="{"light" if ink else "scrim"}"></div>')
+        if ink:
+            draw_ink(page, ink)
     elif kind == 'art':
         draw_art(page, brand, parts[0], 'left:140px;top:190px;width:800px;height:880px', [page.share(x) for x in (.25, .5, .72, .86)])
     elif kind == 'count':
@@ -577,11 +588,12 @@ def cut(brand, key, d, plan, mp4, stills, limits, track, start, stock, warn, foo
             pick = picks[i] if i < len(picks) else media.Picked()
             page, footage = Page(text, v, length, spoken[i][1] if spoken else None), pick.kind is not None
             if i == 0:
-                draw_hook(page, brand, hook_art, footage, pick.path.with_suffix('.svg') if hook_ink else None)
+                draw_hook(page, brand, hook_art, footage, ink_marks(pick, first[4:].strip(), f'{key}: hook', warn) if hook_ink else None)
             elif i == len(said) - 1:
                 draw_end(page, brand, footage)
             else:
-                draw(page, brand, plan[i - 1], pick.path.with_suffix('.svg') if plan[i - 1]['type'] == 'ink' and footage else footage)
+                scene = plan[i - 1]
+                draw(page, brand, scene, footage, ink_marks(pick, scene['parts'][0], f'{key}: scene {i}', warn) if scene['type'] == 'ink' else None)
             shot = reel.Scene('beat', text, length, pick)       # 'beat': reel.command drifts the background or plays the clip
             if not footage:
                 shot.background = bg

@@ -104,3 +104,5 @@ The liveliest look for a game: real footage behind every line, cut to the words,
 - `<g class="part" data-out="w8">` takes everything in it away again, for when the clip cuts. `<g class="pop" data-at="w5">` pops in whole: a speech bubble, a coin.
 - The clip must be at least as long as its line, or it freezes. One under 1.5 seconds longer plays from its start, so cuts inside it land on the words.
 - `Visuals:` can start with `- ink: hook.mp4`, and `- end: close.mp4` puts a clip behind the closing question.
+- If the clip an `ink` line names is missing, or has no `.svg` beside it, the build warns and makes that scene without marks:
+  marks are never drawn over a different clip.
