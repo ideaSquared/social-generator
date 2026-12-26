@@ -56,7 +56,7 @@ If the tools are not there, give Alex the script to paste into the website, and 
 
 1. Hear it: `.venv/Scripts/python.exe .claude/skills/voiceover/hear.py <folder>/voice/take-1.mp3` gives the words and times (it writes Bert as "Burt"). A tag read out loud, or a noise, means another take.
 2. Find the gaps: `ffmpeg -i take-1.mp3 -af silencedetect=noise=-38dB:d=0.25 -f null -`. Cut in the gaps, never inside a word.
-3. Put each line on its shot. The sound, text and rendering are in `parody.py` beside this file: a video's `build.py` is only its cuts, lines, text and music, and it prints any overlap. Copy `out/1-review/hens-on-strike/build.py`.
+3. Put each line on its shot. The sound, text and rendering are in `parody.py` beside this file: a video's `build.py` is only its cuts, lines, text and music, and it prints any overlap. Copy `out/archive/sent/parodies-1/made/hens-on-strike/build.py`.
    Music: a real track that fits the genre, with `v.track(...)` in `parody.py`, from a strong part of it, and our own hits on top (Alex, 25 Dec 2026: "sounds GREAT"). It stops dead,
    or winds down (`stop='wind'`), where the joke turns back into the farm. Free licences only, preferably CC0; name the track in `post.txt`, with the full credit in every post if it is CC BY.
    Not ElevenLabs music: its Starter plan is for individuals only (music terms of 9 October 2026).
@@ -64,7 +64,7 @@ If the tools are not there, give Alex the script to paste into the website, and 
    **Film new shots for every video, and re-use clips as little as possible** (Alex, 25 Dec 2026). Never a shot from another parody. Custom sets and gags: Blender, with the game's own models. Anything that shows the game itself: filmed in-game, with the `unity-film` skill, which checks that nothing drives sideways or jumps.
    Blender shots: the `blender-scenes` skill. Tall only: a short gets no wide version (Alex, 25 Dec 2026).
 5. **Move the picture to the voice**, not the other way round. Film after the voice exists if you can. An empty, still shot can be held longer; never freeze or slow a moving one.
-6. Where the narrator pauses on "...", the next word appears on screen only when it is said (Alex asked for this on 24 Dec 2026). The words before it stay where they are. Working example: the `|` in `TEXT` in `out/1-review/rooster/build.py`.
+6. Where the narrator pauses on "...", the next word appears on screen only when it is said (Alex asked for this on 24 Dec 2026). The words before it stay where they are. Working example: the `|` in `TEXT` in `out/archive/sent/parodies-1/made/rooster/build.py`.
 7. **No full stops on screen, ever** (Alex's hard rule, 24 Dec 2026). `no_stops` in `voiceover.py` takes them out; "..." may stay. Two sentences go on two lines.
 8. **Film, build and check in one go**, in the background: `python .claude/skills/elevenlabs/make.py out/1-review/<name>`. It films the shots that are missing or older than `set.py` through the render queue, builds, then checks words, loudness (about -14 LUFS), flashes and size, and makes `sheet.jpg`. Read the words against the script and look at the sheet: it cannot tell whether a picture is wrong. A Unity clip that is not there yet stops the build, not the filming.
 

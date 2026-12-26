@@ -1,6 +1,6 @@
 """What every parody short shares: sounds, the narrator, text on the picture, and the mp4. A video's own build.py says only what is its own.
 
-    from parody import *                     (out/1-review/only-one-bert/build.py is a whole example)
+    from parody import *                     (out/archive/sent/parodies-1/made/only-one-bert/build.py is a whole example)
     v = Video(__file__, 21, farm=19)         length in seconds, and when the joke's music stops dead and the farm begins
     v.put(boom(), 0, .5)                     its music and effects
     v.make(CUTS, LINES, TEXT)                writes <folder>-tall.mp4 and cover-tall.jpg (cover=seconds). Shorts are tall only (Alex, 25 Dec 2026)
