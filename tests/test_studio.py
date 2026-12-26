@@ -99,6 +99,53 @@ class Studio(unittest.TestCase):
         self.assertEqual(self.decide('approved', stamp=seen), 409)
         self.assertFalse((self.rooster / 'review.json').exists())
 
+    def test_a_remade_video_is_no_longer_uploaded_anywhere(self):
+        self.decide('approved')
+        for platform in ('TikTok', 'YouTube Shorts', 'Instagram and Facebook'):
+            self.ask('POST', '/api/tick', {'id': 'rooster', 'platform': platform, 'on': True})
+        self.assertEqual(self.item('rooster')['stage'], 'uploaded')
+        self.remake()
+        i = self.item('rooster')
+        self.assertEqual((i['stage'], i['remade'], [g['uploaded'] for g in i['groups']]), ('review', True, ['', '', '']))
+        self.assertEqual(self.ask('POST', '/api/tick', {'id': 'rooster', 'platform': 'TikTok', 'on': True})[0].status, 409)    # not approved yet
+        self.decide('approved')
+        i = self.item('rooster')
+        self.assertEqual((i['stage'], [g['uploaded'] for g in i['groups']]), ('upload', ['', '', '']))
+
+    def test_a_weekly_devlog_shows_its_long_video_and_each_short(self):
+        log = self.out / '1-review/devlogs/3-devlog-0.6'
+        for folder in ('long', 'shorts', 'thumbs'):
+            (log / folder).mkdir(parents=True)
+        (log / 'long/devlog-0.6-voiced-wide.mp4').write_bytes(b'long')
+        (log / 'long/post.txt').write_text('=== YOUTUBE: TITLE ===\nMy tractor floats\n\nOther titles to try: none\n', encoding='utf-8')
+        (log / 'thumbs/thumb-floats.png').write_bytes(b'png')
+        for name in ('01-fences', '02-locked-out'):
+            (log / f'shorts/{name}-voiced-tall.mp4').write_bytes(b'short')
+            (log / f'shorts/{name}-post.txt').write_text(f'=== YOUTUBE SHORTS: TITLE ===\n{name}\n', encoding='utf-8')
+        (log / 'shorts/03-prices-post.txt').write_text('=== YOUTUBE SHORTS: TITLE ===\nPrices\n', encoding='utf-8')     # no video yet
+        s = json.loads(self.ask('GET', '/api/state')[1])
+        found = {i['id']: i for i in s['items'] if i['id'].startswith('devlogs/')}
+        self.assertEqual(sorted(found), ['devlogs/3-devlog-0.6/long', 'devlogs/3-devlog-0.6/shorts/01-fences', 'devlogs/3-devlog-0.6/shorts/02-locked-out'])
+        long = found['devlogs/3-devlog-0.6/long']
+        self.assertEqual((long['stage'], long['title'], long['video'], long['cover']),
+                         ('review', 'My tractor floats', '1-review/devlogs/3-devlog-0.6/long/devlog-0.6-voiced-wide.mp4', '1-review/devlogs/3-devlog-0.6/thumbs/thumb-floats.png'))
+        self.assertIn({'id': 'devlogs/3-devlog-0.6/shorts/03-prices', 'title': 'Prices', 'test': False}, s['making'])
+        # Shorts share a folder, so each keeps its own answer.
+        fences = 'devlogs/3-devlog-0.6/shorts/01-fences'
+        self.assertEqual(self.ask('POST', '/api/decide', {'id': fences, 'decision': 'approved', 'stamp': found[fences]['stamp']})[0].status, 200)
+        self.assertTrue((log / 'shorts/01-fences.review.json').is_file())
+        self.assertEqual((self.item(fences)['stage'], self.item('devlogs/3-devlog-0.6/shorts/02-locked-out')['stage']), ('upload', 'review'))
+        self.assertEqual(studio.notes(self.out), '')
+
+    def test_checking_the_app_uses_this_output_folder(self):
+        asked = []
+        run, studio.subprocess.run = studio.subprocess.run, lambda cmd, **kw: asked.append(cmd) or type('Done', (), {'returncode': 0, 'stderr': '', 'stdout': 'ok'})()
+        try:
+            self.assertEqual(self.ask('POST', '/api/refresh', {})[0].status, 200)
+        finally:
+            studio.subprocess.run = run
+        self.assertEqual(asked[0][-1], str(self.out))
+
     def test_a_packaged_video_moves_to_uploaded_and_back(self):
         for on, stage in ((True, 'uploaded'), (False, 'upload')):
             self.assertEqual(self.ask('POST', '/api/move', {'id': 'ISQ-V01_TikTok', 'on': on})[0].status, 200)

@@ -6,7 +6,7 @@
 Opens http://127.0.0.1:8420, which only this computer can reach. Your choices in Review are saved as review.json beside the
 video; nothing in out/1-review is ever moved, as a build may be working there. See docs/studio.md.
 """
-import argparse, datetime, json, mimetypes, os, re, subprocess, sys, textwrap, threading, urllib.parse, webbrowser
+import argparse, datetime, glob, json, mimetypes, os, re, subprocess, sys, textwrap, threading, urllib.parse, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -15,7 +15,7 @@ import uploads
 ROOT = Path(__file__).resolve().parent
 QUEUE = Path(os.environ.get('RENDER_QUEUE') or 'G:/ideasquared/tools/render-queue/render.py')
 PORT = 8420
-REVIEW, VOICE, CHOICE = '1-review', '4-voiceover-needed', 'review.json'
+REVIEW, VOICE, CHOICE, DEVLOGS = '1-review', '4-voiceover-needed', 'review.json', 'devlogs'
 HEADING = re.compile(r'(?m)^=== (.+?) ===[ \t]*$')
 PLATFORM = {'TIKTOK': 'TikTok', 'YOUTUBE SHORTS': 'YouTube Shorts', 'META REELS, INSTAGRAM AND FACEBOOK': 'Instagram and Facebook'}
 CHUNK = 1 << 20
@@ -26,9 +26,8 @@ class Refused(Exception):
     """Something the user can put right. The message is shown on the page."""
 
 
-def read_post(folder):
+def read_post(f):
     """(check first, [{name, fields}]) from a post.txt with headings such as `=== TIKTOK: CAPTION ===`."""
-    f = folder / 'post.txt'
     parts = HEADING.split(f.read_text(encoding='utf-8-sig')) if f.is_file() else ['']
     check, groups = '', {}
     for heading, words in zip(parts[1::2], parts[2::2]):
@@ -40,9 +39,9 @@ def read_post(folder):
     return check, [{'name': name, 'fields': fields} for name, fields in groups.items()]
 
 
-def read_choice(folder):
+def read_choice(f):
     try:
-        return json.loads((folder / CHOICE).read_text(encoding='utf-8'))
+        return json.loads(f.read_text(encoding='utf-8'))
     except (FileNotFoundError, ValueError):
         return {}
 
@@ -52,10 +51,33 @@ def main_video(folder):
     return next((f for f in videos if f.stem == f'{folder.name}-tall'), max(videos, key=lambda f: f.stat().st_mtime, default=None))
 
 
-def stamp(folder):
+def newest(videos):
+    return max((f for f in videos if f.is_file()), key=lambda f: f.stat().st_mtime, default=None)
+
+
+def entries(out):
+    """Every video in 1-review, with where its words, its answer and its cover are. A folder is one video, except `devlogs/`: a
+    weekly devlog (muck-in-devlog/voiced) is one folder with a long video in long/ and a short per chapter in shorts/."""
+    for d in sorted(x for x in (out / REVIEW).glob('*') if x.is_dir()):
+        if d.name != DEVLOGS:
+            yield {'id': d.name, 'folder': d, 'video': main_video(d), 'post': d / 'post.txt', 'choice': d / CHOICE, 'cover': cover(d), 'gallery': d / 'index.html', 'covered': True}
+            continue
+        for log in sorted(x for x in d.glob('*') if x.is_dir()):
+            long, shorts = log / 'long', log / 'shorts'
+            thumbs = sorted((log / 'thumbs').glob('thumb-*.png'))
+            if long.is_dir():
+                yield {'id': f'{DEVLOGS}/{log.name}/long', 'folder': long, 'video': main_video(long), 'post': long / 'post.txt', 'choice': long / CHOICE,
+                       'cover': thumbs[0] if thumbs else None, 'covered': True}
+            for post in sorted(shorts.glob('*-post.txt')):                # shorts share a folder, so each has its own files, by name
+                name = post.name.removesuffix('-post.txt')
+                yield {'id': f'{DEVLOGS}/{log.name}/shorts/{name}', 'folder': shorts, 'video': newest(shorts.glob(f'{glob.escape(name)}-*.mp4')), 'post': post,
+                       'choice': shorts / f'{name}.{CHOICE}', 'cover': None, 'covered': False}
+
+
+def stamp(entry):
     """Changes when the video (or a batch's gallery) is made again. '' when there is nothing to look at yet."""
-    f = main_video(folder) or folder / 'index.html'
-    return f'{f.stat().st_mtime_ns}' if f.is_file() else ''
+    f = entry['video'] or entry.get('gallery')
+    return f'{f.stat().st_mtime_ns}' if f and f.is_file() else ''
 
 
 def cover(folder):
@@ -65,23 +87,23 @@ def cover(folder):
 
 def review_items(out):
     items, making = [], []
-    for folder in sorted(d for d in (out / REVIEW).glob('*') if d.is_dir()):
-        check, groups = read_post(folder)
-        seen = stamp(folder)
+    for entry in entries(out):
+        check, groups = read_post(entry['post'])
+        seen = stamp(entry)
         titles = [f['text'] for g in groups for f in g['fields'] if f['label'] == 'Title']
-        title = titles[0] if titles else folder.name
-        if not seen or groups and not cover(folder):         # a test build with stand-in shots has a video but no cover yet
-            making += [{'id': folder.name, 'title': title, 'test': bool(seen)}] if groups else []
+        title = titles[0].split('\n')[0] if titles else entry['id'].split('/')[-1]
+        if not seen or groups and entry['covered'] and not entry['cover']:   # a test build with stand-in shots has a video but no cover yet
+            making += [{'id': entry['id'], 'title': title, 'test': bool(seen)}] if groups else []
             continue
-        choice, gallery = read_choice(folder), folder / 'index.html'
-        up = choice.get('uploaded', {})
+        choice, gallery = read_choice(entry['choice']), entry.get('gallery')
+        remade = bool(choice.get('decision')) and choice.get('stamp') != seen
+        up = {} if remade else choice.get('uploaded', {})    # the new video is not up anywhere, whatever was marked for the old one
         for g in groups:
             g['uploaded'] = up.get(g['name'], '')
-        remade = bool(choice.get('decision')) and choice.get('stamp') != seen
         decision = '' if remade else choice.get('decision', '')
         stage = 'uploaded' if groups and all(g['uploaded'] for g in groups) else 'upload' if decision == 'approved' else 'review'
-        items.append({'kind': 'review', 'stage': stage, 'id': folder.name, 'title': title, 'folder': folder,
-                      'video': main_video(folder), 'cover': cover(folder), 'gallery': gallery if gallery.is_file() else None, 'stamp': seen, 'check': check,
+        items.append({'kind': 'review', 'stage': stage, 'id': entry['id'], 'title': title, 'folder': entry['folder'],
+                      'video': entry['video'], 'cover': entry['cover'], 'gallery': gallery if gallery and gallery.is_file() else None, 'stamp': seen, 'check': check,
                       'groups': groups, 'decision': decision, 'note': choice.get('note', ''), 'remade': remade})
     return sorted(items, key=lambda i: -int(i['stamp'])), making
 
@@ -90,7 +112,7 @@ def notes(out):
     """What Claude is told when a session starts (.claude/settings.json). '' when nothing waits for Claude."""
     items = review_items(out)[0]
     lines = [f'- {i["id"]}: change asked for: {i["note"]}' for i in items if i['decision'] == 'changes']
-    lines += [f'- {i["id"]}: approved, and has no post.txt, so it is ready to send to the app' for i in items if i['decision'] == 'approved' and not i['groups']]
+    lines += [f'- {i["id"]}: approved, and has no post.txt, so it is ready to send to the app' for i in items if i['decision'] == 'approved' and not i['groups'] and not i['id'].startswith(f'{DEVLOGS}/')]
     return '\n'.join([f'The user left these answers in Studio, on videos in {out / REVIEW} (docs/studio.md):', *lines,
                       'Tell the user about them in your first reply and ask before starting: another session may already be on them.']) if lines else ''
 
@@ -152,38 +174,44 @@ def inside(out, rel):
         return None
 
 
-def review_folder(out, name):
-    folder = inside(out, f'{REVIEW}/{name}')
-    if not folder or folder.parent != out / REVIEW:
+def review_entry(out, name):
+    """Only a video that is listed can be answered, so a name can never reach outside 1-review."""
+    entry = next((e for e in entries(out) if e['id'] == name), None)
+    if not entry:
         raise Refused(f'{name} is no longer in {REVIEW}')
-    return folder
+    return entry
 
 
-def save(folder, choice):
-    part = folder / f'{CHOICE}.part'
+def save(f, choice):
+    part = f.with_name(f'{f.name}.part')
     part.write_text(json.dumps(choice, ensure_ascii=False, indent=1), encoding='utf-8')
-    part.replace(folder / CHOICE)
+    part.replace(f)
 
 
 def decide(out, ask):
-    folder, decision, note = review_folder(out, ask['id']), ask['decision'], ask.get('note', '').strip()
+    entry, decision, note = review_entry(out, ask['id']), ask['decision'], ask.get('note', '').strip()
     if decision not in ('approved', 'changes', ''):
         raise Refused('Unknown choice')
     if decision == 'changes' and not note:
         raise Refused('Say what should change first')
-    if ask['stamp'] != stamp(folder):
+    if ask['stamp'] != stamp(entry):
         raise Refused('This video was made again while you were looking. Watch the new one, then choose')
-    save(folder, {**read_choice(folder), 'decision': decision, 'note': note, 'stamp': ask['stamp'], 'at': datetime.datetime.now().isoformat(timespec='minutes')})
+    was = read_choice(entry['choice'])
+    if was.get('stamp') != ask['stamp']:
+        was.pop('uploaded', None)                            # marked for the video before this one
+    save(entry['choice'], {**was, 'decision': decision, 'note': note, 'stamp': ask['stamp'], 'at': datetime.datetime.now().isoformat(timespec='minutes')})
 
 
 def tick(out, ask):
     """One platform of a reviewed video is up, or is not after all."""
-    folder = review_folder(out, ask['id'])
-    if ask['platform'] not in [g['name'] for g in read_post(folder)[1]]:
+    entry = review_entry(out, ask['id'])
+    if ask['platform'] not in [g['name'] for g in read_post(entry['post'])[1]]:
         raise Refused(f'{ask["id"]} has no words for {ask["platform"]}')
-    choice = read_choice(folder)
+    choice = read_choice(entry['choice'])
+    if choice.get('decision') != 'approved' or choice.get('stamp') != stamp(entry):
+        raise Refused('This video was made again, or is not approved. Watch it and approve it first')
     up = {k: v for k, v in choice.get('uploaded', {}).items() if k != ask['platform']}
-    save(folder, {**choice, 'uploaded': up | ({ask['platform']: datetime.date.today().isoformat()} if ask['on'] else {})})
+    save(entry['choice'], {**choice, 'uploaded': up | ({ask['platform']: datetime.date.today().isoformat()} if ask['on'] else {})})
 
 
 def move(out, ask):
@@ -210,7 +238,7 @@ def show(out, ask):
 
 
 def refresh(out, ask):
-    r = subprocess.run([sys.executable, str(ROOT / 'uploads.py')], cwd=out.parent, capture_output=True, text=True, errors='replace')
+    r = subprocess.run([sys.executable, str(ROOT / 'uploads.py'), str(out)], cwd=out.parent, capture_output=True, text=True, errors='replace')
     if r.returncode:
         raise Refused(r.stderr.strip()[-400:] or 'uploads.py failed')
     return (r.stderr + r.stdout).strip()

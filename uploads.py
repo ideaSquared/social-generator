@@ -258,4 +258,4 @@ def main(out=Path('out'), env=os.environ, client=None):
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main(*sys.argv[1:2]))                           # python uploads.py [out folder]

@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/studio.py\" --start --notes",
+            "command": "python \"$CLAUDE_PROJECT_DIR/studio.py\" --start --notes || python3 \"$CLAUDE_PROJECT_DIR/studio.py\" --start --notes",
             "timeout": 15
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/studio.py\" --notes",
+            "command": "python \"$CLAUDE_PROJECT_DIR/studio.py\" --notes || python3 \"$CLAUDE_PROJECT_DIR/studio.py\" --notes",
             "timeout": 15
           }
         ]

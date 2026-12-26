@@ -241,6 +241,28 @@ class Ink(unittest.TestCase):
         self.assertNotIn('data-at', body)
         self.assertEqual([n for _, n in page.sounds], ['pen'])      # two marks close together make one sound
 
+    def test_marks_are_only_for_the_clip_they_were_drawn_on(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            clip, other, bare = (Path(tmp) / n for n in ('ring.mp4', 'other.mp4', 'bare.mp4'))
+            for f in (clip, other, bare, clip.with_suffix('.svg'), other.with_suffix('.svg')):
+                f.write_bytes(b'')
+            said = []
+            self.assertEqual(explainer.ink_marks(explainer.media.Picked(clip), 'ring.mp4', 'X1: scene 1', said.append), clip.with_suffix('.svg'))
+            self.assertEqual(said, [])
+            # The clip named is missing, so another one plays (or none): its own marks, or no file at all, must not be used.
+            self.assertIsNone(explainer.ink_marks(explainer.media.Picked(other), 'ring.mp4', 'X1: scene 1', said.append))
+            self.assertIsNone(explainer.ink_marks(explainer.media.Picked(), 'ring.mp4', 'X1: hook', said.append))
+            self.assertIsNone(explainer.ink_marks(explainer.media.Picked(bare), 'bare.mp4', 'X1: scene 2', said.append))
+        self.assertEqual(len(said), 3)
+        self.assertIn('"ring.mp4" is not in the media folder', said[0])
+        self.assertIn('bare.svg is not beside the clip', said[2])
+
+    def test_an_ink_scene_without_marks_is_a_plain_clip(self):
+        page = explainer.Page('one two', 1.0, 2.0, [0.1, 0.4])
+        explainer.draw(page, 'ideaSquared', dict(type='ink', parts=['ring.mp4'], say='one two'), True)
+        self.assertIn('class="scrim"', ''.join(page.html))
+        self.assertNotIn('class="ink"', ''.join(page.html))
+
 
 class Sound(unittest.TestCase):
     def test_effects_repeat_exactly(self):
