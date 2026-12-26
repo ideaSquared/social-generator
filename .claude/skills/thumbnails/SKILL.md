@@ -1,11 +1,13 @@
 ---
 name: thumbnails
-description: Make YouTube thumbnails that earn the click - usually three different ideas for YouTube's A/B test (Test & compare) - from a 3D scene of the game's own models, or real footage. Use whenever someone asks for a thumbnail, a cover for a YouTube video, "something more eye catching", or options to test, says a thumbnail is weak or boring, asks for better lettering or typography on one, or for more clicks, or when a long video such as the weekly devlog is about to be uploaded without good ones.
+description: Make YouTube thumbnails that earn the click - usually three different ideas for YouTube's A/B test (Test & compare) - from a 3D scene of the game's own models, or real footage. Covers Muck In devlogs, and ParagonJenko's videos. Use whenever someone asks for a thumbnail, a cover for a YouTube video, "something more eye catching", or options to test, says a thumbnail is weak or boring, asks for better lettering or typography on one, or for more clicks, or when a long video such as the weekly devlog is about to be uploaded without good ones.
 ---
 
 # Thumbnails
 
 Make three, each a **different reason to click**, not one idea in three colours. YouTube can test three at once, and three alike teach nothing.
+
+**Which look?** Wellyboot Games and Muck In: this page. ParagonJenko (the owner's own channel): the same ideas and checks, but section 2 is [paragonjenko.md](paragonjenko.md). Another brand has no look yet: show a draft early.
 
 ## 1. Find the idea
 
@@ -27,6 +29,20 @@ Read the title and find the one moment of the video people would tell a friend a
 
 ## 2. Make it
 
+### Models
+
+**Use what is already on this PC.** Look in this order, and stop at the first that has it:
+
+1. The game's own project: for Muck In, `<game repo>/Assets/MuckIn` (read only).
+2. The owner's model library, `B:/models` (`THUMBNAIL_MODELS` changes the folder). Look at one with `blender -b -P sheet.py -- OUT.png "<pattern below the library>"`. It is big: search one folder at a time, and keep the list.
+3. What an earlier video already made: the `blender-scenes` skill, and the video folders in `out/`.
+
+A video about a game shows that game's own models, never a look-alike made from scratch. Plain things that are not from the game, such as an arrow, a button or a block of ground, may be made in the scene.
+If nothing local fits, say what is missing and ask the owner before downloading, buying or modelling anything, or choose an idea that does not need it.
+Models, textures and renders stay on this PC: never in Git, never online by themselves.
+
+### The scene
+
 **For Muck In, build one lit 3D scene.** The owner chose this over cut-out farmers with a white edge on flat screenshots, which look like stickers: the light does not match and nothing stands anywhere.
 
 Copy `muckin_example.py` into the video's folder as `thumbs3d.py`, change the scenes, and run it once per picture (about 20 seconds for a draft, 40 for `final`, 1920 x 1080):
@@ -38,7 +54,7 @@ python .claude/skills/thumbnails/preview.py thumbs/out thumbs/tiny-change.png th
 ```
 
 `muckin.py` has the parts: `bring` (any model of the game), `farmer` (posed by `pose-characters`), `block` and `void` (land that stops), `plant`, `trees`, `letters`, `card`, `shape`, `sky`, `daylight`, `shoot`.
-It needs `kit.py` from the owner's `tools/thumbnails` folder and the game repo, which is read only. **Game files and renders are never committed: this repo is public.**
+It needs the game repo on the owner's PC, which is read only. `kit.py` has what both looks share: materials, lights, 3D titles, rendering. **Game files and renders are never committed: this repo is public.**
 Stills do not need the render queue. Drafts first, and `final` only when the owner has seen them.
 
 **Real footage** (`thumbs.py`, flat, 1280 x 720) is for when the picture has to be the real bug: copy it, change `THUMBS`, and put frames in `thumbs/frames/`.

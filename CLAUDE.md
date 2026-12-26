@@ -15,6 +15,8 @@ Builds the drafts in social-publisher into finished images, videos and carousels
 
 - This repo is public. Keep out the import key, API keys, anyone's voice recordings, and the names of games or products that have
   not been announced. Photos, clips and builds stay in the folders that `.gitignore` lists.
+- 3D work uses models that are already on this PC: the game's own project first, then the owner's model library. Ask before
+  downloading or making one. `.claude/skills/thumbnails/SKILL.md` says where to look.
 - Before writing words that mention a product, a price or "free", read `docs/marketing-rules.md`. Prices come from the product's
   own code, not from memory.
 - The same draft must always give the same asset, so a build does not call an AI service. A voice from one is made

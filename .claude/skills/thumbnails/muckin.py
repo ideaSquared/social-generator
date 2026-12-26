@@ -1,9 +1,9 @@
 """The Muck In world for thumbnails: the game's own models, land that can stop, muddy lettering, light and camera. Runs in Blender; muckin_example.py shows how it is used.
-Game files are only read, and stay on this PC. Set MUCKIN_ART or THUMBNAIL_KIT if the folders move."""
+Game files are only read, and stay on this PC. Set MUCKIN_ART if the folder moves."""
 import sys, os, math, random, importlib.util
 from pathlib import Path
 SKILL = Path(__file__).resolve().parent
-sys.path.insert(0, os.environ.get("THUMBNAIL_KIT", "G:/ideasquared/tools/thumbnails"))          # kit.py: materials, lights, rendering
+sys.path.insert(0, str(SKILL))
 from kit import *
 A = os.environ.get("MUCKIN_ART", "B:/GameDev/game-muck-in/Assets/MuckIn/"); R = A + "Game/Resources/Models/"; FONT = A + "Game/Resources/Fonts/Fredoka-SemiBold.ttf"
 _s = importlib.util.spec_from_file_location("pose", SKILL.parent / "pose-characters" / "pose.py"); P = importlib.util.module_from_spec(_s); _s.loader.exec_module(P)
