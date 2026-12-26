@@ -3,7 +3,7 @@
     python .claude/skills/elevenlabs/make.py out/1-review/<name> [shot,shot]      run it in the background. Name shots to film them again; without names, those whose clip is missing or older than set.py
 
 Every shot goes through the PC's render queue one by one, so that other projects can go in between. The build goes on the processor lane, beside the shots. Then it prints one report: words, loudness, flashes, overlaps, and a sheet of
-frames (sheet.jpg) for you to look at. Exits with 1 when something is wrong. A clip from Unity that is not there yet stops the build, not the filming."""
+frames (sheet.jpg) for you to look at. Exits with 1 when something is wrong. A clip from Unity that is not there yet, or in which something slides or jumps (unity-film skill), stops the build, not the filming."""
 import ast, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -24,6 +24,8 @@ if (here / 'set.py').is_file():
         r = queued(f'{title}, {name}', seconds + .3, 'sh', SKILLS / 'blender-scenes/film.sh', f'{at}/set.py', name)
         if r.returncode: stop(f'FILMING {name} WENT WRONG', r)
         print('filmed', name, flush=True)
+r = sh(sys.executable, SKILLS / 'unity-film/motion.py', here)
+if r.returncode: stop('THE GAME FOOTAGE HAS FAULTS (see the unity-film skill)', r)
 r = queued(f'{title}, build the video', .8, sys.executable, f'{at}/build.py', lane=['--cpu']); video = here / f'{here.name}-tall.mp4'
 if r.returncode: stop('THE BUILD WENT WRONG', r)
 wrong = ['words overlap'] if 'OVERLAPS' in r.stdout else []

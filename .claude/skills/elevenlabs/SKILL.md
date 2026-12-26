@@ -61,7 +61,7 @@ If the tools are not there, give Alex the script to paste into the website, and 
    or winds down (`stop='wind'`), where the joke turns back into the farm. Free licences only, preferably CC0; name the track in `post.txt`, with the full credit in every post if it is CC BY.
    Not ElevenLabs music: its Starter plan is for individuals only (music terms of 9 October 2026).
 4. Set one level for the whole take. Levelling every line to the same loudness flattens the acting.
-   **Film new shots for every video, and re-use clips as little as possible** (Alex, 25 Dec 2026). Never a shot from another parody. Custom sets and gags: Blender, with the game's own models. Anything that shows the game itself: filmed in-game, in Unity.
+   **Film new shots for every video, and re-use clips as little as possible** (Alex, 25 Dec 2026). Never a shot from another parody. Custom sets and gags: Blender, with the game's own models. Anything that shows the game itself: filmed in-game, with the `unity-film` skill, which checks that nothing drives sideways or jumps.
    Blender shots: the `blender-scenes` skill. Tall only: a short gets no wide version (Alex, 25 Dec 2026).
 5. **Move the picture to the voice**, not the other way round. Film after the voice exists if you can. An empty, still shot can be held longer; never freeze or slow a moving one.
 6. Where the narrator pauses on "...", the next word appears on screen only when it is said (Alex asked for this on 24 Dec 2026). The words before it stay where they are. Working example: the `|` in `TEXT` in `out/1-review/rooster/build.py`.

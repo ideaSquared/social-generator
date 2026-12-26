@@ -7,7 +7,8 @@ description: Build and film a scene in Blender for a video - a set with real sur
 
 `scene.py` has the parts. A video's own `set.py` says only what is its own. `example.py` is a whole one, with every face on every person.
 
-Blender is for sets and gags. **Anything that shows the game itself is filmed in Unity**, never faked here (Alex, 25 Dec 2026). The game's files are only ever read.
+Blender is for sets and gags. **Anything that shows the game itself is filmed in Unity** (`unity-film` skill), never faked here (Alex, 25 Dec 2026).
+Here too, **whatever moves faces the way it moves**, and starts the shot already facing it. The game's files are only ever read.
 
 ## Steps
 
