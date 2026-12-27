@@ -31,6 +31,6 @@ links, and the tools use their usual folders.
 Look in this order: the game's own project, then `B:/models`, then what an earlier video made. `.claude/skills/thumbnails/SKILL.md` has the
 detail, and `THUMBNAIL_MODELS` changes the folder for that skill.
 
-- Models taken out of a game go in `B:/models/<game>/`. The scripts that took them out, and the renders, stay in their own work folder.
+- A game's models go in `B:/models/<game>/`. Scripts and renders stay in their own work folder.
 - Ask before downloading, buying or making one.
 - Models of our own games stay in the game's repo. That is the original; do not keep a second copy here.
