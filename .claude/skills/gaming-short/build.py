@@ -160,11 +160,15 @@ def pieces(boxes, shape, i, vf):
     for j, b in enumerate(boxes): out += f'[l{i}_{j}];[l{i}_{j}][k{i}_{j}]overlay={x}:380'; x += round(b[2] * k / 2) * 2 + gap
     return out
 
+def hidden(blur, start, end):
+    """The boxes to blur between two seconds of the recording"""
+    return [b for b in blur or [] if b['from'] < end and b['until'] > start]
+
 def render(B, E, shape, people, parts, loud):
     """One beat: pictures, label and subtitles, no sound. Kept under a name made from everything that is in it"""
     code = [Path(__file__).read_bytes(), Path(subs.__file__).read_bytes()]; colours = {c.who: people.get(c.who, {}).get('colour') for c in B.cards}; order = list(people)
     stamp = [os.path.getmtime(f'{c[0]}/{sorted(os.listdir(c[0]))[0]}') if os.path.isdir(c[0]) else 0 for c in B.cuts]
-    key = repr((B.cuts, [vars(c) for c in B.cards], B.label, B.follow, B.ui, E.get('_ui'), E.get('blur'), E.get('end'), E.get('shape'), sorted(loud), colours, order, stamp)).encode(); out = parts / (hashlib.md5(b''.join(code) + key).hexdigest()[:16] + '.mp4')
+    key = repr((B.cuts, [vars(c) for c in B.cards], B.label, B.follow, B.ui, [E['_ui'][u] for u in B.ui], [hidden(E.get('blur'), c[1], c[1] + c[2] / FPS) for c in B.cuts if c[0] == E['recording']], E.get('end'), E.get('shape'), sorted(loud), colours, order, stamp)).encode(); out = parts / (hashlib.md5(b''.join(code) + key).hexdigest()[:16] + '.mp4')
     if out.exists(): return out, False
     cmd, graph, tags = ['ffmpeg', '-v', 'error', '-y'], '', []
     for i, (src, start, n, x) in enumerate(B.cuts):
@@ -174,9 +178,8 @@ def render(B, E, shape, people, parts, loud):
             cmd += ['-ss', str(start), '-t', str(n / FPS + .3), '-i', src]; w, h = size(src); cw = min(w, round(h * shape.w / shape.h / 2) * 2); x = (w - cw) // 2 if x is None else min(x, w - cw)
             vf = f'crop={cw}:{h}:{x}:0,scale={shape.w}:{shape.h}:flags=lanczos,eq=gamma=1.06'
             vf = pieces([E['_ui'][u] for u in B.ui], shape, i, vf)
-            for z, b in enumerate(E.get('blur', [])):            # a name that must not be seen: {"from": s, "until": s, "box": [x, y, w, h]} on the recording
-                if b['from'] < start + n / FPS and b['until'] > start:
-                    X, Y, BW, BH = b['box']; vf = f"split[p{i}{z}][q{i}{z}];[q{i}{z}]crop={BW}:{BH}:{X}:{Y},gblur=sigma=16[r{i}{z}];[p{i}{z}][r{i}{z}]overlay={X}:{Y}:enable='between(t,{b['from'] - start:.3f},{b['until'] - start:.3f})'," + vf
+            for z, b in enumerate(hidden(E.get('blur'), start, start + n / FPS)):            # a name that must not be seen: {"from": s, "until": s, "box": [x, y, w, h]} on the recording
+                X, Y, BW, BH = b['box']; vf = f"split[p{i}{z}][q{i}{z}];[q{i}{z}]crop={BW}:{BH}:{X}:{Y},gblur=sigma=16[r{i}{z}];[p{i}{z}][r{i}{z}]overlay={X}:{Y}:enable='between(t,{b['from'] - start:.3f},{b['until'] - start:.3f})'," + vf
         graph += f'[{i}:v]{vf},fps={FPS},setsar=1,format=yuv420p,tpad=stop_mode=clone:stop_duration=2,trim=end_frame={n},setpts=PTS-STARTPTS[c{i}];'
     if shape.w > shape.h and not B.follow: shape = NS(**{**vars(shape), 'top': 640})          # nobody is followed: the subtitles stay low, and a smaller layer is much faster
     N = len(B.cuts)

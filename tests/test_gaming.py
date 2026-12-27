@@ -113,6 +113,8 @@ class Games(unittest.TestCase):
             G = common.game(f.stem, 1280); W, H = 1280, 720
             for x, y, w, h in [*G['always blur'].values(), *G['blur'].values(), *G['ui'].values(), *G['tag']['not in']]: self.assertTrue(0 <= x < x + w <= W and 0 <= y < y + h <= H, (f.name, x, y, w, h))
         self.assertEqual(common.game(None, 1280), {})
+    def test_only_the_blur_in_a_stretch_counts(self):
+        b = [{'from': 5, 'until': 8}, {'from': 20, 'until': 30}]; self.assertEqual(build.hidden(b, 7, 12), b[:1]); self.assertEqual(build.hidden(None, 7, 12), [])
     def test_pieces_of_the_screen_fit_above_the_subtitles(self):
         self.assertEqual(build.pieces([], subs.SHAPES['tall'], 0, 'null'), 'null'); G = common.game('rob-run', 2560)['ui']
         for names in (['map'], ['health', 'map'], list(G)):

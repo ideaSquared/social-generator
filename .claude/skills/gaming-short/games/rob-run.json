@@ -4,7 +4,7 @@
  "always blur": {"arrests in the chat, two rows lower when alone": [40, 962, 440, 265]},
  "blur": {
   "fail": [1060, 655, 430, 60],
-  "feed": [1980, 265, 580, 115]
+  "feed": [2000, 270, 560, 165]
  },
  "ui": {
   "map": [56, 53, 282, 240],
