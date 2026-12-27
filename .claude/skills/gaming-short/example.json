@@ -10,7 +10,7 @@
   "end": ["Is it boring", "or am I missing something?"],
   "cover": {"at": 612.5, "x": 715, "words": ["I PAID £15", "FOR THIS?"]},
   "beats": [
-    {"say": ["me 100.5-102 Just three of them|camping a bridge"], "cuts": [[99.6, null, 875]], "before": 0.9, "after": 0.5, "game": 0.7},
+    {"say": ["me 100 Just three of them|camping a bridge"], "cuts": [[99.6, null, 875]], "before": 0.2, "after": 0.4, "game": 0.7},
     {"say": ["vo 1"], "cuts": [[720.5, 2, 870], [810, null]], "after": 0.2, "label": "Run 1|Run 2", "sfx": [[0, "whoosh.wav", -26]]},
     {"say": ["Sam 475.1-476.8 Every raid's|the same"], "cuts": [[661, null]], "after": 0.15},
     {"play": [900, 912.5, 700], "label": "It gets worse"},

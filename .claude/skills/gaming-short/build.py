@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 import subs
 from censor import bleep, swears
-from common import SR, bare, cast, load, person, run, sound
+from common import SR, asides, bare, cast, load, person, run, sound
 
 FPS, TURN, LONGEST = 60, 150, 90
 frames = lambda t: round(t * FPS)
@@ -33,6 +33,11 @@ def cards(words, text=None, longest=22):
 
 def find(words, start, end, text):
     """The transcript's words for a line somebody said"""
+    if end is None:                                             # only about when: the nearest place where these words are said
+        want = [bare(w) for w in text.replace('|', ' ').split()]; got = [bare(w[2]) for w in words]
+        at = [i for i in range(len(got) - len(want) + 1) if abs(words[i][0] - start) < 15 and got[i:i + len(want)] == want]
+        if at: i = min(at, key=lambda i: abs(words[i][0] - start)); return words[i:i + len(want)]
+        raise SystemExit(f'"{text}" is not in the transcript near {start}: ' + ' '.join(w[2] for w in words if abs(w[0] - start) < 8))
     near = [w for w in words if start - .35 <= w[0] < end + .05]
     if not text: return [w for w in near if w[0] >= start - .05 and w[1] <= end + .1]
     want = [bare(w) for w in text.replace('|', ' ').split()]; got = [bare(w[2]) for w in near]
@@ -45,13 +50,13 @@ def timeline(E, voice, heard, people):
     """The edit as beats with times. voice = the narration's lines; heard = {'mic': words, 'comms': words, 'who': comms.people.json}"""
     at, out = 0, []
     for n, b in enumerate(E['beats']):
-        t = b.get('before', 0); B = NS(n=n, at=at, cards=[], talk=[], label=b.get('label', '').split('|'), sfx=b.get('sfx', []), chapter=b.get('chapter'), game=b.get('game', .5), live='play' in b)
+        t = b.get('before', 0); B = NS(n=n, at=at, cards=[], talk=[], label=b.get('label', '').split('|'), sfx=b.get('sfx', []), chapter=b.get('chapter'), game=b.get('game', .5), live='play' in b, hush=[])
         if 'play' in b:                                          # a stretch of the recording as it was, everybody talking
             s, e = b['play'][:2]
             if e - s > LONGEST: raise SystemExit(f'Beat {n} plays {e - s:.0f} s: split it, {LONGEST} s at most')
             B.game = b.get('game', .7); B.cuts = [(E['recording'], s, frames(e - s), b['play'][2] if len(b['play']) > 2 else None)]
             for track, L in (('mic', [(s, e, 'me')]), ('comms', [(o[0], o[1], o[2] or '?') for o in heard['who'] if s <= o[0] and o[1] <= e])):
-                W = [w for w in heard[track] if s <= w[0] and w[1] <= e]; B.talk.append((0, track, s, e, W))
+                W = [w for w in heard[track] if s <= w[0] and w[1] <= e]; out_of_it = asides(W) if track == 'mic' else []; W = [w for w in W if not any(a <= w[0] < z for a, z in out_of_it)]; B.talk.append((0, track, s, e, W)); B.hush += [(a - s, z - s) for a, z in out_of_it]
                 for a, z, who in L:
                     line = [[w[0], w[1], E.get('fix', {}).get(w[2], w[2])] for w in W if a - .01 <= w[0] < z]
                     B.cards += [NS(start=c[0] - s, until=c[1] - s, who=who, words=c[2]) for c in cards(line)] if line else []
@@ -60,7 +65,7 @@ def timeline(E, voice, heard, people):
             for line in b.get('say', []):                        # "me 816.5-818.0 Just three of them|camping a bridge" or "vo 3 This is|..."
                 who, when, *text = line.split(' ', 2); text = text[0] if text else None
                 if who == 'vo': l = voice[int(when) - 1]; s, e, W, track, who = l['start'], l['end'], l['words'], l['file'], 'me'; W = find(W, s, e, text)
-                else: who = person(who, people); track = 'mic' if who == 'me' else 'comms'; s, e = map(float, when.split('-')); W = find(heard[track], s, e, text)
+                else: who = person(who, people); track = 'mic' if who == 'me' else 'comms'; s, _, e = when.partition('-'); W = find(heard[track], float(s), float(e) if e else None, text); s, e = (float(s), float(e)) if e else (W[0][0] - .08, W[-1][1] + .1)
                 B.talk.append((t, track, s, e, W)); B.cards += [NS(start=t + max(s, c[0]) - s, until=t + min(e, c[1]) - s, who=who, words=c[2]) for c in cards(W, text)]; t += e - s + .06
             total, used, B.cuts = frames(t + b.get('after', 0)), 0, []
             for i, c in enumerate(b['cuts']):                    # [second, how long or null for the rest, crop from the left], or [folder of frames, ...]
@@ -138,7 +143,10 @@ def mix(T, E, work, bleeped=True):
     for B in T:
         for t, track, s, e, W in B.talk:
             a0 = max(0, s - .04); f = track if os.path.isfile(track) else work / f'{track}.m4a'; bad = [(w[0] - a0, w[1] - a0) for w in W if swears(w[2])] if bleeped else []
-            add(B.at + t - .04, fade(bleep(level(sound(f, a0, e - s + .1), -18), SR, bad), .03, .06))
+            a = bleep(level(sound(f, a0, e - s + .1), -18), SR, bad)
+            if track == 'mic':
+                for x, z in B.hush: a[int((x + s - a0 - .08) * SR):int((z + s - a0 + .08) * SR)] = 0        # "clip that"
+            add(B.at + t - .04, fade(a, .03, .06))
         t = B.at
         for src, s, n, _ in B.cuts:
             if src == E['recording'] and B.game: add(t, fade(np.clip(sound(work / 'general.m4a', s, n / FPS), -1, 1) * B.game, .02, .04))
@@ -155,6 +163,21 @@ def finish(files, M, out, parts):
     gain = -14 - loudness('')
     for _ in range(3): af = f'volume={gain:.2f}dB,aresample=192000,alimiter=limit=.79:level=0,aresample=48000'; gain += -14 - loudness(af + ',')     # the limiter takes some off
     run('ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'concat', '-safe', 0, '-i', parts / 'v.txt', *raw, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-af', af, '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', out)
+
+def notes(T, people, tall):
+    """What a person would mention: nothing here is wrong"""
+    out = []; total = T[-1].at + T[-1].frames / FPS; said = sorted((b.at + t + w[0] - s, b.at + t + w[1] - s) for b in T for t, _, s, _, W in b.talk for w in W)
+    if tall and total > 50: out.append(f'{total:.0f} s long: 35 to 50 holds people better. What can go?')
+    if said and said[0][0] > .4: out.append(f'nobody speaks for the first {said[0][0]:.1f} s')
+    last = said[0][1] if said else 0
+    for a, z in said:
+        if a - last > .9: out.append(f'{a - last:.1f} s without a word at {last:.1f} s')
+        last = max(last, z)
+    for k in dict.fromkeys(c.who for b in T for c in b.cards):
+        p = people.get(k)
+        if not p: out.append('somebody in it is not known: people.py new'); continue
+        if k != 'me' and not p.get('ok'): out.append(f'{p["name"] or k} has not said yes to being in videos: ask, then people.py ok {p["name"] or k}')
+    return out
 
 def read(f):
     """The edit, and everything it needs"""

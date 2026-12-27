@@ -17,8 +17,9 @@ Do not write a new edit script for a video: write an `edit.json`. If the tools c
 
 ## What the owner does
 
-Play, with OBS recording the mic, Discord and the game on separate tracks named so. While playing, "clip that" marks the last half minute.
-At the end, "start rant" and then whatever they think of the game: that is the narration. Discord is one mixed track; the people are told apart by voice.
+Play, with OBS recording the mic, Discord and the game on separate tracks named so. To mark something good, just after it happened:
+the OBS hotkey "Add chapter marker" (Settings > Hotkeys; it needs Output > Recording Format "Hybrid MP4"), or say "clip that". Neither is heard in the video.
+At the end, "start rant", what they think of the game, "end rant": that is the narration. Discord is one mixed track; people are told apart by voice.
 
 ## Set up, once
 
@@ -28,16 +29,27 @@ The `.venv` of the `voiceover` skill, and `uv pip install --python .venv sherpa-
 ## Steps
 
 1. **Prepare**, once per recording, about 5 minutes for 2 hours:
-   `python G:/ideasquared/tools/render-queue/render.py -n "<game>, reading the recording" -m 5 .venv/Scripts/python.exe -X utf8 .claude/skills/gaming-short/prepare.py <recording.mkv> <work folder>`
-   The work folder goes beside the recordings, not in the repo. If somebody new talks: `people.py new <work>`, and ask the owner to name the clips.
-2. **Choose**. Read `moments.txt`. Search `lines.txt` for more: do not read all of it. Look at footage with one sheet of small frames, not one by one.
-   Say what the video argues in one sentence. If the owner has not said, ask.
-3. **Narration**. If there is a rant, use it. Otherwise write a short script in `out/4-voiceover-needed/<n>-<game>/`. Process the recording with the `voiceover` skill: it gives `voice.wav` and `voice.json`.
-4. **Write `out/1-review/<game>/edit.json`** (below), then `build.py <edit.json> --plan` and read the subtitles against the transcript.
-5. **Build** through the queue, `-m 3`. If it ends with "run it again", there is more to do: run it again. Only beats that changed are rendered.
-6. **Check**: `check.py <edit.json>`, through the queue. It prints OK or what is wrong. Then look at `look.jpg` and `cover.png`: names that should not be seen, subtitles over something important.
-7. **Hand over** the full paths, with `post.txt`: TikTok caption, YouTube title, description, tags and settings (not made for kids), Reels caption, and first a "check first" list: whose voices are in it and for how long, names that can be seen, prices converted from another currency.
-   The owner posts it. When it is out, move the edit and the voice files to `out/archive/sent/<game>/`, and delete `parts/`.
+   `python G:/ideasquared/tools/render-queue/render.py -n "<game>, reading the recording" -m 5 .venv/Scripts/python.exe -X utf8 .claude/skills/gaming-short/prepare.py <recording> <work folder>`
+   The recording is the newest one in `B:/Raw Videos`, unless the owner says otherwise. The work folder goes beside the recordings, in `<game>/<date>-work`, not in the repo.
+   If somebody new talks: `people.py new <work>`, and ask the owner to name the clips.
+2. **The point.** What the video argues, in one sentence. The rant usually says it. If nothing does, ask.
+3. **Choose by what is said.** Read all of `lines.txt` (about 20,000 tokens for 1h45, once per video). Pick about 15 moments: lines that prove the point, contradict it, or are
+   funny to somebody who was not there. Look before every `>>> MARKED` first. Loudness says nothing about funny: that was tried, and it found none of the moments that were used.
+   Read `out/archive/sent/gaming-results.csv` for what worked before.
+4. **The owner picks.** Write them to `picks.txt` ("2470-2479 why", with a few seconds either side), then `footage.py clips <recording> picks.mp4 picks.txt`, through the queue.
+   Ask which numbers they want, and which one opens it. Skip this only if they say so.
+5. **Narration.** With a rant: read `rant.txt`, choose the best 25 to 40 seconds, and show the owner the words before cutting. Then write `said.txt` with those times
+   (`2.1-5.0 + 9.3-11.2 | words`) and use `fit.py` of the `voiceover` skill on `VO-1.wav`. It ends up as `voice.wav` and `voice.json`. Without a rant: a short script in
+   `out/4-voiceover-needed/<n>-<game>/`, about 100 words.
+6. **Pictures.** `footage.py sheet <recording> <out.jpg> 2465-2480 5612@715 ...` shows frames with their second, a ruler for the crop, and the crop you ask for. One sheet, not many.
+7. **Write `out/1-review/<game>/edit.json`** (below), then `build.py <edit.json> --plan`, and read the subtitles against the transcript.
+8. **Build** through the queue, `-m 3`. If it ends with "run it again", there is more to do: run it again. Only beats that changed are rendered.
+9. **Check**: `check.py <edit.json>`, through the queue. It prints OK or WRONG, and notes: too long, silence, somebody who has not said yes. Act on the notes or say why not.
+   Then look at `look.jpg` and `cover.png`: names that should not be seen, subtitles over something important.
+10. **Hand over** the full paths, with `post.txt`: TikTok caption, YouTube title, description, tags and settings (not made for kids), Reels caption, and first a "check first" list:
+    strangers' names that can be seen, prices converted from another currency. The owner posts it.
+11. **When it is posted**: `done.py <folder>` files it, deletes the rendered parts and adds it to `gaming-results.csv`. A week later, ask for the views and how many watched to the end, and
+    write them there with what we learned.
 
 ## edit.json
 
@@ -57,14 +69,15 @@ See `example.json`. Seconds are seconds of the recording.
 
 A beat has either `say` and `cuts`, or `play`:
 
-- `say`: `"me 816.5-818.0 Just three of them|camping a bridge"`, `"<name> 2475.1-2476.8 ..."` or `"vo 3"`. `|` starts a new subtitle. Without words, the transcript's are used and split at pauses.
+- `say`: `"me 816 Just three of them|camping a bridge"`, `"<name> 2475 ..."` or `"vo 3"`. The second only has to be near: the words are looked up. `|` starts a new subtitle.
+  To set the ends yourself, or to correct a word that was heard wrong: `"me 816.5-818.0 ..."`. `"vo 3"` without words splits at pauses.
 - `cuts`: `[second, how long, crop from the left]`. `null` for how long means the rest of the beat; without a crop it is the middle. `["<folder>"]` plays 0000.jpg, 0001.jpg and so on; `["end"]` is the end card.
 - `play`: `[from, until, crop]`, as it happened, with everybody's voices and subtitles. 90 seconds at most.
 - `before`, `after`: quiet, in seconds. `game`: how loud the game is. `label`: the tag at the top, `|` for one per cut. `sfx`: `[after, file, dB]`. `chapter`: for long videos.
 
 ## What works
 
-- The first line is somebody's live reaction within a second, not an introduction. Live lines are punchlines to the narration.
+- 35 to 50 seconds. The first word within 0.4 seconds, and it is somebody's live reaction, not an introduction. Live lines are punchlines to the narration.
 - The picture shows what is said, or plainly contradicts it: "entertainment" over searching an empty cabinet.
 - Leave out lines that use a group of people as an insult, and say so. A bleep does not fix them.
 - Keep people out of the red FAIL and lobby screens, where strangers' names are. Never show the desktop.

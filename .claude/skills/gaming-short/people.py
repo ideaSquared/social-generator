@@ -3,12 +3,13 @@
     people.py new <work>              somebody we do not know: gives each new voice a free colour, and a clip to name it by
     people.py clips <work>            a clip of everybody, in <people folder>/who-is-this/
     people.py name P9=Sam P10=Kit     write down who they are
+    people.py ok Sam Kit              they said yes to their voice and in-game name being in videos: asked once, not for every video
 cast.json and the voice patterns are personal data: they stay on this PC."""
 import sys, wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
-from common import COLOURS, PEOPLE, cast, lines, load, run, save
+from common import COLOURS, PEOPLE, cast, lines, load, person, run, save
 
 def prints(work, L):
     """{line: voice pattern}, for lines long enough to have one"""
@@ -66,5 +67,9 @@ if __name__ == '__main__':
     if what == 'name':
         people = cast()
         for x in a: k, n = x.split('=', 1); people[k]['name'] = n
+        save(PEOPLE / 'cast.json', people, indent=1)
+    elif what == 'ok':
+        people = cast()
+        for x in a: people[person(x, people)]['ok'] = True
         save(PEOPLE / 'cast.json', people, indent=1)
     else: dict(match=match, new=new, clips=clips)[what](Path(a[0]))

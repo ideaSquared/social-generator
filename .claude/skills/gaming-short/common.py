@@ -39,3 +39,20 @@ def lines(words, gap=.25, longest=5):
         if after is None or after[0] - w[1] > gap or w[2][-1] in '.?!' or w[1] - cur[0][0] > longest:
             out.append([cur[0][0], cur[-1][1], ' '.join(x[2] for x in cur)]); cur = []
     return out
+
+def asides(words):
+    """[(start, end)] of every "clip that": to mark the moment, and to keep it out of the video. "Click that" counts when it is said on its own"""
+    out = []
+    for i in range(len(words) - 1):
+        a, b = bare(words[i][2]), bare(words[i + 1][2]); s, e = words[i][0], words[i + 1][1]
+        alone = (i == 0 or s - words[i - 1][1] > .6) and (i + 2 == len(words) or words[i + 2][0] - e > .6)
+        if b in ('that', 'it', 'this', 'dat') and (a in ('clip', 'clips', 'clipped') or a in ('click', 'flip', 'quick') and alone): out.append((s, e))
+    return out
+
+def rant(words):
+    """(start, end) of the last "start rant" up to "end rant" or the last word, or (None, None)"""
+    w = [bare(x[2]) for x in words]; is_rant = lambda i: i < len(w) and (w[i] in ('rant', 'rants', 'ranting') or w[i] in ('the', 'my', 'a') and i + 1 < len(w) and w[i + 1] in ('rant', 'rants'))
+    begin = [i for i in range(len(w)) if w[i] in ('start', 'starting', 'begin') and is_rant(i + 1)]
+    if not begin: return None, None
+    i = begin[-1] + (3 if w[begin[-1] + 1] in ('the', 'my', 'a') else 2); stop = next((j for j in range(i, len(w)) if w[j] in ('end', 'stop', 'finish') and is_rant(j + 1)), len(w))
+    return (words[i][0] - .2, words[stop - 1][1] + .3) if stop > i else (None, None)

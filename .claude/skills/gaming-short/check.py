@@ -50,3 +50,4 @@ if __name__ == '__main__':
     with ThreadPoolExecutor(6) as x: ims = list(x.map(lambda i: frame(video, i, w, h), at))
     sheet = Image.new('RGB', (w * per, h * -(-len(ims) // per))); [sheet.paste(im, (i % per * w, i // per * h)) for i, im in enumerate(ims)]; sheet.save(f.parent / 'look.jpg', quality=88)
     print('\n'.join(['WRONG', *bad]) if bad else f'OK: {sum(len(b.cards) for b in T)} subtitles, {total:.1f} s, {lufs} LUFS. Now look at look.jpg')
+    for n in build.notes(T, people, shape.h > shape.w): print('note:', n)
