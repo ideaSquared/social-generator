@@ -262,6 +262,9 @@ function draw() {
 }
 $('#find').addEventListener('input', draw)
 load(); loadJobs()
+// Also while hidden: it is how a new Claude session knows not to open a second tab
+const here = () => fetch('/api/here').catch(() => {})
+here(); setInterval(here, 15000)
 setInterval(() => document.hidden || load(), 10000)
 setInterval(() => document.hidden || loadJobs(), 15000)
 </script>

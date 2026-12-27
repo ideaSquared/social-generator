@@ -1,5 +1,6 @@
-import http.client, json, os, sys, tempfile, threading, unittest
+import contextlib, http.client, io, json, os, sys, tempfile, threading, unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import studio  # noqa: E402
@@ -164,6 +165,28 @@ class Studio(unittest.TestCase):
             self.assertEqual(self.ask('GET', path)[0].status, 404, path)
         for name in ('..', '../2-manual', 'rooster/..', ''):
             self.assertEqual(self.ask('POST', '/api/decide', {'id': name, 'decision': 'approved', 'stamp': ''})[0].status, 409, name)
+
+    def start(self):
+        said = io.StringIO()
+        argv = ['studio.py', '--start', '--port', str(self.server.server_port), '--out', str(self.out)]
+        with mock.patch.object(sys, 'argv', argv), mock.patch.object(studio.subprocess, 'Popen') as opened, contextlib.redirect_stdout(said):
+            studio.main()
+        return opened.called, said.getvalue()
+
+    def test_a_new_session_opens_no_second_tab(self):
+        opened, said = self.start()
+        self.assertTrue(opened)                                      # a server with no page open
+        self.assertIn('is opening in the browser', said)
+        self.ask('GET', '/api/here')                                 # what the page sends while it is in a browser
+        opened, said = self.start()
+        self.assertFalse(opened)
+        self.assertIn(f'already open in the browser at http://127.0.0.1:{self.server.server_port}. Give the user that link', said)
+        self.server.seen -= studio.GONE_AFTER                        # the tab was closed a while ago
+        self.assertTrue(self.start()[0])
+
+    def test_with_no_server_there_is_no_tab(self):
+        free = studio.Server(('127.0.0.1', 0), studio.handler(self.out)); port = free.server_port; free.server_close()
+        self.assertFalse(studio.tab_open(port))
 
     def test_other_websites_are_refused(self):
         body = {'id': 'rooster', 'decision': 'approved', 'stamp': self.item('rooster')['stamp']}
