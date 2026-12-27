@@ -48,8 +48,10 @@ def draw(im, card, t, shape, people, loud=frozenset()):
     l = layer(tuple(w for _, w in card.words), COLOURS[p['colour']] if p else WHITE, loud, shape.width, shape.size); turn = -4 * lean or 1.5; q = t / IN
     big = .4 + .75 * q / .6 if q < .6 else 1.15 - .15 * (q - .6) / .4 if q < 1 else 1
     if shaking(card, t, loud): r = random.Random(int(t * 30)); x += r.randint(-9, 9); y += r.randint(-9, 9); turn += r.uniform(-1.6, 1.6); big *= 1.05
+    big = min(big, (shape.w - 70) / (l.getbbox()[2] - l.getbbox()[0]))
     if big != 1: l = l.resize((round(l.width * big), round(l.height * big)), Image.LANCZOS)
-    l = l.rotate(turn, Image.BICUBIC, expand=True); full = Image.new('RGBA', im.size, (0, 0, 0, 0)); full.paste(l, (round(x - l.width / 2), round(y - l.height / 2))); im.alpha_composite(full)
+    l = l.rotate(turn, Image.BICUBIC, expand=True); box = l.getbbox(); left = min(max(x - l.width / 2, 8 - box[0]), shape.w - 8 - box[2])       # never over the edge
+    full = Image.new('RGBA', im.size, (0, 0, 0, 0)); full.paste(l, (round(left), round(y - l.height / 2))); im.alpha_composite(full)
 
 def label(text, shape):
     """The small tag at the top left, on a picture of the whole frame"""
