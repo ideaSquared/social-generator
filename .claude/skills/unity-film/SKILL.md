@@ -11,12 +11,12 @@ It had happened before, and the fix was left in that one video's file. **A fix f
 ## Steps
 
 1. **Ask first.** Unity is shared: ask the sessions that work on the game, and wait for their yes. Film on a scratch save, never on Alex's own. Leave the branch as it is.
-2. Take the turn in the background: `render.py hold <minutes> "<what>"`. Wait for "my turn".
+2. **Hold the render queue only while Unity is filming** (Alex, 27 Dec 2026, after one session booked 45 minutes and kept it while it read code). Queue each batch of takes as its own job, when it is ready to run: `render.py -n "<video, shots>" -m <minutes> --with Unity sh .claude/skills/unity-film/take.sh ...`, about 3 minutes a batch. The turn then ends with the takes. Write shots, open farms, take stills and look at frames **without** a turn. `hold` is only for filming that cannot be one command, for the few minutes it takes: let go before you look at the result, and never book time just in case.
 3. Write the shots in `out/1-review/<name>/field.cs`: `if (Wants("team")) await film.Take("team", 3f, s => act(s), s => camera(s), ...)`. Copy a video that is like yours.
 4. **Stills**: `sh .claude/skills/unity-film/take.sh out/1-review/<name> "all?"`. Open them full size: heads whole, faces not hidden behind somebody, the lower quarter free for captions.
 5. **Takes**: the same without the `?`, or with the names of the shots. `guard.cs` watches every machine and person in the picture, frame by frame, and its verdict is printed and kept in `clips/field/motion.txt`. Anything but "fine" is filmed again.
 6. Look at a sheet of frames of each clip as well, **the first ones above all**: the guard does not see animals, a pose that is ugly, or somebody inside a fence.
-7. Hand back: stop Play, open the scene that was open, check that the real saves and the game repo have not changed, tell the sessions, then let go of the turn.
+7. Hand back: stop Play, open the scene that was open, check that the real saves and the game repo have not changed, and tell the sessions.
 
 `make.py` (elevenlabs skill) asks `motion.py` before it builds, and **stops** for a clip with a fault, a clip that nobody watched, or a jump in the picture. For a clip that you have looked at and that is meant to be so, write in `field.cs`: `// motion ok: <take> <why>`. Never to get past a real fault.
 
