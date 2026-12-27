@@ -18,7 +18,7 @@ Read `../gaming-short/SKILL.md` first. The tools, the steps, the settled choices
 - **No `label` tags on the picture.** The owner does not want them in a long video: the chapters on YouTube are enough.
 - **Order**: the best 10 to 20 seconds first, then the start of the story. Save the second best for the end.
 - **Build** takes several turns in the queue: run it again while it says so.
-- **Thumbnail**: use the `thumbnails` skill, not `cover`, and save it as `cover.png`: Studio keeps a video without one under In build.
+- **Thumbnail**: use the `thumbnails` skill ("Gaming videos" in `paragonjenko.md`), not `cover`. Three, for the test on YouTube, in `thumbs/`, and save the best one as `cover.png`: Studio keeps a video without one under In build.
 - **`post.txt`** is for YouTube: title, description with the chapters, tags, not made for kids.
 
 Afterwards, offer Shorts from its best `play` beats: the same seconds in a tall `edit.json`, with a crop.

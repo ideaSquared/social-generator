@@ -42,6 +42,7 @@ If that is more than about 3 minutes a turn, queue fewer frames a turn. If it is
 | Somebody realistic, in real clothes and kit | `Person(...)` from `people.py` in the `pose-characters` skill: shading, fit, crouching, aiming, hands that hold |
 | Fur | `play = fur(at, r, m, seconds, mouth, puffs)`, then `play(t)`. Real hair physics (Hair Dynamics, Blender 5.2 and later), about 20 s to work out per shot. It hangs still and moves only for a cause: `puffs=[(when, strength, seconds)]`, .1 a whisper, .3 a strong breath, put on the words. No puff in a shot where nobody speaks into it: Alex noticed at once. Never sway fur, cloth or hair with a sine wave: it looks like jelly |
 | Faces | `sad`, `shocked`, `smug`, `suspicious`, `bliss` (eyes shut), 0 to 1. They can grow: `face(sad=ease(t, 1.6, 1.8))`. People only. Beards hide the mouth, so let the brows and the head do it |
+| An explosion, a burning wreck | `fire.py`: worked out once with Blender's gas simulation, then `Fire(folder, at, start)` and `show(t)` in every frame. Sounds for it: `effects.py` in the `gaming-short` skill |
 | An audience | `crowd([...])`, backs to the camera, low in the picture |
 | Light | `light("press")`, `"photo"`, `"advert"`, `"night"`; `lamp()` for one more; `bursts()` for press cameras |
 | The camera | `Shot(length, box)`: say what must be in the picture and it is fitted above the captions |
@@ -106,8 +107,8 @@ Two farmers sat with their legs in the sofa, and Alex saw it at once (25 Dec 202
 | Two flat things flicker | They lie in the same plane. Move one 2 mm |
 | Light comes through a wall | It is too thin. 10 cm or more |
 | A check says all is well, and it is not | It measured nothing. Break something on purpose once and see that it shouts |
-| A turn of 3 minutes took over 40 | Fire and smoke at 2560x1440: 0.6 s a frame before the fire, 20 to 80 s with it. The volume was very fine (`volumetric_tile_size` 2, `volumetric_samples` 160, with volume shadows) and about 3 GB did not fit on the 8 GB graphics card. Only half-size stills had been made. Time a full-size frame of the fire, look at the "shared" graphics memory in Task Manager, and try a bigger tile size or fewer samples |
-| An explosion looks cheap | It was flat pictures of fire: they show outlines and straight edges. Use a gas simulation, and plan for its render time |
+| A turn of 3 minutes took over 40 | Fire and smoke at 2560x1440: 0.6 s a frame before the fire, 20 to 80 s with it. The volume was very fine (`volumetric_tile_size` 2, `volumetric_samples` 160, with volume shadows) and about 3 GB did not fit on the 8 GB graphics card. Only half-size stills had been made. Time a full-size frame of the fire, and look at the "shared" graphics memory in Task Manager. Tile size 4 is the answer: 1.5 s in place of 29 s for the same frame, and side by side they look the same. Fewer samples hardly matter |
+| An explosion looks cheap | It was flat pictures of fire: they show outlines and straight edges. Use `fire.py` |
 | Blender failed and nobody noticed | `film.sh` shows errors. Read what it prints |
 
 Ideas taken from others, in our own words: checking the picture's edges over the whole move

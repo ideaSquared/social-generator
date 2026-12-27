@@ -20,11 +20,16 @@ def split(rec, work, given):
         if t != 'general': c += ['-map', f'0:a:{n}', '-ac', 1, '-ar', 16000, work / f'{t}.16k.wav']
     run(*c)
 
-def hear(work, tracks=('mic', 'comms'), careful=False):
-    """careful: slower, and it does not skip speech under game sound. For checking a finished video, not for hours of recording"""
+def ear():
+    """The speech model, on the graphics card"""
     for d in glob.glob(sys.prefix + '/Lib/site-packages/nvidia/*/bin'): os.add_dll_directory(d); os.environ['PATH'] = d + ';' + os.environ['PATH']
-    from faster_whisper import BatchedInferencePipeline, WhisperModel
-    m = WhisperModel('large-v3-turbo', device='cuda', compute_type='int8_float16'); how = dict(condition_on_previous_text=False)
+    from faster_whisper import WhisperModel
+    return WhisperModel('large-v3-turbo', device='cuda', compute_type='int8_float16')
+
+def hear(work, tracks=('mic', 'comms'), careful=None):
+    """careful: an ear(). Slower, and it does not skip speech under game sound. For checking a finished video, not for hours of recording"""
+    from faster_whisper import BatchedInferencePipeline
+    m = careful or ear(); how = dict(condition_on_previous_text=False)
     if not careful: m = BatchedInferencePipeline(m); how = dict(batch_size=8, vad_filter=True, vad_parameters=dict(min_silence_duration_ms=400))
     for t in tracks:
         w = wave.open(str(work / f'{t}.16k.wav')); a = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768; out = []
