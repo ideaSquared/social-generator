@@ -1,0 +1,19 @@
+{
+  "recording": "B:/Raw Videos/2026-01-01 20-00-00.mkv",
+  "work": "B:/Raw Videos/Some Game/2026-01-01-work",
+  "shape": "tall",
+  "voice": ["../../4-voiceover-needed/20-some-game"],
+  "sfx": "G:/ideasquared/projects/social-generator/out/archive/sent/devlog-0.6/sfx",
+  "music": {"file": "G:/ideasquared/projects/social-generator/out/live/parodies/music/elevator-music/*.wav", "beat": 1, "after": 0.35},
+  "loud": ["AGAIN", "THREE"],
+  "blur": [{"from": 101.7, "until": 104, "box": [1090, 668, 350, 44]}],
+  "end": ["Is it boring", "or am I missing something?"],
+  "cover": {"at": 612.5, "x": 715, "words": ["I PAID £15", "FOR THIS?"]},
+  "beats": [
+    {"say": ["me 100.5-102 Just three of them|camping a bridge"], "cuts": [[99.6, null, 875]], "before": 0.9, "after": 0.5, "game": 0.7},
+    {"say": ["vo 1"], "cuts": [[720.5, 2, 870], [810, null]], "after": 0.2, "label": "Run 1|Run 2", "sfx": [[0, "whoosh.wav", -26]]},
+    {"say": ["Sam 475.1-476.8 Every raid's|the same"], "cuts": [[661, null]], "after": 0.15},
+    {"play": [900, 912.5, 700], "label": "It gets worse"},
+    {"cuts": [["end"]], "before": 2.6, "sfx": [[0, "pop.wav", -22]]}
+  ]
+}
