@@ -11,9 +11,26 @@ One long YouTube video (wide) and one vertical short per chapter, all from the s
 - They read line by line down the page, saying each line two or three times. The last complete take wins.
 - Subtitles show what was said, word for word and in time, in the bouncy look, with no full stops. On the long video too.
 - Music picked per chapter by mood and pace. Silly sound effects, kept low under the voice.
-- The story is what went wrong and how it was fixed. Open on the funniest failures. End on "Follow the build" and one easy question.
+- The story is what went wrong, how we worked out why, and how it was fixed, in techy detail (see "Explain the bugs properly"). Open on the funniest failures. End on "Follow the build" and one easy question.
 - Never a release date, never "it's out". YouTube: not made for kids. No co-op footage exists yet, so do not plan around it.
 - One `post.txt` per video, and three thumbnails for the long one, made with the `thumbnails` skill (a 3D scene of the game's models, not the older `thumbs.py` here).
+
+## Explain the bugs properly
+
+The owner, 2026-12-27: long videos "SHOULD explain how we figured out things were broken, how we fixed them in techy detail. People love
+those". This is for the long video. The Shorts cut from it can stay light.
+
+- Give the two or three best bugs of the version a proper telling each, and mention the rest in a line. The best have a surprise in them: a
+  wrong first guess, a silly cause, or a tiny fix.
+- Tell each in this order: **what it looked like**, **how we noticed**, **what we thought it was**, **how we tracked it down**,
+  **the real cause**, **the fix**, **how we know it is fixed**.
+- Use the real words and the real numbers: the tool, the measurement, the setting, the line that changed. Explain a term in half a
+  sentence the first time, so that somebody who does not code can still follow.
+- Show it while it is told: the bug on film, then the evidence (a log line, a graph, a few lines of code, a debug view, or a
+  `drawing-video`), then the same shot fixed. Code on screen is a few lines, large enough to read on a phone.
+- Take it from the ticket stories ("How we found it and fixed it"), the pull requests and the commits. **Never invent a step or a number.** If
+  nobody wrote down how a bug was found, say less.
+- Leave out keys, addresses, player IDs, private paths, and anything that would help somebody cheat or break into a game.
 
 ## Set up
 
@@ -37,7 +54,7 @@ Then replace 0.5's content:
 
 ## Order of work
 
-1. Write `BLOCKS` from the ticket stories and scene lists. `python cut.py --script` writes `script.md` and lists lines too long for their shots.
+1. Pick the bugs to explain. Then write `BLOCKS` from the ticket stories and scene lists. `python cut.py --script` writes `script.md` and lists lines too long for their shots.
 2. `python cut.py` makes a silent rough cut. The owner agrees the script and the shots before recording.
 3. Give the owner `record.md`: the numbered lines, how to read them, and the file name.
 4. `transcribe.py`, then `vo.py --check`: every line should be found; read `vo/takes.md`.
