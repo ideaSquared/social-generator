@@ -16,3 +16,10 @@ def sound(a, rate, hop=.02, under=30):
         if out and t - out[-1][1] < .25: out[-1][1] = t + hop
         else: out.append([t, t + hop])
     return out
+
+def quiet(loud, x, y):
+    """The longest stretch without sound between x and y. The word times cannot be trusted for this: a number, such as 15, comes out far too short."""
+    best, t = 0, x
+    for s, e in loud:
+        if e > x and s < y: best, t = max(best, s - t), max(t, e)
+    return max(best, y - t)

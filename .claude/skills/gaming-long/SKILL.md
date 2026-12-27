@@ -12,6 +12,7 @@ Read `../gaming-short/SKILL.md` first. The tools, the steps, the settled choices
 - **Narration** (`vo` lines over `cuts`) only joins them: where we are, and why it matters. One to three lines at a time.
 - **Length** is what the moments can carry, usually 8 to 15 minutes. Cut waiting, menus, driving and looting, unless that is the joke.
 - **Chapters**: `chapter` on the first beat of each part, the first one on beat 0. `chapters.txt` goes in the description.
+- **No `label` tags on the picture.** The owner does not want them in a long video: the chapters on YouTube are enough.
 - **Order**: the best 10 to 20 seconds first, then the start of the story. Save the second best for the end.
 - **Build** takes several turns in the queue: run it again while it says so.
 - **Thumbnail**: use the `thumbnails` skill, not `cover`.

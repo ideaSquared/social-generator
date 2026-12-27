@@ -5,11 +5,11 @@ The words are the ones that were SAID. A + joins two takes. An empty line is a n
 import json, re, subprocess, sys, wave
 from pathlib import Path
 import numpy as np, torch, torchaudio
-from common import read, sound
+from common import quiet, read, sound
 
 SR = 48000
 BANDS = [100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 14000]
-LONGEST = .45           # seconds: a longer pause inside a line is cut down to this
+LONGEST = .45           # seconds: a longer pause inside a line is cut down to about this
 BETWEEN, PICTURE = .35, .7      # seconds between lines, and before a new picture
 
 def run(a, chain):
@@ -74,10 +74,11 @@ def main():
             i = 0
             while i < len(w):                          # a run of words with no long pause in it
                 j = i
-                while j + 1 < len(w) and got[j + 1][0] - got[j][1] <= LONGEST: j += 1
+                while j + 1 < len(w) and quiet(loud, got[j][1], got[j + 1][0]) <= LONGEST: j += 1
                 x, y = got[i][0] - .07, got[j][1] + .1
                 y = min(max([y] + [e + .05 for s, e in loud if s < got[j][1] < e]), y + .35, got[j + 1][0] - .05 if j + 1 < len(w) else t1 + .4)    # the tail of the last word
-                if words: out.append(np.zeros(int((LONGEST - .17 if i else .12) * SR), np.float32))
+                if words and not i: out.append(np.zeros(int(.12 * SR), np.float32))
+                if j + 1 < len(w): y = min(y + LONGEST - .17, got[j + 1][0] - .07)      # the room goes on through the pause: silence sounds like a dropped call
                 here = at(); cut = a[int(max(0, x) * SR):int(y * SR)].copy(); n = int(.012 * SR)
                 cut[:n] *= np.linspace(0, 1, n); cut[-n:] *= np.linspace(1, 0, n); out.append(cut)
                 words += [[round(here + g[0] - max(0, x), 3), round(here + g[1] - max(0, x), 3), v] for g, v in zip(got[i:j + 1], w[i:j + 1])]
