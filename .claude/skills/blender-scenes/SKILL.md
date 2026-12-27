@@ -25,6 +25,9 @@ Here too, **whatever moves faces the way it moves**, and starts the shot already
 
 Tell Alex how long it will take: about 1 second a frame, so a 20 second video is about 20 minutes. Films wait for each other by themselves: four at once filled the graphics card and went about 9 times slower. Do not film in Blender and Unity at the same time.
 
+**Time a frame before you queue a film, or say how long it takes.** Render one still of the heaviest moment (fire, smoke, glass, a crowd) at the size, samples and motion blur of the film, and time it. Seconds a frame times the number of frames is the `-m` for the queue, and what you tell Alex. A half-size still does not count, and neither does a frame from before the heavy part starts.
+If that is more than about 3 minutes a turn, queue fewer frames a turn. If it is much more than 1 second a frame, make it lighter first and time it again: changed halfway through a shot, it shows as a jump.
+
 ## The parts
 
 | Need | Use |
@@ -103,6 +106,8 @@ Two farmers sat with their legs in the sofa, and Alex saw it at once (25 Dec 202
 | Two flat things flicker | They lie in the same plane. Move one 2 mm |
 | Light comes through a wall | It is too thin. 10 cm or more |
 | A check says all is well, and it is not | It measured nothing. Break something on purpose once and see that it shouts |
+| A turn of 3 minutes took over 40 | Fire and smoke at 2560x1440: 0.6 s a frame before the fire, 20 to 80 s with it. The volume was very fine (`volumetric_tile_size` 2, `volumetric_samples` 160, with volume shadows) and about 3 GB did not fit on the 8 GB graphics card. Only half-size stills had been made. Time a full-size frame of the fire, look at the "shared" graphics memory in Task Manager, and try a bigger tile size or fewer samples |
+| An explosion looks cheap | It was flat pictures of fire: they show outlines and straight edges. Use a gas simulation, and plan for its render time |
 | Blender failed and nobody noticed | `film.sh` shows errors. Read what it prints |
 
 Ideas taken from others, in our own words: checking the picture's edges over the whole move
