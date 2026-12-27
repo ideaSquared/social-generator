@@ -6,7 +6,7 @@
 Opens http://127.0.0.1:8420, which only this computer can reach. Your choices in Review are saved as review.json beside the
 video; nothing in out/1-review is ever moved, as a build may be working there. See docs/studio.md.
 """
-import argparse, datetime, glob, json, mimetypes, os, re, subprocess, sys, textwrap, threading, urllib.parse, webbrowser
+import argparse, datetime, glob, http.client, json, mimetypes, os, re, subprocess, sys, textwrap, threading, time, urllib.parse, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -15,6 +15,7 @@ import uploads
 ROOT = Path(__file__).resolve().parent
 QUEUE = Path(os.environ.get('RENDER_QUEUE') or 'G:/ideasquared/tools/render-queue/render.py')
 PORT = 8420
+GONE_AFTER = 150          # seconds: a browser may let a hidden tab call only once a minute
 REVIEW, VOICE, CHOICE, DEVLOGS = '1-review', '4-voiceover-needed', 'review.json', 'devlogs'
 HEADING = re.compile(r'(?m)^=== (.+?) ===[ \t]*$')
 PLATFORM = {'TIKTOK': 'TikTok', 'YOUTUBE SHORTS': 'YouTube Shorts', 'META REELS, INSTAGRAM AND FACEBOOK': 'Instagram and Facebook'}
@@ -275,6 +276,11 @@ def handler(out):
             path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
             if path == '/':
                 return self.answer(200, (ROOT / 'studio.html').read_bytes(), 'text/html; charset=utf-8')
+            if path == '/api/here':                          # studio.html calls this for as long as it is in a browser
+                self.server.seen = time.monotonic()
+                return self.answer(200, {})
+            if path == '/api/open':
+                return self.answer(200, {'open': time.monotonic() - self.server.seen < GONE_AFTER})
             if path == '/api/state':
                 return self.answer(200, state(out))
             if path == '/api/rendering':
@@ -340,6 +346,19 @@ def handler(out):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False          # on Windows, True would let a second copy take the same port
+    seen = float('-inf')                 # when a page last called /api/here
+
+
+def tab_open(port):
+    """Whether a Studio page is in a browser now, as told by the server on this port. False if there is none."""
+    c = http.client.HTTPConnection('127.0.0.1', port, timeout=3)
+    try:
+        c.request('GET', '/api/open')
+        return json.loads(c.getresponse().read()).get('open') is True
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+    finally:
+        c.close()
 
 
 def main():
@@ -348,10 +367,12 @@ def main():
     ap.add_argument('--port', default=PORT, type=int)
     ap.add_argument('--no-browser', action='store_true')
     ap.add_argument('--notes', action='store_true', help='print the review answers that wait for Claude, and stop')
-    ap.add_argument('--start', action='store_true', help='open Studio with no window of its own, leave it running, and stop')
+    ap.add_argument('--start', action='store_true', help='open Studio with no window of its own unless a tab has it, leave it running, and stop')
     a = ap.parse_args()
     url = f'http://127.0.0.1:{a.port}'
-    if a.start:                          # if one is running already, the new one only opens the page
+    if a.start and tab_open(a.port):
+        print(f'Studio is already open in the browser at {url}. Give the user that link in your first reply.')
+    elif a.start:                        # if one is running already, the new one only opens the page
         subprocess.Popen([sys.executable, __file__, '--out', a.out.resolve(), '--port', str(a.port), *(['--no-browser'] if a.no_browser else [])], cwd=ROOT,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
