@@ -1,6 +1,7 @@
 """The gaming tools: what a subtitle says, who says it, when, and what is bleeped. No recording, Chrome or ffmpeg needed."""
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -13,7 +14,7 @@ SKILL = Path(__file__).resolve().parents[1] / '.claude' / 'skills' / 'gaming-sho
 sys.path.insert(0, str(SKILL))
 with mock.patch.dict(sys.modules):
     for name in ('common', 'build', 'people', 'prepare'): sys.modules.pop(name, None)      # other skills have a common.py and a build.py too
-    import build, censor, common, people, prepare, subs
+    import build, censor, common, done, footage, people, prepare, subs
 sys.path.remove(str(SKILL))
 
 PEOPLE = {'me': dict(name='Me', also=None, colour='yellow', prints=[]), 'P1': dict(name='Sam', also='Sammy', colour='red', prints=[[1, 0]]),
@@ -90,9 +91,40 @@ class People(unittest.TestCase):
         self.assertEqual([common.person(x, PEOPLE) for x in ('me', 'Sam', 'P1')], ['me', 'P1', 'P1'])
         with self.assertRaises(SystemExit): common.person('nobody', PEOPLE)
 
-    def test_moments(self):
-        L = [[t, t + 1, 'Sam', 'okay'] for t in range(0, 1000, 10)]; L[50][3] = 'holy shit!'
-        got = prepare.best(L, [300], lambda a, b: 0, 5); self.assertIn((300, 'CLIP THAT'), got); self.assertIn((500, 'lively'), got); self.assertEqual(prepare.said(words('please Clip that. now'), 'clip that'), [10.3])
+    def test_marks_are_found_and_kept_out(self):
+        self.assertEqual(common.asides(words('please Clip that. now')), [(10.3, 10.85)]); self.assertEqual(common.asides(words('you click that button')), [])
+        alone = words('oh no', 5) + words('Click that.', 10) + words('anyway', 14); self.assertEqual(len(common.asides(alone)), 1)
+        heard = dict(mic=words('no way', 100) + words('clip that', 101.5), comms=[], who=[]); b = build.timeline(dict(recording='r', beats=[dict(play=[99, 104])]), [], heard, PEOPLE)[0]
+        self.assertEqual(said([(0, 0, c.words) for c in b.cards]), ['no way']); self.assertAlmostEqual(b.hush[0][0], 2.5)
+
+    def test_rant(self):
+        W = words('okay start rant. This game is dull end rant bye'); a, b = common.rant(W); self.assertAlmostEqual(a, W[3][0] - .2); self.assertAlmostEqual(b, W[6][1] + .3)
+        self.assertEqual(common.rant(words('we start again')), (None, None)); self.assertEqual(common.rant(words('start the rant')), (None, None)); self.assertIsNotNone(common.rant(words('start my rant now it goes'))[0])
+
+    def test_transcript(self):
+        got = prepare.transcript([[1, 2, 'Sam', 'one'], [2.5, 3, 'Sam', 'two'], [4, 5, 'Kit', 'three']], [3.6]).splitlines(); self.assertEqual(got[0], '1 Sam: one two'); self.assertIn('MARKED', got[1]); self.assertEqual(got[2], '4 Kit: three')
+
+class Notes(unittest.TestCase):
+    def test_what_a_person_would_say(self):
+        E = dict(recording='r', beats=[dict(say=['me 10 one two'], cuts=[[1]], before=2, after=55), dict(say=['Sam 20 hello mate'], cuts=[[1]])]); T = build.timeline(E, [], dict(mic=words('one two'), comms=words('hello mate', 20), who=[]), PEOPLE)
+        n = '\n'.join(build.notes(T, PEOPLE, True)); [self.assertIn(x, n) for x in ('35 to 50', 'first 2.1 s', 'without a word', 'Sam has not said yes')]
+        self.assertNotIn('Sam', '\n'.join(build.notes(T, {**PEOPLE, 'P1': {**PEOPLE['P1'], 'ok': True}}, True)))
+
+class Footage(unittest.TestCase):
+    def test_arguments(self):
+        self.assertEqual(footage.wanted(['5', '7@300']), [(5, None), (7, 300)]); self.assertEqual([t for t, _ in footage.wanted(['10-20'])], [10, 12, 14, 16, 18, 20]); self.assertEqual(footage.picks('10-12.5 why not\n\n'), [(10, 12.5, 'why not')])
+
+class Done(unittest.TestCase):
+    def test_filed_with_its_voice_and_nothing_else_touched(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / 'out'; edit = out / '1-review' / 'game'; voice = out / '4-voiceover-needed' / '9-game'; other = Path(d) / 'elsewhere'
+            for x in (edit / 'parts', voice / 'two', other): x.mkdir(parents=True)
+            (voice / 'VO-1.wav').write_text('me'); (other / 'voice.wav').write_text('x'); (edit / 'parts' / 'a.mp4').write_text('x'); (edit / 'video.mp4').write_text('v')
+            (voice.parent / 'README.md').write_text('| 9-game | a |\n| 10-game | b |\n', encoding='utf-8')
+            (edit / 'edit.json').write_text(json.dumps(dict(voice=['../../4-voiceover-needed/9-game', '../../4-voiceover-needed/9-game/two', str(other)], beats=[dict(say=['me 1 hi'])])), encoding='utf-8')
+            to = done.file_away(edit, out, 41.2, '2026-01-02'); self.assertEqual((to / 'voice' / '9-game' / 'VO-1.wav').read_text(), 'me'); self.assertTrue((other / 'voice.wav').exists() and (to / 'video.mp4').exists())
+            self.assertFalse((to / 'parts').exists() or voice.exists() or edit.exists()); self.assertEqual((voice.parent / 'README.md').read_text(encoding='utf-8'), '| 10-game | b |\n')
+            self.assertEqual(json.loads((to / 'edit.json').read_text(encoding='utf-8'))['voice'][:2], ['voice/9-game', 'voice/9-game/two']); self.assertIn('2026-01-02,game,tall,41,me 1 hi', (out / 'archive' / 'sent' / 'gaming-results.csv').read_text(encoding='utf-8'))
 
 class Example(unittest.TestCase):
     def test_example_is_an_edit(self):

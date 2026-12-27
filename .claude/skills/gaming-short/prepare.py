@@ -1,21 +1,21 @@
-"""prepare.py <recording.mkv> <work folder>: everything needed before an edit, once per recording. Run it with .venv, through the render queue.
-Writes the sound tracks, the words with their times, who said what (lines.txt) and the best moments (moments.txt).
-Said on the mic while playing: "clip that" marks the moment before it. "Start rant" makes everything after it VO-1.wav."""
-import glob, os, re, subprocess, sys, wave
+"""prepare.py <recording> <work folder> [mic=4 comms=3 general=2]: everything needed before an edit, once per recording. Run it with .venv, through the render queue.
+Writes the sound tracks, the words with their times, who said what (lines.txt).
+A moment is marked with the OBS hotkey "Add chapter marker", or by saying "clip that". "Start rant" and "end rant" on the mic give VO-1.wav and rant.txt."""
+import glob, json, os, re, subprocess, sys, wave
 from pathlib import Path
 import numpy as np
-from censor import swears
-from common import bare, cast, lines, load, run, save
+from common import asides, cast, lines, load, rant, run, save
 
 TRACKS = dict(mic=r'mic', comms=r'comm|discord|chat', general=r'general|game|desktop')
 
-def split(rec, work):
+def split(rec, work, given):
     """The recording's tracks by the names they have in OBS"""
-    names = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream_tags=title', '-of', 'csv=p=0', str(rec)], capture_output=True, text=True, check=True).stdout.splitlines()
+    names = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream_tags=title,handler_name', '-of', 'json', str(rec)], capture_output=True, text=True, encoding='utf-8', check=True).stdout
+    names = [' '.join(x.get('tags', {}).values()) for x in json.loads(names)['streams']]
     c = ['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', rec]
     for t, like in TRACKS.items():
-        n = next((i for i, x in enumerate(names) if re.search(like, x, re.I)), None)
-        if n is None: raise SystemExit(f'No {t} track. The recording has: {names}')
+        n = int(given[t]) - 1 if t in given else next((i for i, x in enumerate(names) if re.search(like, x, re.I)), None)
+        if n is None: raise SystemExit(f'No track is called {t}. The recording has {names}: say which is which, for example mic=4 comms=3 general=2')
         c += ['-map', f'0:a:{n}', '-c:a', 'aac', '-b:a', '256k', work / f'{t}.m4a']
         if t != 'general': c += ['-map', f'0:a:{n}', '-ac', 1, '-ar', 16000, work / f'{t}.16k.wav']
     run(*c)
@@ -33,35 +33,30 @@ def hear(work, tracks=('mic', 'comms'), careful=False):
             if p := os.environ.get('RENDER_PROGRESS'): Path(p).write_text(f'{int(s.end)} {len(a) // 16000} {t}')
         save(work / f'{t}.words.json', out)
 
-def said(words, phrase):
-    """When a phrase was said: [seconds]"""
-    p = phrase.split(); w = [bare(x[2]) for x in words]; return [words[i][0] for i in range(len(w) - len(p) + 1) if w[i:i + len(p)] == p]
+def transcript(L, marks):
+    """Everything said, one line per turn, so that all of it can be read: "2475 Sam: Every raid's the same." """
+    out = []
+    for a, b, who, text in L:
+        if out and out[-1][2] == who and a - out[-1][1] < 2 and len(out[-1][3]) < 160: out[-1][1] = b; out[-1][3] += ' ' + text
+        else: out.append([a, b, who, text])
+    return '\n'.join(t for _, t in sorted([(a, f'{a:.0f} {who}: {text}') for a, _, who, text in out] + [(t, f'>>> {t:.0f} MARKED: the good bit is before this') for t in marks]))
 
-def best(L, marks, loud, n=20):
-    """The moments worth looking at: marked ones first, then the loud, sweary, crowded ones, 25 seconds apart. [(second, why)]"""
-    out = [(t, 'CLIP THAT') for t in marks]; score = []
-    for a, b, who, t in L:
-        near = [x for x in L if abs(x[0] - a) < 6]
-        score.append((loud(a, b) + 3 * any(swears(w) for w in t.split()) + 2 * ('!' in t) + 1.5 * len({x[2] for x in near}) + min(4, len(t.split()) / 3), a))
-    for s, a in sorted(score, reverse=True):
-        if len(out) >= n + len(marks): break
-        if all(abs(a - t) > 25 for t, _ in out): out.append((a, 'lively'))
-    return sorted(out)
+def chapters(rec):
+    """Markers from the OBS hotkey "Add chapter marker" (Hybrid MP4 only). OBS puts one at the start by itself"""
+    c = json.loads(run('ffprobe', '-v', 'error', '-show_chapters', '-of', 'json', rec, capture_output=True, text=True, encoding='utf-8').stdout).get('chapters', [])
+    return [t for x in c if (t := float(x['start_time'])) > 1]
 
 if __name__ == '__main__':
     rec, work = Path(sys.argv[1]), Path(sys.argv[2]); work.mkdir(parents=True, exist_ok=True)
-    if not (work / 'comms.16k.wav').exists(): split(rec, work)
+    if not (work / 'mic.16k.wav').exists(): split(rec, work, dict(x.split('=') for x in sys.argv[3:]))
     if not (work / 'comms.words.json').exists(): hear(work)
     import people
     who, _ = people.match(work); names = {k: p['name'] or k for k, p in cast().items()}; mic = [w for s in load(work / 'mic.words.json') for w in s['words']]
+    marks = sorted(chapters(rec) + [t for t, _ in asides(mic)]); start, end = rant(mic)
     L = sorted([[a, b, names['me'], t] for a, b, t in lines(mic)] + [[o[0], o[1], names.get(o[2], '?'), o[5]] for o in who])
-    (work / 'lines.txt').write_text('\n'.join(f'{a:.2f}-{b:.2f} {w}: {t}' for a, b, w, t in L), encoding='utf-8')
-    au = {}
-    for t in ('mic', 'comms'):
-        w = wave.open(str(work / f'{t}.16k.wav')); x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32); e = np.sqrt((x[:len(x) // 1600 * 1600].reshape(-1, 1600) ** 2).mean(1)); au[t] = e / np.percentile(e, 95)
-    loud = lambda a, b: 3 * max(float(e[int(a * 10):int(b * 10) + 1].max(initial=0)) for e in au.values())
-    M = best(L, said(mic, 'clip that'), loud)
-    text = '\n\n'.join(f'== {t:.0f} s, {why}\n' + '\n'.join(f'{a:.2f}-{b:.2f} {w}: {x}' for a, b, w, x in L if t - (30 if why == 'CLIP THAT' else 7) < a < t + 8) for t, why in M)
-    (work / 'moments.txt').write_text(text, encoding='utf-8')
-    if rant := said(mic, 'start rant'): run('ffmpeg', '-nostdin', '-v', 'error', '-y', '-ss', rant[-1] + 1, '-i', work / 'mic.m4a', '-ar', 48000, work / 'VO-1.wav')
-    print(f'{len(M)} moments in moments.txt, {len(L)} lines in lines.txt' + (', the rant is VO-1.wav' if rant else ''))
+    (work / 'lines.txt').write_text(transcript([l for l in L if start is None or l[0] < start], marks), encoding='utf-8')
+    print(f'lines.txt: {len(L)} lines, {len(marks)} marked')
+    if start is not None:
+        run('ffmpeg', '-nostdin', '-v', 'error', '-y', '-ss', start, '-to', end, '-i', work / 'mic.m4a', '-ar', 48000, work / 'VO-1.wav')
+        R = lines([[a - start, b - start, w] for a, b, w, *_ in mic if start <= a and b <= end + .1], .6, 12)
+        (work / 'rant.txt').write_text('\n'.join(f'{a:.1f}-{b:.1f} | {t}' for a, b, t in R), encoding='utf-8'); print(f'rant.txt and VO-1.wav: {end - start:.0f} s of rant')
