@@ -35,7 +35,9 @@ long video from `long/` with the first `thumbs/thumb-*.png` as its cover, and ev
 
 When a Claude session starts in this folder, a hook in `.claude/settings.json` runs `python studio.py --start --notes` (or
 `python3`, where that is the only name). It opens
-Studio in the browser, with no black window, and Claude gives you the link. Studio stays on when the session ends: to stop it, end
+Studio in the browser, with no black window, and Claude gives you the link. If a tab has Studio already, it gives the link and
+opens nothing: the page calls the server every 15 seconds, hidden or not. A tab closed in the last two and a half minutes still
+counts, and one the browser has put to sleep for longer does not. Studio stays on when the session ends: to stop it, end
 the `python` that runs `studio.py` in Task Manager, or restart the PC. Claude also tells you
 which changes are waiting and asks before it starts. A session that is already open is not told: say "check my reviews".
 
