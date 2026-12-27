@@ -14,7 +14,7 @@ SKILL = Path(__file__).resolve().parents[1] / '.claude' / 'skills' / 'gaming-sho
 sys.path.insert(0, str(SKILL))
 with mock.patch.dict(sys.modules):
     for name in ('common', 'build', 'people', 'prepare'): sys.modules.pop(name, None)      # other skills have a common.py and a build.py too
-    import build, censor, common, done, footage, people, prepare, subs
+    import build, censor, common, done, follow, footage, lines, people, prepare, subs
 sys.path.remove(str(SKILL))
 
 PEOPLE = {'me': dict(name='Me', also=None, colour='yellow', prints=[]), 'P1': dict(name='Sam', also='Sammy', colour='red', prints=[[1, 0]]),
@@ -82,6 +82,44 @@ class Timeline(unittest.TestCase):
         T[1].chapter = None
         with self.assertRaises(SystemExit): build.chapters(T)
 
+class Lines(unittest.TestCase):
+    """Beats whose words are written out"""
+    def beat(self, **more):
+        b = dict(play=[100, 110], lines=['me: Where are you?', 'Sam @104-106: On the roof'], **more)
+        E = dict(recording='r', beats=[b], _lines={'0': dict(lines=b['lines'], words=[words('Where are you?', 102), words('On the roof', 104)])})
+        return build.timeline(E, [], dict(mic=[], comms=words('like this', 109), who=[[109, 109.5, 'P2']]), PEOPLE)
+    def test_a_line_can_say_when(self):
+        self.assertEqual(lines.line('Sam @104-106.5: On: the roof'), ('Sam', 'On: the roof', (104, 106.5))); self.assertEqual(lines.line('me: Hi'), ('me', 'Hi', None))
+    def test_only_the_lines_are_shown_and_talk_after_them_is_silent(self):
+        b = self.beat()[0]; self.assertEqual([(c.who, ' '.join(w for _, w in c.words)) for c in b.cards], [('me', 'Where are you?'), ('P1', 'On the roof')])
+        h = [(a, z) for t, a, z in b.hush if t == 'comms']; self.assertTrue(any(a < 9 and z == 10 for a, z in h)); self.assertFalse(any(a < 4.5 < z for a, z in h))
+    def test_a_long_sentence_is_cut_evenly(self):
+        W = words("The start's a bit long-winded and boring. Yeah, mate."); self.assertEqual(said(build.cards(W, longest=34, whole=True)), ["The start's a bit", 'long-winded and boring', 'Yeah, mate'])
+    def test_changed_lines_must_be_timed_again(self):
+        with self.assertRaises(SystemExit): build.timeline(dict(recording='r', beats=[dict(play=[1, 2], lines=['me: Hi'])]), [], dict(mic=[], comms=[], who=[]), PEOPLE)
+    def test_two_at_once_are_in_two_rows_and_a_visible_friend_is_followed(self):
+        T = [NS(n=0, cards=[NS(who='me', start=0, until=2), NS(who='P1', start=1, until=3), NS(who='me', start=3, until=4)])]
+        build.rows(T, {}); self.assertEqual([c.row for c in T[0].cards], [0, 1, 0])
+        build.rows(T, {'0': {'P1': [[5, 5]]}}); self.assertEqual(list(T[0].follow), ['P1'])
+    def test_a_name_tag_is_followed_smoothly_or_not_at_all(self):
+        seen = [[(500 + i + (i % 2) * 4, 300, 20)] for i in range(60)]; seen[20] = []; P = follow.path(seen, (127, 2212))
+        self.assertEqual(len(P), 60); self.assertLess(np.abs(np.diff(P[:, 0], 2)).max(), 1)
+        self.assertIsNone(follow.path(seen[:30] + [[]] * 20 + seen[50:], (127, 2212))); self.assertIsNone(follow.path([[(127, 300, 20)]] * 60, (127, 2212)))
+
+class Games(unittest.TestCase):
+    """What is the same in every recording of a game"""
+    def test_every_game_file_is_complete_and_inside_the_picture(self):
+        for f in (SKILL / 'games').glob('*.json'):
+            G = common.game(f.stem, 1280); W, H = 1280, 720
+            for x, y, w, h in [*G['always blur'].values(), *G['blur'].values(), *G['ui'].values(), *G['tag']['not in']]: self.assertTrue(0 <= x < x + w <= W and 0 <= y < y + h <= H, (f.name, x, y, w, h))
+        self.assertEqual(common.game(None, 1280), {})
+    def test_pieces_of_the_screen_fit_above_the_subtitles(self):
+        self.assertEqual(build.pieces([], subs.SHAPES['tall'], 0, 'null'), 'null'); G = common.game('rob-run', 2560)['ui']
+        for names in (['map'], ['health', 'map'], list(G)):
+            g = build.pieces([G[n] for n in names], subs.SHAPES['tall'], 0, 'null')
+            sizes = [tuple(map(int, s.split(':')[:2])) for s in g.split('scale=')[1:]]; xs = [int(s.split(':')[0]) for s in g.split('overlay=')[1:]]
+            self.assertEqual(len(xs), len(names)); self.assertLessEqual(xs[-1] + sizes[-1][0], 1080 - 40); self.assertLess(380 + max(h for _, h in sizes), subs.SHAPES['tall'].top)
+
 class Pictures(unittest.TestCase):
     def test_colour_place_and_stillness(self):
         for name, shape in subs.SHAPES.items():
@@ -89,7 +127,8 @@ class Pictures(unittest.TestCase):
             for who in ('me', 'P1', '?'):
                 c = NS(who=who, words=[(0, 'Hello'), (.2, 'there')]); im = Image.new('RGBA', (shape.w, shape.bottom - shape.top)); subs.draw(im, c, 99, shape, PEOPLE)
                 p = np.array(im); fill = common.COLOURS[PEOPLE[who]['colour']] if who in PEOPLE else common.WHITE; at[who] = np.argwhere((p[..., :3] == fill).all(-1) & (p[..., 3] == 255)); self.assertGreater(len(at[who]), 2000, (name, who))
-            self.assertGreater(at['me'][:, 0].min(), at['P1'][:, 0].max(), name)
+            if name == 'tall': self.assertGreater(at['me'][:, 0].min(), at['P1'][:, 0].max())
+            else: self.assertLess(abs(at['me'][:, 0].mean() - at['P1'][:, 0].mean()), 12)
         self.assertNotEqual(subs.state(c, .05, ()), -1); self.assertEqual(subs.state(c, 1, ()), -1)
 
     def test_a_long_word_stays_in_the_picture(self):

@@ -10,23 +10,39 @@ import numpy as np
 from PIL import Image
 import subs
 from censor import bleep, swears
-from common import SR, asides, bare, cast, load, person, run, sound
+from common import SR, asides, bare, cast, game, load, person, run, sound
+from lines import line
 
 FPS, TURN, LONGEST = 60, 150, 90
 frames = lambda t: round(t * FPS)
 
-def cards(words, text=None, longest=22):
+def even(words, longest):
+    """The last word of each card. A sentence, or what is said between two pauses, is cut into as few parts as fit, of about the same length, and rather at a comma"""
+    ends, a = set(), 0
+    for i, w in enumerate(words):
+        if i + 1 < len(words) and w[2][-1] not in '.?!' and words[i + 1][0] - w[1] <= .7: continue
+        while (left := -(-sum(L := [len(x[2]) + 1 for x in words[a:i + 1]]) // (longest + 1))) > 1:
+            aim = sum(L) / left; fits = [k for k in range(1, len(L)) if sum(L[:k]) <= longest + 1] or [1]
+            a += min(fits, key=lambda k: abs(sum(L[:k]) - aim) - (6 if words[a + k - 1][2][-1] == ',' else 0)); ends.add(a - 1)
+        ends.add(i); a = i + 1
+    return ends
+
+def cards(words, text=None, longest=22, whole=False):
     """Words [[start, end, word]] as subtitle cards [(start, until, [(seconds after the card came, word)])].
-    text is what to show, with | between cards. Without it, a card ends at punctuation, at a pause or when it is full."""
+    text is what to show, with | between cards. Without it, a card ends at punctuation, at a pause or when it is full.
+    whole: sentences are kept together and a long one is cut into even parts, so that no word is left over, and a card stays long enough to read."""
     shown = text.replace('|', ' ').split() if text else [w[2] for w in words]; assert len(shown) == len(words); out, cur = [], []
     ends, n = set(), 0
     if text:
         for c in text.split('|'): n += len(c.split()); ends.add(n - 1)
+    elif whole: ends = even(words, longest)
     for i, w in enumerate(words):
         cur.append((w[0], w[1], shown[i])); after = words[i + 1] if i + 1 < len(words) else None
         full = after and len(' '.join(x[2] for x in cur)) + 1 + len(after[2]) > longest
-        if after is None or i in ends or (not text and (w[2][-1] in '.,?!' or after[0] - w[1] > .35 or full)): out.append(cur); cur = []
+        if after is None or i in ends or (not text and not whole and (w[2][-1] in '.,?!' or after[0] - w[1] > .35 or full)): out.append(cur); cur = []
     out = [[c[0][0], c[-1][1] + .12, [(round(a - c[0][0], 3), re.sub(r'\.$', '', w) if not w.endswith('...') else w) for a, _, w in c]] for c in out]
+    if whole:
+        for c in out: c[1] = max(c[1], c[0] + .8)
     for a, b in zip(out, out[1:]):
         if b[0] - a[1] < .3: a[1] = b[0]
     return [tuple(c) for c in out]
@@ -67,16 +83,38 @@ def others(L, only, s, e):
         at = max(at, z)
     return out + [(at, e)] if at < e else out
 
+def spoken(B, b, E, heard, people, s, e):
+    """A play beat whose words were written out in `lines` and timed by align.py. Talk on Discord that has no subtitle is silent before the first
+    line and after the last one, where it would be cut off in the middle, and everywhere if the beat has `only`."""
+    got = E.get('_lines', {}).get(str(B.n), {})
+    if got.get('lines') != b['lines']: raise SystemExit(f'Beat {B.n}: its lines are new. Run align.py on the edit')
+    L = [(person(line(l)[0], people), W) for l, W in zip(b['lines'], got['words'])]
+    for track in ('mic', 'comms'):
+        mine = [(who, W) for who, W in L if (who == 'me') == (track == 'mic')]; W = sorted(w for _, x in mine for w in x); hush = []
+        if track == 'mic': hush = [(a - .08, z + .08) for a, z in asides([w for w in heard['mic'] if s <= w[0] and w[1] <= e])]
+        elif not W: hush = [(s, e)]
+        elif 'only' in b: hush = others([(x[0][0], x[-1][1], '?') for _, x in mine], {'?'}, s, e)
+        else: hush = [(s, W[0][0] - .15), (W[-1][1] + .35, e)]
+        B.talk.append((0, track, s, e, W)); B.hush += [(track, a - s, z - s) for a, z in hush if z > a]
+        for who, x in mine: B.cards += [NS(start=max(0, c[0] - s), until=c[1] - s, who=who, words=c[2]) for c in cards(x, longest=34, whole=True)]
+
+def rows(T, follow):
+    """Wide: everybody's subtitles are at the bottom, the second of two at once above the first, and those of somebody who can be seen follow them"""
+    for B in T:
+        B.follow = {who: P for who, P in follow.get(str(B.n), {}).items() if any(c.who == who for c in B.cards)}; L = [c for c in B.cards if c.who not in B.follow]
+        for i, c in enumerate(L): c.row = int(any(o.until > c.start + .01 and not o.row for o in L[:i]))
+
 def timeline(E, voice, heard, people):
     """The edit as beats with times. voice = the narration's lines; heard = {'mic': words, 'comms': words, 'who': comms.people.json}"""
     at, out = 0, []
     for n, b in enumerate(E['beats']):
-        t = b.get('before', 0); B = NS(n=n, at=at, cards=[], talk=[], label=b.get('label', '').split('|'), sfx=b.get('sfx', []), chapter=b.get('chapter'), game=b.get('game', .5), live='play' in b, hush=[])
+        t = b.get('before', 0); B = NS(n=n, at=at, cards=[], talk=[], label=b.get('label', '').split('|'), sfx=b.get('sfx', []), chapter=b.get('chapter'), game=b.get('game', .5), live='play' in b, hush=[], follow={}, ui=b.get('ui', []))
         if 'play' in b:                                          # a stretch of the recording as it was, everybody talking
             s, e = b['play'][:2]; fix = {**E.get('fix', {}), **b.get('fix', {})}; only = {person(p, people) for p in b['only']} if 'only' in b else None
             if e - s > LONGEST: raise SystemExit(f'Beat {n} plays {e - s:.0f} s: split it, {LONGEST} s at most')
             B.game = b.get('game', .7); B.cuts = [(E['recording'], s, frames(e - s), b['play'][2] if len(b['play']) > 2 else None)]
-            for track, L in (('mic', [(s, e, 'me')]), ('comms', [(o[0], o[1], o[2] or '?') for o in heard['who'] if s <= o[0] and o[1] <= e])):
+            if 'lines' in b: spoken(B, b, E, heard, people, s, e)
+            for track, L in () if 'lines' in b else (('mic', [(s, e, 'me')]), ('comms', [(o[0], o[1], o[2] or '?') for o in heard['who'] if s <= o[0] and o[1] <= e])):
                 W = [w for w in heard[track] if s <= w[0] and w[1] <= e]; out_of_it = [(a - .08, z + .08) for a, z in asides(W)] if track == 'mic' else []
                 if only is not None: out_of_it += others(L if track == 'mic' else [(o[0], o[1], o[2] or '?') for o in heard['who']], only, s, e); L = [o for o in L if o[2] in only]
                 W = [w for w in W if not any(a <= w[0] < z for a, z in out_of_it)]; B.talk.append((0, track, s, e, W)); B.hush += [(track, a - s, z - s) for a, z in out_of_it]
@@ -113,11 +151,20 @@ def chapters(T):
 @lru_cache(None)
 def size(f): return tuple(map(int, subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', f], capture_output=True, text=True, check=True).stdout.strip().split(',')[:2]))
 
+def pieces(boxes, shape, i, vf):
+    """Parts of the game's screen, side by side above the subtitles, over the picture that vf makes"""
+    if not boxes: return vf
+    gap, room = 20, shape.w - 120; k = min(300 / max(b[3] for b in boxes), (room - 20 * (len(boxes) - 1)) / sum(b[2] for b in boxes), 2.2); x = 60; out = f"split={len(boxes) + 1}[g{i}]" + ''.join(f'[h{i}_{j}]' for j in range(len(boxes)))
+    for j, (X, Y, W, H) in enumerate(boxes): out += f';[h{i}_{j}]crop={W}:{H}:{X}:{Y},scale={round(W * k / 2) * 2}:{round(H * k / 2) * 2}:flags=lanczos,eq=gamma=1.06,drawbox=color=black:t=4[k{i}_{j}]'
+    out += f';[g{i}]{vf}'
+    for j, b in enumerate(boxes): out += f'[l{i}_{j}];[l{i}_{j}][k{i}_{j}]overlay={x}:380'; x += round(b[2] * k / 2) * 2 + gap
+    return out
+
 def render(B, E, shape, people, parts, loud):
     """One beat: pictures, label and subtitles, no sound. Kept under a name made from everything that is in it"""
     code = [Path(__file__).read_bytes(), Path(subs.__file__).read_bytes()]; colours = {c.who: people.get(c.who, {}).get('colour') for c in B.cards}; order = list(people)
     stamp = [os.path.getmtime(f'{c[0]}/{sorted(os.listdir(c[0]))[0]}') if os.path.isdir(c[0]) else 0 for c in B.cuts]
-    key = repr((B.cuts, [vars(c) for c in B.cards], B.label, E.get('blur'), E.get('end'), E.get('shape'), sorted(loud), colours, order, stamp)).encode(); out = parts / (hashlib.md5(b''.join(code) + key).hexdigest()[:16] + '.mp4')
+    key = repr((B.cuts, [vars(c) for c in B.cards], B.label, B.follow, B.ui, E.get('_ui'), E.get('blur'), E.get('end'), E.get('shape'), sorted(loud), colours, order, stamp)).encode(); out = parts / (hashlib.md5(b''.join(code) + key).hexdigest()[:16] + '.mp4')
     if out.exists(): return out, False
     cmd, graph, tags = ['ffmpeg', '-v', 'error', '-y'], '', []
     for i, (src, start, n, x) in enumerate(B.cuts):
@@ -126,10 +173,12 @@ def render(B, E, shape, people, parts, loud):
         else:
             cmd += ['-ss', str(start), '-t', str(n / FPS + .3), '-i', src]; w, h = size(src); cw = min(w, round(h * shape.w / shape.h / 2) * 2); x = (w - cw) // 2 if x is None else min(x, w - cw)
             vf = f'crop={cw}:{h}:{x}:0,scale={shape.w}:{shape.h}:flags=lanczos,eq=gamma=1.06'
+            vf = pieces([E['_ui'][u] for u in B.ui], shape, i, vf)
             for z, b in enumerate(E.get('blur', [])):            # a name that must not be seen: {"from": s, "until": s, "box": [x, y, w, h]} on the recording
                 if b['from'] < start + n / FPS and b['until'] > start:
                     X, Y, BW, BH = b['box']; vf = f"split[p{i}{z}][q{i}{z}];[q{i}{z}]crop={BW}:{BH}:{X}:{Y},gblur=sigma=16[r{i}{z}];[p{i}{z}][r{i}{z}]overlay={X}:{Y}:enable='between(t,{b['from'] - start:.3f},{b['until'] - start:.3f})'," + vf
         graph += f'[{i}:v]{vf},fps={FPS},setsar=1,format=yuv420p,tpad=stop_mode=clone:stop_duration=2,trim=end_frame={n},setpts=PTS-STARTPTS[c{i}];'
+    if shape.w > shape.h and not B.follow: shape = NS(**{**vars(shape), 'top': 640})          # nobody is followed: the subtitles stay low, and a smaller layer is much faster
     N = len(B.cuts)
     for i in range(N):
         f = parts / f'{out.stem}-{i}.png'; subs.label('' if B.cuts[i][0] == 'end' else B.label[min(i, len(B.label) - 1)], shape).save(f); tags.append(f); cmd += ['-i', f]; graph += f'[c{i}][{N + i}:v]overlay=format=auto[d{i}];'
@@ -138,14 +187,14 @@ def render(B, E, shape, people, parts, loud):
     cmd += ['-filter_complex', graph, '-map', '[o]', '-frames:v', str(B.frames), '-r', str(FPS), '-c:v', 'h264_nvenc', '-preset', 'p6', '-rc', 'vbr', '-cq', '18', '-b:v', '0', '-maxrate', '40M', '-bufsize', '80M', '-bf', '0', '-video_track_timescale', '15360', tmp]
     def picture(k):
         im = Image.new('RGBA', band, (0, 0, 0, 0))
-        for j, s in k: c = B.cards[j]; subs.draw(im, c, 99 if s < 0 else s / FPS, shape, people, loud)
+        for j, s, at in k: subs.draw(im, B.cards[j], 99 if s < 0 else s / FPS, shape, people, loud, at)
         return im.tobytes()
     still = lru_cache(8)(picture)
-    def key_at(i): t = (i + .5) / FPS; return tuple((j, subs.state(c, t - c.start, loud)) for j, c in enumerate(B.cards) if c.start <= t < c.until)
+    def key_at(i): t = (i + .5) / FPS; return tuple((j, subs.state(c, t - c.start, loud), tuple(B.follow[c.who][min(i, len(B.follow[c.who]) - 1)]) if c.who in B.follow else None) for j, c in enumerate(B.cards) if c.start <= t < c.until)
     p = subprocess.Popen([str(c) for c in cmd], stdin=subprocess.PIPE)
     with ThreadPoolExecutor(8) as x:
         for a in range(0, B.frames, 48):
-            K = [key_at(i) for i in range(a, min(B.frames, a + 48))]; U = list(dict.fromkeys(K)); P = dict(zip(U, x.map(lambda k: still(k) if all(s < 0 for _, s in k) else picture(k), U)))
+            K = [key_at(i) for i in range(a, min(B.frames, a + 48))]; U = list(dict.fromkeys(K)); P = dict(zip(U, x.map(lambda k: still(k) if all(s < 0 and not at for _, s, at in k) else picture(k), U)))
             for k in K: p.stdin.write(P[k])
     p.stdin.close()
     if p.wait(): raise SystemExit(f'ffmpeg could not make beat {B.n}')
@@ -209,7 +258,12 @@ def read(f):
     f = Path(f).resolve(); E = load(f); work = Path(E['work']); people = cast(); voice = []; E['end'] = E.get('end') or ['']
     for d in E.get('voice', []): voice += [{**l, 'file': str(f.parent / d / 'voice.wav')} for l in load(f.parent / d / 'voice.json')]
     words = lambda t: [w for s in load(work / f'{t}.words.json') for w in s['words']]
-    T = timeline(E, voice, dict(mic=words('mic'), comms=words('comms'), who=load(work / 'comms.people.json')), people)
+    if E.get('on'):
+        G = game(E['on'], size(E['recording'])[0]); E['_ui'] = G['ui']
+        E['blur'] = [dict(b, box=G['blur'][b['box']]) if isinstance(b['box'], str) else b for b in E.get('blur', [])] + [{'from': 0, 'until': 1e6, 'box': b} for b in G['always blur'].values()]
+    kept = lambda n: load(f.parent / n) if (f.parent / n).exists() else {}
+    E['_lines'] = kept('lines.json')
+    T = timeline(E, voice, dict(mic=words('mic'), comms=words('comms'), who=load(work / 'comms.people.json')), people); wide = E.get('shape') == 'wide'; rows(T, {n: b['at'] for n, b in kept('follow.json').items() if int(n) < len(E['beats']) and b['play'] == E['beats'][int(n)].get('play')} if wide else {})
     return f, E, work, people, T, subs.SHAPES[E.get('shape', 'tall')], frozenset(w.upper() for w in E.get('loud', []))
 
 if __name__ == '__main__':

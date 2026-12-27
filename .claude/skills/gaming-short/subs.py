@@ -9,7 +9,8 @@ from common import COLOURS, FONTS, WHITE
 BLACK, GROUND, GOLD, INK, LINE = (8, 10, 9), (15, 21, 18), (201, 162, 74), (236, 227, 207), (95, 116, 102)
 # me, others: how far down their subtitles are. top, bottom: the part of the picture that subtitles can reach
 SHAPES = dict(tall=NS(w=1080, h=1920, me=1330, others=1080, width=900, size=1, top=730, bottom=1680, label=(60, 250)),
-              wide=NS(w=1920, h=1080, me=900, others=660, width=1500, size=.8, top=380, bottom=1080, label=(60, 250)))
+              wide=NS(w=1920, h=1080, me=915, others=915, width=1500, size=.8, top=60, bottom=1080, label=(60, 250)))
+ROW = 112                   # wide: how far above the bottom one a second subtitle goes, when two people talk at once
 IN, SHAKE = .18, .32        # seconds: to pop in, and to shake
 H = 700                     # of the layer that one card is drawn on
 
@@ -41,11 +42,12 @@ def state(card, t, loud):
     """Two moments with the same state look the same"""
     return round(t * 60) if t < IN or shaking(card, t, loud) else -1
 
-def draw(im, card, t, shape, people, loud=frozenset()):
-    """Put a card on a picture of the subtitle part of the frame. card: who, words [(seconds after it came, word)]"""
+def draw(im, card, t, shape, people, loud=frozenset(), at=None):
+    """Put a card on a picture of the subtitle part of the frame. card: who, words [(seconds after it came, word)]. at: where its middle goes, when it follows somebody"""
     p = people.get(card.who); lean = 0 if card.who == 'me' or not p else -1 if list(people).index(card.who) % 2 else 1
     x, y = shape.w / 2 + lean * 40 * shape.size, (shape.me if card.who == 'me' else shape.others) - shape.top
-    l = layer(tuple(w for _, w in card.words), COLOURS[p['colour']] if p else WHITE, loud, shape.width, shape.size); turn = -4 * lean or 1.5; q = t / IN
+    if shape.w > shape.h: x, y = (at[0], at[1] - shape.top) if at else (shape.w / 2, y - ROW * getattr(card, 'row', 0))
+    l = layer(tuple(w for _, w in card.words), COLOURS[p['colour']] if p else WHITE, loud, shape.width, shape.size); turn = (-4 * lean or 1.5) * (.4 if shape.w > shape.h else 1); q = t / IN
     big = .4 + .75 * q / .6 if q < .6 else 1.15 - .15 * (q - .6) / .4 if q < 1 else 1
     if shaking(card, t, loud): r = random.Random(int(t * 30)); x += r.randint(-9, 9); y += r.randint(-9, 9); turn += r.uniform(-1.6, 1.6); big *= 1.05
     big = min(big, (shape.w - 70) / (l.getbbox()[2] - l.getbbox()[0]))

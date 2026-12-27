@@ -42,7 +42,7 @@ The `.venv` of the `voiceover` skill, and `uv pip install --python .venv sherpa-
    (`2.1-5.0 + 9.3-11.2 | words`) and use `fit.py` of the `voiceover` skill on `VO-1.wav`. It ends up as `voice.wav` and `voice.json`. Without a rant: a short script in
    `out/4-voiceover-needed/<n>-<game>/`, about 100 words.
 6. **Pictures.** `footage.py sheet <recording> <out.jpg> 2465-2480 5612@715 ...` shows frames with their second, a ruler for the crop, and the crop you ask for. One sheet, not many.
-7. **Write `out/1-review/<game>/edit.json`** (below), then `build.py <edit.json> --plan`, and read the subtitles against the transcript.
+7. **Write `out/1-review/<game>/edit.json`** (below). For a long video, write out the `lines` of each `play` beat and run `align.py <edit.json>` (and `follow.py` if it has `tags`). Then `build.py <edit.json> --plan`, and read the subtitles against the transcript.
 8. **Build** through the queue, `-m 3`. If it ends with "run it again", there is more to do: run it again. Only beats that changed are rendered.
 9. **Check**: `check.py <edit.json>`, through the queue. It prints OK or WRONG, and notes: too long, silence, somebody who has not said yes. Act on the notes or say why not.
    Then look at `look.jpg` and `cover.png`: names that should not be seen, subtitles over something important.
@@ -64,7 +64,9 @@ See `example.json`. Seconds are seconds of the recording.
 | `music`, `sfx` | `music`: `file`, the `beat` it starts on, `after` that many seconds. `sfx`: the folder of sound effects. CC0 only |
 | `loud` | Words to make bigger. Swears always are |
 | `fix` | Words the transcript gets wrong: `{"what was heard": "what was said"}`, or `""` to leave it out. For `play`; a beat can have its own |
-| `blur` | `from`, `until`, `box` [x, y, width, height] on the recording |
+| `blur` | `from`, `until`, `box`: [x, y, width, height] on the recording, or a name from the game's file. What the game always blurs needs no entry |
+| `on` | The game: `rob-run` for `games/rob-run.json`. See "Each game" |
+| `tags` | Wide only. `{"Sam": [220, 111, 246]}`: the colour of the dot on a friend's name tag |
 | `end`, `cover` | Lines of the end card. Cover: `at`, `x`, `words` |
 
 A beat has either `say` and `cuts`, or `play`:
@@ -75,15 +77,26 @@ A beat has either `say` and `cuts`, or `play`:
 - `play`: `[from, until, crop]`, as it happened, with everybody's voices and subtitles. 90 seconds at most.
 - `only`: with `play`, who is in this conversation: `["me", "Sam", "?"]` (`?` is every line nobody is named for, `[]` is nobody). Everybody else is silent and has no subtitles. Two people on Discord
   who talk at the same moment stay or go together.
+- `ui`: parts of the game's screen to put above the subtitles in a Short, by their name in the game's file: `["health", "map"]`. Only when the joke or the point needs it: the health bar for "I hit all my
+  bullets", the money for a price. Most beats have none.
+- `lines`: with `play`, who said what, in order: `["me: Where are you?", "Sam @104-106: On the roof", "?: Yeah"]`. Better than `fix`: only these words are shown, and `align.py` finds when each
+  was said. A score under about .15 means that the words are wrong, or that somebody else talks in between. Then give the seconds, as for Sam. Discord is silent before the first line and after the last one.
 - `before`, `after`: quiet, in seconds. `game`: how loud the game is. `label`: the tag at the top, `|` for one per cut. `sfx`: `[after, file, dB]`. `chapter`: for long videos.
+
+## Each game
+
+`games/<game>.json` has what is the same in every recording of a game, measured on a recording of `size`: `always blur` (strangers' names that are always there), `blur` (boxes for some screens, used by name),
+`ui` (the parts of the screen, for `ui` in a beat) and `tag` (where name tags go when they are out of the picture, for `follow.py`). For a new game, look at a sheet of about six different moments
+(alone, with friends, a menu, dead, a shop) and write the file first. When a box is wrong, correct the game's file, not the edit. Friends' names and colours do not go in it: this repo is public.
 
 ## What works
 
 - 35 to 50 seconds. The first word within 0.4 seconds, and it is somebody's live reaction, not an introduction. Live lines are punchlines to the narration.
 - The picture shows what is said, or plainly contradicts it: "entertainment" over searching an empty cabinet.
 - Friends often talk about something else in the same call. Use `only` in every live beat where that happens, then cut the silence it leaves.
+- The transcript can be sure and wrong, mostly on Discord: "bridge look" came out as "bridge lock", at 89%. For a line that makes no sense, cut the clips with `footage.py clips` and ask the owner what was said.
 - Cut around words that use a group of people as an insult: end one beat just before and start the next just after. A bleep does not fix them. Keep the good lines on either side.
-- Wide shows the whole screen: `blur` strangers' names in the chat, the kill feed and the FAIL screen, and leave out birthdays, home towns and phone numbers.
+- Wide shows the whole screen: `blur` strangers' names in the chat, the kill feed and the FAIL screen, and check the box in every beat: the feed moves when somebody joins. Also leave out birthdays, home towns and phone numbers.
 - Keep people out of the red FAIL and lobby screens, where strangers' names are. Never show the desktop.
 
 ## Private

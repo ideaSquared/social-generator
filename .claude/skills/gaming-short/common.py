@@ -14,6 +14,11 @@ WHITE = (255, 255, 255)
 
 def load(f): return json.loads(Path(f).read_text(encoding='utf-8'))
 def save(f, x, **k): Path(f).write_text(json.dumps(x, ensure_ascii=False, **k), encoding='utf-8')
+def game(name, wide):
+    """What is the same in every recording of a game: games/<name>.json, for a recording that is `wide` pixels wide. {} without a name"""
+    if not name: return {}
+    G = load(Path(__file__).resolve().parent / 'games' / f'{name}.json'); k = wide / G['size'][0]; to = lambda B: {n: [round(v * k) for v in b] for n, b in B.items()}
+    return {**G, **{n: to(G.get(n, {})) for n in ('always blur', 'blur', 'ui')}, 'tag': {n: [[round(v * k) for v in b] if isinstance(b, list) else round(b * k) for b in B] for n, B in G.get('tag', {}).items()}}
 def cast():
     f = PEOPLE / 'cast.json'
     return load(f) if f.exists() else {'me': dict(name='me', also=None, colour='yellow', prints=[])}
