@@ -17,7 +17,7 @@ def subtitles(video, T, shape, people, loud):
         for t in (c.start + .05, (c.start + c.until) / 2, c.until - .05):
             i = min(b.frames - 1, max(0, round(t * 60))); q = (i + .5) / 60; im = Image.new('RGBA', (shape.w, shape.bottom - shape.top), (0, 0, 0, 0))
             for d in b.cards:
-                if d.start <= q < d.until: s = subs.state(d, q - d.start, loud); subs.draw(im, d, 99 if s < 0 else s / 60, shape, people, loud)
+                if d.start <= q < d.until: s = subs.state(d, q - d.start, loud); P = b.follow.get(d.who); subs.draw(im, d, 99 if s < 0 else s / 60, shape, people, loud, P and P[min(i, len(P) - 1)])
             p = np.array(im); m = p[..., 3] > 250; f = np.array(frame(video, first + i, shape.w, shape.h)).astype(int)[shape.top:shape.bottom]
             if m.any(): worst = max(worst, np.abs(f[m] - p[m][:, :3]).mean())
         return worst, c

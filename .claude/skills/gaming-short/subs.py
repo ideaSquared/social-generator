@@ -7,9 +7,12 @@ from censor import mask, swears
 from common import COLOURS, FONTS, WHITE
 
 BLACK, GROUND, GOLD, INK, LINE = (8, 10, 9), (15, 21, 18), (201, 162, 74), (236, 227, 207), (95, 116, 102)
+# tall: one file for TikTok, Shorts and Reels. wide: 1440p, which YouTube gives a better picture than 1080p. rate, gop: megabits a second at most, and frames between keyframes:
+# Instagram takes 25 at most, Facebook wants a keyframe every 2 to 5 seconds and YouTube every half second
 # me, others: how far down their subtitles are. top, bottom: the part of the picture that subtitles can reach
-SHAPES = dict(tall=NS(w=1080, h=1920, me=1330, others=1080, width=900, size=1, top=730, bottom=1680, label=(60, 250)),
-              wide=NS(w=1920, h=1080, me=900, others=660, width=1500, size=.8, top=380, bottom=1080, label=(60, 250)))
+SHAPES = dict(tall=NS(w=1080, h=1920, me=1330, others=1080, width=900, size=1, top=730, bottom=1680, label=(60, 250), rate=20, gop=120),
+              wide=NS(w=2560, h=1440, me=1220, others=1220, width=2000, size=1.07, top=80, bottom=1440, label=(80, 333), rate=40, gop=30))
+ROW = 149                   # wide: how far above the bottom one a second subtitle goes, when two people talk at once
 IN, SHAKE = .18, .32        # seconds: to pop in, and to shake
 H = 700                     # of the layer that one card is drawn on
 
@@ -41,11 +44,12 @@ def state(card, t, loud):
     """Two moments with the same state look the same"""
     return round(t * 60) if t < IN or shaking(card, t, loud) else -1
 
-def draw(im, card, t, shape, people, loud=frozenset()):
-    """Put a card on a picture of the subtitle part of the frame. card: who, words [(seconds after it came, word)]"""
+def draw(im, card, t, shape, people, loud=frozenset(), at=None):
+    """Put a card on a picture of the subtitle part of the frame. card: who, words [(seconds after it came, word)]. at: where its middle goes, on a picture 1920 wide, when it follows somebody"""
     p = people.get(card.who); lean = 0 if card.who == 'me' or not p else -1 if list(people).index(card.who) % 2 else 1
     x, y = shape.w / 2 + lean * 40 * shape.size, (shape.me if card.who == 'me' else shape.others) - shape.top
-    l = layer(tuple(w for _, w in card.words), COLOURS[p['colour']] if p else WHITE, loud, shape.width, shape.size); turn = -4 * lean or 1.5; q = t / IN
+    if shape.w > shape.h: x, y = (at[0] * shape.w / 1920, at[1] * shape.w / 1920 - shape.top) if at else (shape.w / 2, y - ROW * getattr(card, 'row', 0))
+    l = layer(tuple(w for _, w in card.words), COLOURS[p['colour']] if p else WHITE, loud, shape.width, shape.size); turn = (-4 * lean or 1.5) * (.4 if shape.w > shape.h else 1); q = t / IN
     big = .4 + .75 * q / .6 if q < .6 else 1.15 - .15 * (q - .6) / .4 if q < 1 else 1
     if shaking(card, t, loud): r = random.Random(int(t * 30)); x += r.randint(-9, 9); y += r.randint(-9, 9); turn += r.uniform(-1.6, 1.6); big *= 1.05
     big = min(big, (shape.w - 70) / (l.getbbox()[2] - l.getbbox()[0]))
@@ -64,7 +68,7 @@ def label(text, shape):
 
 def end(lines, shape):
     """ParagonJenko's end card: the one duck, in gold, with the question"""
-    k = 3; im = Image.new('RGB', (shape.w * k, shape.h * k), GROUND); d = ImageDraw.Draw(im); g = 9 * k; cx = shape.w / 2; up = 430 if shape.h > shape.w else 90
+    k, out = 3, (shape.w, shape.h); shape = shape if shape.h > shape.w else NS(w=1920, h=1080); im = Image.new('RGB', (shape.w * k, shape.h * k), GROUND); d = ImageDraw.Draw(im); g = 9 * k; cx = shape.w / 2; up = 430 if shape.h > shape.w else 90
     at = lambda x, y: (k * (cx - 210 + x * 4.2), k * (up + y * 4.2)); steps = [i / 60 for i in range(61)]
     curve = lambda *p: [tuple((1 - t) ** 3 * p[0][i] + 3 * (1 - t) ** 2 * t * p[1][i] + 3 * (1 - t) * t * t * p[2][i] + t ** 3 * p[3][i] for i in (0, 1)) for t in steps]
     from math import cos, pi, sin
@@ -75,7 +79,7 @@ def end(lines, shape):
     x, y = at(67, 30); r = 2.2 * 4.2 * k; d.ellipse([x - r, y - r, x + r, y + r], outline=GOLD, width=g // 2)
     for i, t in enumerate(lines): d.text((cx * k, (up + 570 + i * 100) * k), t, font=font('cormorant-garamond-600', 92 * k), fill=INK, anchor='mm')
     d.text((cx * k, (up + 610 + len(lines) * 100) * k), 'ParagonJenko', font=font('cormorant-garamond-600', 60 * k), fill=(154, 163, 146), anchor='mm')
-    return im.resize((shape.w, shape.h), Image.LANCZOS)
+    return im.resize(out, Image.LANCZOS)
 
 def cover(im, lines):
     """Big words over a frame: the first line in my colour, the rest white"""
