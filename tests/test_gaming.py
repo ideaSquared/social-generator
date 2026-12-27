@@ -62,8 +62,20 @@ class Timeline(unittest.TestCase):
     def test_live_stretch_has_everybody(self):
         E = dict(recording='r.mkv', fix={'mate': 'mates'}, beats=[dict(play=[99, 104])]); b = build.timeline(E, [], self.heard, PEOPLE)[0]
         self.assertEqual({c.who for c in b.cards}, {'me', 'P1'}); self.assertEqual(b.cards[-1].words[-1][1], 'mates'); self.assertEqual(b.frames, 300)
+        E['beats'][0]['fix'] = {'mate': ''}; b = build.timeline(E, [], self.heard, PEOPLE)[0]; self.assertFalse({'mate', 'mates', ''} & {w for c in b.cards for _, w in c.words})       # a beat's own fix wins, "" leaves the word out
         with self.assertRaises(SystemExit): build.timeline(dict(recording='r', beats=[dict(play=[0, 200])]), [], self.heard, PEOPLE)
 
+    def test_only_the_people_in_the_conversation(self):
+        L = [(1, 2, 'A'), (2.1, 3, 'B'), (5, 6, 'A')]; self.assertEqual([(round(a, 2), round(z, 2)) for a, z in build.others(L, {'A'}, 0, 8)], [(0, .88), (2.1, 4.88), (6.2, 8)])
+        E = dict(recording='r.mkv', beats=[dict(play=[99, 104], only=['me'])]); b = build.timeline(E, [], self.heard, PEOPLE)[0]
+        self.assertEqual({c.who for c in b.cards}, {'me'}); self.assertEqual([w for _, track, _, _, W in b.talk if track == 'comms' for w in W], []); self.assertIn(('comms', 0, 5), b.hush)
+        E['beats'][0]['only'] = ['Sam']; self.assertEqual({c.who for c in build.timeline(E, [], self.heard, PEOPLE)[0].cards}, {'P1'})
+    def test_a_friends_voice_message_is_theirs(self):
+        V = [dict(start=0, end=2, words=words('Hello there', 0), file='v.wav', who='P1')]; b = build.timeline(dict(recording='r', beats=[dict(say=['vo 1'], cuts=[[5]])]), V, self.heard, PEOPLE)[0]
+        self.assertEqual({c.who for c in b.cards}, {'P1'})
+    def test_a_phrase_is_corrected_in_its_own_time(self):
+        L = build.correct([[1, 2, 'so'], [2, 3, 'look'], [3, 4, 'at'], [4, 6, 'DK,']], {'look at DK': 'have 250k', 'so': ''})
+        self.assertEqual(L, [[2, 4, 'have'], [4, 6, '250k']])
     def test_chapters(self):
         T = [NS(at=0, frames=1200, chapter='Start'), NS(at=20, frames=1200, chapter='Middle'), NS(at=40, frames=1800, chapter='End')]
         self.assertEqual(build.chapters(T), '0:00 Start\n0:20 Middle\n0:40 End')
@@ -95,7 +107,7 @@ class People(unittest.TestCase):
         self.assertEqual(common.asides(words('please Clip that. now')), [(10.3, 10.85)]); self.assertEqual(common.asides(words('you click that button')), [])
         alone = words('oh no', 5) + words('Click that.', 10) + words('anyway', 14); self.assertEqual(len(common.asides(alone)), 1)
         heard = dict(mic=words('no way', 100) + words('clip that', 101.5), comms=[], who=[]); b = build.timeline(dict(recording='r', beats=[dict(play=[99, 104])]), [], heard, PEOPLE)[0]
-        self.assertEqual(said([(0, 0, c.words) for c in b.cards]), ['no way']); self.assertAlmostEqual(b.hush[0][0], 2.5)
+        self.assertEqual(said([(0, 0, c.words) for c in b.cards]), ['no way']); self.assertEqual(b.hush[0][0], 'mic'); self.assertAlmostEqual(b.hush[0][1], 2.42)
 
     def test_rant(self):
         W = words('okay start rant. This game is dull end rant bye'); a, b = common.rant(W); self.assertAlmostEqual(a, W[3][0] - .2); self.assertAlmostEqual(b, W[6][1] + .3)

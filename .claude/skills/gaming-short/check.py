@@ -39,12 +39,12 @@ def heard(video, T, parts):
 
 if __name__ == '__main__':
     f, E, work, people, T, shape, loud = build.read(sys.argv[1]); video, parts = f.parent / 'video.mp4', f.parent / 'parts'; total = T[-1].at + T[-1].frames / 60
+    n = int(run('ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=nb_frames', '-of', 'csv=p=0', video, capture_output=True, text=True).stdout)
+    if n != sum(b.frames for b in T): print(f'WRONG\nthe video has {n} frames and the edit {sum(b.frames for b in T)}: the edit changed since, build it again'); sys.exit()
     with ThreadPoolExecutor(3) as x:
         a, b = x.submit(subtitles, video, T, shape, people, loud), x.submit(heard, video, T, parts)
         r = run('ffmpeg', '-nostdin', '-hide_banner', '-i', video, '-af', 'ebur128=peak=true', '-vn', '-f', 'null', '-', capture_output=True, text=True).stderr; lufs, peak = float(re.findall(r'I: +([-\d.]+) LUFS', r)[-1]), float(re.findall(r'Peak: +([-\d.]+)', r)[-1])
         bad = a.result() + b.result()
-    n = int(run('ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=nb_frames', '-of', 'csv=p=0', video, capture_output=True, text=True).stdout)
-    if n != sum(b.frames for b in T): bad.append(f'{n} frames, planned {sum(b.frames for b in T)}')
     if abs(lufs + 14) > .6 or peak > -1: bad.append(f'loudness {lufs} LUFS, peak {peak} dB')
     at = [round((b.at + (k + .5) * b.frames / 60 / len(b.cuts)) * 60) for b in T for k in range(len(b.cuts))]; at = at[::-(-len(at) // 60)]; w, h = (180, 320) if shape.h > shape.w else (320, 180); per = 1800 // w
     with ThreadPoolExecutor(6) as x: ims = list(x.map(lambda i: frame(video, i, w, h), at))

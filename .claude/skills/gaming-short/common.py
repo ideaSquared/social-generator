@@ -9,7 +9,7 @@ PEOPLE = Path(os.environ.get('GAMING_PEOPLE', 'B:/Raw Videos/people'))     # cas
 SR = 48000
 # A person keeps their colour in every video
 COLOURS = dict(yellow=(255, 200, 60), red=(255, 112, 84), purple=(190, 140, 255), blue=(90, 190, 255), green=(130, 225, 90),
-               pink=(255, 130, 205), teal=(70, 225, 205), orange=(255, 160, 60), silver=(215, 222, 228))
+               pink=(255, 130, 205), teal=(70, 225, 205), orange=(255, 160, 60), silver=(215, 222, 228), hotpink=(255, 40, 150))
 WHITE = (255, 255, 255)
 
 def load(f): return json.loads(Path(f).read_text(encoding='utf-8'))

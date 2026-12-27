@@ -59,11 +59,11 @@ See `example.json`. Seconds are seconds of the recording.
 |---|---|
 | `recording`, `work` | Full paths |
 | `shape` | `tall` or `wide` |
-| `voice` | Folders with `voice.wav` and `voice.json`, in order. Their lines are numbered on from 1 |
+| `voice` | Folders with `voice.wav` and `voice.json`, in order. Their lines are numbered on from 1. A line in `voice.json` with `"who": "Sam"` is a friend's voice message, in their colour |
 | `beats` | The video, in order |
 | `music`, `sfx` | `music`: `file`, the `beat` it starts on, `after` that many seconds. `sfx`: the folder of sound effects. CC0 only |
 | `loud` | Words to make bigger. Swears always are |
-| `fix` | Words the transcript gets wrong: `{"heard": "right"}`. For `play` |
+| `fix` | Words the transcript gets wrong: `{"what was heard": "what was said"}`, or `""` to leave it out. For `play`; a beat can have its own |
 | `blur` | `from`, `until`, `box` [x, y, width, height] on the recording |
 | `end`, `cover` | Lines of the end card. Cover: `at`, `x`, `words` |
 
@@ -73,13 +73,17 @@ A beat has either `say` and `cuts`, or `play`:
   To set the ends yourself, or to correct a word that was heard wrong: `"me 816.5-818.0 ..."`. `"vo 3"` without words splits at pauses.
 - `cuts`: `[second, how long, crop from the left]`. `null` for how long means the rest of the beat; without a crop it is the middle. `["<folder>"]` plays 0000.jpg, 0001.jpg and so on; `["end"]` is the end card.
 - `play`: `[from, until, crop]`, as it happened, with everybody's voices and subtitles. 90 seconds at most.
+- `only`: with `play`, who is in this conversation: `["me", "Sam", "?"]` (`?` is every line nobody is named for, `[]` is nobody). Everybody else is silent and has no subtitles. Two people on Discord
+  who talk at the same moment stay or go together.
 - `before`, `after`: quiet, in seconds. `game`: how loud the game is. `label`: the tag at the top, `|` for one per cut. `sfx`: `[after, file, dB]`. `chapter`: for long videos.
 
 ## What works
 
 - 35 to 50 seconds. The first word within 0.4 seconds, and it is somebody's live reaction, not an introduction. Live lines are punchlines to the narration.
 - The picture shows what is said, or plainly contradicts it: "entertainment" over searching an empty cabinet.
-- Leave out lines that use a group of people as an insult, and say so. A bleep does not fix them.
+- Friends often talk about something else in the same call. Use `only` in every live beat where that happens, then cut the silence it leaves.
+- Cut around words that use a group of people as an insult: end one beat just before and start the next just after. A bleep does not fix them. Keep the good lines on either side.
+- Wide shows the whole screen: `blur` strangers' names in the chat, the kill feed and the FAIL screen, and leave out birthdays, home towns and phone numbers.
 - Keep people out of the red FAIL and lobby screens, where strangers' names are. Never show the desktop.
 
 ## Private
