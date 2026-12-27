@@ -1,11 +1,11 @@
 """check.py <edit.json>: looks at and listens to the finished video. Prints OK, or WRONG and what to look at: finding something is not a failure of the check. Run it with .venv.
 Subtitles are compared with the planned picture, three times each; the sound is heard again, for lines lost and swears left in."""
-import difflib, re, subprocess, sys
+import difflib, re, subprocess, sys, wave
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PIL import Image
 import build, subs
-from censor import swears
+from censor import spans, swears
 from common import bare, load, run
 
 def frame(video, i, w, h):
@@ -23,22 +23,41 @@ def subtitles(video, T, shape, people, loud):
         return worst, c
     with ThreadPoolExecutor(6) as x: return [f'subtitle not as planned: {" ".join(w for _, w in c.words)}' for e, c in x.map(one, [(b, c) for b in T for c in b.cards]) if e > 14]
 
+def found(want, got):
+    """How much of the words was heard, in order"""
+    return sum(m.size for m in difflib.SequenceMatcher(None, want, got, False).get_matching_blocks()) / len(want)
+
+def judge(T, W, again):
+    """What is wrong with the sound. W: the words heard in the whole video. again(from, until): the words heard when that piece is played on its own.
+    Over a whole video the model misses short lines and ends of swears, and not the same ones each time. So a line that was missed gets a second chance, and every bleep is heard on its own"""
+    plain = lambda w: swears(w) and '*' not in w; out = [f'swear heard, listen at {w[0]:.1f} s: {w[2]}' for w in W if plain(w[2])]
+    for b in T:
+        for t, track, s, e, words in b.talk:
+            at = b.at + t - s
+            for x, z in spans(words):
+                if any(plain(w) for w in again(x + at - .9, z + at + .8) + again(z + at + .03, z + at + .53)): out.append(f'the bleep at {x + at:.1f} s does not cover the whole word')
+            want = [bare(w[2]) for w in words if not swears(w[2])]; least = .3 if b.live else .7      # people talk over each other when it is live
+            if not want: continue
+            fine = lambda r: r >= least or 0 < r and len(want) - round(r * len(want)) == 1
+            got = [bare(w[2]) for w in W if b.at + t - .6 < w[0] < b.at + t + e - s + .4]
+            x, z = (words[0][0], words[-1][1]) if b.live else (s, e)          # a cut line has its own ends: the transcript's can be seconds out
+            for k in (0, .3, 1):
+                if k: got = [bare(w) for w in again(x + at - k, z + at + k)]
+                if fine(r := found(want, got)): break
+            else: out.append(f'heard {r:.0%} of "{" ".join(w[2] for w in words)}": {" ".join(got)}')
+    return out
+
 def heard(video, T, parts):
     """Every line that was cut in must be heard again, and no swear"""
     import prepare
     run('ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', video, '-vn', '-ac', 1, '-ar', 16000, parts / 'mic.16k.wav')
-    prepare.hear(parts, ('mic',), careful=True); W = [w for s in load(parts / 'mic.words.json') for w in s['words']]; out = [f'swear heard, listen at {w[0]:.1f} s: {w[2]}' for w in W if swears(w[2]) and '*' not in w[2]]
-    for b in T:
-        for t, track, s, e, words in b.talk:
-            want = [bare(w[2]) for w in words if not swears(w[2])]; least = .3 if b.live else .7      # people talk over each other when it is live
-            if not want: continue
-            got = [bare(w[2]) for w in W if b.at + t - .6 < w[0] < b.at + t + e - s + .4]
-            hit = sum(m.size for m in difflib.SequenceMatcher(None, want, got, False).get_matching_blocks()); r = hit / len(want)
-            if r < least and not (hit and len(want) - hit == 1): out.append(f'heard {r:.0%} of "{" ".join(w[2] for w in words)}": {" ".join(got)}')
-    return out
+    m = prepare.ear(); prepare.hear(parts, ('mic',), careful=m)
+    with wave.open(str(parts / 'mic.16k.wav')) as w: a = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
+    def again(x, z): return ' '.join(s.text for s in m.transcribe(np.pad(a[max(0, int(x * 16000)):int(z * 16000)], (4000, 8000)), language='en', beam_size=5, condition_on_previous_text=False)[0]).split()
+    return judge(T, [w for s in load(parts / 'mic.words.json') for w in s['words']], again)
 
 if __name__ == '__main__':
-    f, E, work, people, T, shape, loud = build.read(sys.argv[1]); video, parts = f.parent / 'video.mp4', f.parent / 'parts'; total = T[-1].at + T[-1].frames / 60
+    f, E, work, people, T, shape, loud = build.read(sys.argv[1]); video, parts = f.parent / 'video.mp4', f.parent / 'parts'; parts.mkdir(exist_ok=True); total = T[-1].at + T[-1].frames / 60
     n = int(run('ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=nb_frames', '-of', 'csv=p=0', video, capture_output=True, text=True).stdout)
     if n != sum(b.frames for b in T): print(f'WRONG\nthe video has {n} frames and the edit {sum(b.frames for b in T)}: the edit changed since, build it again'); sys.exit()
     with ThreadPoolExecutor(3) as x:

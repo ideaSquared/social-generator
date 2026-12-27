@@ -9,7 +9,7 @@ from types import SimpleNamespace as NS
 import numpy as np
 from PIL import Image
 import subs
-from censor import bleep, swears
+from censor import bleep, spans, swears
 from common import SR, asides, bare, cast, game, load, person, run, sound
 from lines import line
 
@@ -217,7 +217,7 @@ def mix(T, E, work, bleeped=True):
     def add(t, a): i = max(0, int(t * SR)); a = a[:len(M) - i]; M[i:i + len(a)] += a
     for B in T:
         for t, track, s, e, W in B.talk:
-            a0 = max(0, s - .04); f = track if os.path.isfile(track) else work / f'{track}.m4a'; bad = [(w[0] - a0, w[1] - a0) for w in W if swears(w[2])] if bleeped else []
+            a0 = max(0, s - .04); f = track if os.path.isfile(track) else work / f'{track}.m4a'; bad = [(x - a0, z - a0) for x, z in spans(W)] if bleeped else []
             a = sound(f, a0, e - s + .1); quiet = np.ones(len(a), np.float32)
             for tr, x, z in B.hush:                              # "clip that", and people who are not in this conversation
                 if tr == track: quiet[int((x + s - a0) * SR) if x > 0 else 0:int((z + s - a0) * SR) if z < e - s else len(a)] = 0
@@ -228,7 +228,7 @@ def mix(T, E, work, bleeped=True):
         for src, s, n, _ in B.cuts:
             if src == E['recording'] and B.game: add(t, fade(np.clip(sound(work / 'general.m4a', s, n / FPS), -1, 1) * B.game, .02, .04))
             t += n / FPS
-        for o, f, db in B.sfx: add(B.at + o, fade(level(sound(Path(E['sfx']) / f), db), .003, .05))
+        for o, f, db in B.sfx: add(B.at + o, fade(level(sound(E['sfx'] / f), db), .003, .05))
     if m := E.get('music'):
         a = T[m.get('beat', 0)].at + m.get('after', 0); g = sound(sorted(glob.glob(m['file']))[0]); n = int((total - a) * SR); add(a, fade(level(np.tile(g, (n // len(g) + 1, 1))[:n], m.get('db', -31)), .2, .9))
     return M[:N]
@@ -258,7 +258,7 @@ def notes(T, people, tall):
 
 def read(f):
     """The edit, and everything it needs"""
-    f = Path(f).resolve(); E = load(f); work = Path(E['work']); people = cast(); voice = []; E['end'] = E.get('end') or ['']
+    f = Path(f).resolve(); E = load(f); work = Path(E['work']); people = cast(); voice = []; E['end'] = E.get('end') or ['']; E['sfx'] = f.parent / E.get('sfx', 'sfx')
     for d in E.get('voice', []): voice += [{**l, 'file': str(f.parent / d / 'voice.wav')} for l in load(f.parent / d / 'voice.json')]
     words = lambda t: [w for s in load(work / f'{t}.words.json') for w in s['words']]
     if E.get('on'):

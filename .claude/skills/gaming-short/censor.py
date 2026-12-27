@@ -7,6 +7,9 @@ def mask(w):
     """FUCKING -> F***ING, SHIT -> S**T"""
     if not swears(w): return w
     m=re.match(r"(\W*)([\w-]+)(.*)",w); a,b,c=m.groups(); t=3 if b.lower().endswith('ing') and len(b)>5 else 1; return a+b[0]+'*'*(len(b)-1-t)+b[-t:]+c
+def spans(words,least=.5):
+    """[(from, until)] of the swears in [[start, end, word]]. The time of a word often stops before the word does, so a swear is covered for `least` seconds, or until the next word"""
+    W=sorted(words,key=lambda w: w[0]); return [(w[0],max(w[1],min(w[0]+least,n[0]-.05 if n else 1e9))) for w,n in zip(W,[*W[1:],None]) if swears(w[2])]
 def bleep(a,sr,spans,pad=(.05,.03),db=-23):
     """a = [samples, channels]; spans = [(from, until)] in seconds. The word goes, a 1 kHz tone takes its place"""
     a=a.copy()

@@ -1,9 +1,19 @@
-"""done.py <folder of the edit>: once the owner has posted it. Files the video, its edit and its voice in out/archive/sent/<name>/, deletes the
-rendered parts, takes the voice folder off the to-do list, and adds a line to out/archive/sent/gaming-results.csv, for the numbers a week later."""
+"""done.py <folder of the edit> [day it goes live, 2026-01-31]: once the owner has posted or scheduled it. Files the video, its edit and its voice in out/archive/sent/<name>/, deletes the
+rendered parts, takes the voice folder off the to-do list, and adds a line to out/archive/sent/gaming-results.csv, for the numbers a week later.
+When no video in review uses the recording any more, that goes in its game's folder: what is left among the recordings is new."""
 import csv, json, shutil, sys, time
 from pathlib import Path
 import build
 from common import REPO, load
+
+def shelve(E, out):
+    """Move the recording beside its work folder, and tell the filed edits. It is only moved: a recording is never deleted"""
+    rec = Path(E.get('recording', '')); game = Path(E.get('work', '')).parent; to = game / rec.name; uses = lambda f: load(f).get('recording') == E['recording']
+    if not rec.is_file() or rec.parent != game.parent or to.exists() or any(uses(f) for f in out.glob('1-review/*/edit.json')): return
+    rec.rename(to)
+    for f in (out / 'archive' / 'sent').glob('*/edit.json'):
+        if uses(f): f.write_text(json.dumps({**load(f), 'recording': to.as_posix()}, ensure_ascii=False, indent=1), encoding='utf-8')
+    return to
 
 def file_away(folder, out, total, today):
     folder = Path(folder).resolve(); E = load(folder / 'edit.json'); to = out / 'archive' / 'sent' / folder.name
@@ -26,5 +36,6 @@ def file_away(folder, out, total, today):
     return to
 
 if __name__ == '__main__':
-    T = build.read(Path(sys.argv[1]) / 'edit.json')[4]
-    print('filed in', file_away(sys.argv[1], REPO / 'out', T[-1].at + T[-1].frames / 60, time.strftime('%Y-%m-%d')))
+    T = build.read(Path(sys.argv[1]) / 'edit.json')[4]; E = load(Path(sys.argv[1]) / 'edit.json')
+    print('filed in', file_away(sys.argv[1], REPO / 'out', T[-1].at + T[-1].frames / 60, sys.argv[2] if len(sys.argv) > 2 else time.strftime('%Y-%m-%d')))
+    if to := shelve(E, REPO / 'out'): print('recording moved to', to)

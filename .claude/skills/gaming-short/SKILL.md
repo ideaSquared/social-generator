@@ -45,10 +45,12 @@ The `.venv` of the `voiceover` skill, and `uv pip install --python .venv sherpa-
 7. **Write `out/1-review/<game>/edit.json`** (below). For a long video, write out the `lines` of each `play` beat and run `align.py <edit.json>` (and `follow.py` if it has `tags`). Then `build.py <edit.json> --plan`, and read the subtitles against the transcript.
 8. **Build** through the queue, `-m 3`. If it ends with "run it again", there is more to do: run it again. Only beats that changed are rendered.
 9. **Check**: `check.py <edit.json>`, through the queue. It prints OK or WRONG, and notes: too long, silence, somebody who has not said yes. Act on the notes or say why not.
+   It hears every bleep on its own, and a line that was missed gets a second listen, so what is left is worth looking at. "The bleep does not cover the whole word": give that word a later end in `lines.json`, or in the edit.
    Then look at `look.jpg` and `cover.png`: names that should not be seen, subtitles over something important.
 10. **Hand over** the full paths, with `post.txt`: TikTok caption, YouTube title, description, tags and settings (not made for kids), Reels caption, and first a "check first" list:
     strangers' names that can be seen, prices converted from another currency. The owner posts it.
-11. **When it is posted**: `done.py <folder>` files it, deletes the rendered parts and adds it to `gaming-results.csv`. A week later, ask for the views and how many watched to the end, and
+11. **When it is posted or scheduled**: `done.py <folder> [day it goes live]` files it, deletes the rendered parts and adds it to `gaming-results.csv`. With the last video of a recording, the recording
+    goes in its game's folder. A week later, ask for the views and how many watched to the end, and
     write them there with what we learned.
 
 ## edit.json
@@ -61,7 +63,7 @@ See `example.json`. Seconds are seconds of the recording.
 | `shape` | `tall` or `wide` |
 | `voice` | Folders with `voice.wav` and `voice.json`, in order. Their lines are numbered on from 1. A line in `voice.json` with `"who": "Sam"` is a friend's voice message, in their colour |
 | `beats` | The video, in order |
-| `music`, `sfx` | `music`: `file`, the `beat` it starts on, `after` that many seconds. `sfx`: the folder of sound effects. CC0 only |
+| `music`, `sfx` | `music`: `file`, the `beat` it starts on, `after` that many seconds. `sfx`: the folder of sound effects, beside the edit (`"sfx"`) or a full path. CC0 only, or from `effects.py <folder>`: a crash, a blast and a fire. Ask the owner to listen to those |
 | `loud` | Words to make bigger. Swears always are |
 | `fix` | Words the transcript gets wrong: `{"what was heard": "what was said"}`, or `""` to leave it out. For `play`; a beat can have its own |
 | `blur` | `from`, `until`, `box`: [x, y, width, height] on the recording, or a name from the game's file. What the game always blurs needs no entry |
@@ -102,6 +104,7 @@ with BT.709 colour, AAC at 48 kHz and -14 LUFS. The numbers and the reasons are 
 - The transcript can be sure and wrong, mostly on Discord: "bridge look" came out as "bridge lock", at 89%. For a line that makes no sense, cut the clips with `footage.py clips` and ask the owner what was said.
 - Cut around words that use a group of people as an insult: end one beat just before and start the next just after. A bleep does not fix them. Keep the good lines on either side.
 - Wide shows the whole screen: `blur` strangers' names in the chat, the kill feed and the FAIL screen, and check the box in every beat: the feed moves when somebody joins. Also leave out birthdays, home towns and phone numbers.
+- A 3D gag lands on a word that it contradicts: "I drove that perfectly fine" over the crash. The car, people and guns come from the game's own files; explosions from `fire.py` in the `blender-scenes` skill.
 - Keep people out of the red FAIL and lobby screens, where strangers' names are. Never show the desktop.
 
 ## Private

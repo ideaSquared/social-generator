@@ -105,4 +105,5 @@ If the video has already been packaged, replace `_cover.png` (your pick) and the
 | Video | Tested | Winner |
 |---|---|---|
 | Muck In devlog 0.5 | IT FLOATS?! (face), YOU HAD ONE JOB (no face), WHO BUILT THIS? (group) | not known yet |
+| Rob Run, long video (ParagonJenko) | PERFECTLY FINE (gag), HAVEN'T MOVED (characters), MONEY WELL SPENT (footage) | not known yet |
 | Muck In devlog 0.6 | 1 TINY CHANGE (split), OOPS (face), DELETE (no face) were recommended: check in Studio which three are running | not known yet |

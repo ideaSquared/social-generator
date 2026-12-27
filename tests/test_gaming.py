@@ -14,7 +14,7 @@ SKILL = Path(__file__).resolve().parents[1] / '.claude' / 'skills' / 'gaming-sho
 sys.path.insert(0, str(SKILL))
 with mock.patch.dict(sys.modules):
     for name in ('common', 'build', 'people', 'prepare'): sys.modules.pop(name, None)      # other skills have a common.py and a build.py too
-    import build, censor, common, done, follow, footage, lines, people, prepare, subs
+    import build, censor, check, common, done, follow, footage, lines, people, prepare, subs
 sys.path.remove(str(SKILL))
 
 PEOPLE = {'me': dict(name='Me', also=None, colour='yellow', prints=[]), 'P1': dict(name='Sam', also='Sammy', colour='red', prints=[[1, 0]]),
@@ -34,6 +34,21 @@ class Swearing(unittest.TestCase):
         self.assertTrue(np.array_equal(a[:16000], b[:16000]) and np.array_equal(a[31000:], b[31000:]))
         f = np.abs(np.fft.rfft(b[20400:28400, 0] * np.hanning(8000))); self.assertAlmostEqual(np.argmax(f) * 6, 1000, delta=6)
         self.assertLess(np.delete(f, slice(160, 174)).max(), f.max() / 100)
+
+    def test_a_swear_is_covered_until_it_is_over(self):
+        self.assertEqual(censor.spans([[1, 1.1, 'holy'], [1.2, 1.3, 'shit']]), [(1.2, 1.7)])                                   # its time stops too early
+        self.assertEqual(censor.spans([[1.3, 1.5, 'off'], [1, 1.1, 'fuck']]), [(1, 1.25)]); self.assertEqual(censor.spans([[1, 1.8, 'shit'], [1.7, 2, 'mate']]), [(1, 1.8)])
+
+class Check(unittest.TestCase):
+    """The second listen, without the speech model"""
+    def wrong(self, whole, again, live=False, said='on the roof'): return check.judge([NS(at=10, live=live, talk=[(0, 'mic', 100, 103, words(said, 100))])], whole, again)
+    def test_a_missed_line_gets_a_second_chance(self):
+        self.assertEqual(self.wrong([], lambda a, z: ['On', 'the', 'roof.']), []); self.assertIn('heard 0%', self.wrong([], lambda a, z: [])[0])
+        self.assertEqual(self.wrong(words('on the roof', 10), lambda a, z: self.fail('it was heard the first time')), [])
+    def test_a_cut_line_is_heard_where_it_was_cut(self):
+        asked = []; check.judge([NS(at=10, live=False, talk=[(0, 'mic', 100, 103, words('on the roof', 97))])], [], lambda a, z: asked.append((round(a, 1), round(z, 1))) or []); self.assertEqual(asked, [(9.7, 13.3), (9, 14)])
+    def test_every_bleep_is_heard_on_its_own(self):
+        self.assertIn('does not cover', self.wrong(words('holy', 10), lambda a, z: ['Shit.'], said='holy shit')[0]); self.assertEqual(self.wrong(words('holy', 10), lambda a, z: ['holy', 's**t'], said='holy shit'), [])
 
 class Cards(unittest.TestCase):
     def test_split_where_told(self):
@@ -181,6 +196,13 @@ class Done(unittest.TestCase):
             to = done.file_away(edit, out, 41.2, '2026-01-02'); self.assertEqual((to / 'voice' / '9-game' / 'VO-1.wav').read_text(), 'me'); self.assertTrue((other / 'voice.wav').exists() and (to / 'video.mp4').exists())
             self.assertFalse((to / 'parts').exists() or voice.exists() or edit.exists()); self.assertEqual((voice.parent / 'README.md').read_text(encoding='utf-8'), '| 10-game | b |\n')
             self.assertEqual(json.loads((to / 'edit.json').read_text(encoding='utf-8'))['voice'][:2], ['voice/9-game', 'voice/9-game/two']); self.assertIn('2026-01-02,game,tall,41,me 1 hi', (out / 'archive' / 'sent' / 'gaming-results.csv').read_text(encoding='utf-8'))
+
+    def test_a_recording_goes_in_its_games_folder_when_nothing_in_review_needs_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            raw, out = Path(d) / 'raw', Path(d) / 'out'; rec = raw / 'a.mkv'; (raw / 'Game' / 'work').mkdir(parents=True); rec.write_text('r'); E = dict(recording=rec.as_posix(), work=(raw / 'Game' / 'work').as_posix())
+            for x in ('1-review/b', 'archive/sent/a'): (out / x).mkdir(parents=True); (out / x / 'edit.json').write_text(json.dumps(E), encoding='utf-8')
+            self.assertIsNone(done.shelve(E, out)); self.assertTrue(rec.exists()); (out / '1-review/b/edit.json').unlink()
+            to = done.shelve(E, out); self.assertEqual(to.read_text(), 'r'); self.assertEqual(json.loads((out / 'archive/sent/a/edit.json').read_text(encoding='utf-8'))['recording'], to.as_posix())
 
 class Example(unittest.TestCase):
     def test_example_is_an_edit(self):
