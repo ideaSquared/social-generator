@@ -181,13 +181,13 @@ def render(B, E, shape, people, parts, loud):
             for z, b in enumerate(hidden(E.get('blur'), start, start + n / FPS)):            # a name that must not be seen: {"from": s, "until": s, "box": [x, y, w, h]} on the recording
                 X, Y, BW, BH = b['box']; vf = f"split[p{i}{z}][q{i}{z}];[q{i}{z}]crop={BW}:{BH}:{X}:{Y},gblur=sigma=16[r{i}{z}];[p{i}{z}][r{i}{z}]overlay={X}:{Y}:enable='between(t,{b['from'] - start:.3f},{b['until'] - start:.3f})'," + vf
         graph += f'[{i}:v]{vf},fps={FPS},setsar=1,format=yuv420p,tpad=stop_mode=clone:stop_duration=2,trim=end_frame={n},setpts=PTS-STARTPTS[c{i}];'
-    if shape.w > shape.h and not B.follow: shape = NS(**{**vars(shape), 'top': 640})          # nobody is followed: the subtitles stay low, and a smaller layer is much faster
+    if shape.w > shape.h and not B.follow: shape = NS(**{**vars(shape), 'top': 870})          # nobody is followed: the subtitles stay low, and a smaller layer is much faster
     N = len(B.cuts)
     for i in range(N):
         f = parts / f'{out.stem}-{i}.png'; subs.label('' if B.cuts[i][0] == 'end' else B.label[min(i, len(B.label) - 1)], shape).save(f); tags.append(f); cmd += ['-i', f]; graph += f'[c{i}][{N + i}:v]overlay=format=auto[d{i}];'
     band = (shape.w, shape.bottom - shape.top); cmd += ['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', f'{band[0]}x{band[1]}', '-r', str(FPS), '-i', '-']
     graph += ''.join(f'[d{i}]' for i in range(N)) + f'concat=n={N}:v=1:a=0[v];[v][{2 * N}:v]overlay=0:{shape.top}:format=auto,format=yuv420p[o]'; tmp = out.with_suffix('.tmp.mp4')
-    cmd += ['-filter_complex', graph, '-map', '[o]', '-frames:v', str(B.frames), '-r', str(FPS), '-c:v', 'h264_nvenc', '-preset', 'p6', '-rc', 'vbr', '-cq', '18', '-b:v', '0', '-maxrate', '40M', '-bufsize', '80M', '-bf', '0', '-video_track_timescale', '15360', tmp]
+    cmd += ['-filter_complex', graph, '-map', '[o]', '-frames:v', str(B.frames), '-r', str(FPS), '-c:v', 'h264_nvenc', '-preset', 'p6', '-rc', 'vbr', '-cq', '18', '-b:v', '0', '-maxrate', f'{shape.rate}M', '-bufsize', f'{shape.rate * 2}M', '-g', str(shape.gop), '-bf', '0', '-video_track_timescale', '15360', tmp]
     def picture(k):
         im = Image.new('RGBA', band, (0, 0, 0, 0))
         for j, s, at in k: subs.draw(im, B.cards[j], 99 if s < 0 else s / FPS, shape, people, loud, at)

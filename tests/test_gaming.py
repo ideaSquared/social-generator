@@ -133,6 +133,9 @@ class Pictures(unittest.TestCase):
             else: self.assertLess(abs(at['me'][:, 0].mean() - at['P1'][:, 0].mean()), 12)
         self.assertNotEqual(subs.state(c, .05, ()), -1); self.assertEqual(subs.state(c, 1, ()), -1)
 
+    def test_files_are_within_what_the_platforms_take(self):
+        t, w = subs.SHAPES['tall'], subs.SHAPES['wide']; self.assertLess(t.rate, 25); self.assertTrue(2 <= t.gop / build.FPS <= 5); self.assertEqual((w.h, w.gop / build.FPS), (1440, .5))
+        for s in (t, w): self.assertEqual(subs.end(['Boring?'], s).size, (s.w, s.h))
     def test_a_long_word_stays_in_the_picture(self):
         shape = subs.SHAPES['tall']; c = NS(who='P1', words=[(0, 'fucking'), (.1, 'everywhere')])
         for t in [i / 60 for i in range(40)]:

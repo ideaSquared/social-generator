@@ -83,6 +83,11 @@ A beat has either `say` and `cuts`, or `play`:
   was said. A score under about .15 means that the words are wrong, or that somebody else talks in between. Then give the seconds, as for Sam. Discord is silent before the first line and after the last one.
 - `before`, `after`: quiet, in seconds. `game`: how loud the game is. `label`: the tag at the top, `|` for one per cut. `sfx`: `[after, file, dB]`. `chapter`: for long videos.
 
+## The files
+
+Tall is one file for TikTok, Shorts and Reels: 1080x1920 at 60 frames a second, 20 megabits at most, a keyframe every 2 seconds. Wide is for YouTube: 1440p, a keyframe every half second. Both are H.264
+with BT.709 colour, AAC at 48 kHz and -14 LUFS. The numbers and the reasons are at the top of `subs.py`. A change to `build.py` or `subs.py` renders every beat again, so make it before a build.
+
 ## Each game
 
 `games/<game>.json` has what is the same in every recording of a game, measured on a recording of `size`: `always blur` (strangers' names that are always there), `blur` (boxes for some screens, used by name),

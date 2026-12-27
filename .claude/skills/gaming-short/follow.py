@@ -45,7 +45,7 @@ def main(file):
         while len(x := p.stdout.read(W * H * 3)) == W * H * 3: seen.append(dots(np.frombuffer(x, np.uint8).reshape(H, W, 3), colour, tag['not in']))
         P = path(seen, tag['sides'])
         if P is None: return None
-        k = 1920 / W; t = np.arange(round((b['play'][1] - s) * 60)) / 60 + s      # above the tag, in the finished picture
+        k = 1920 / W; t = np.arange(round((b['play'][1] - s) * 60)) / 60 + s      # above the tag, on a picture 1920 wide
         xy = [np.clip((np.interp(t, a + np.arange(len(P)) / FPS, P[:, i]) + d) * k, lo, hi) for i, d, lo, hi in ((0, 115 * H / 1440, 330, 1590), (1, -78 * H / 1440, 150, 915))]
         return [[round(float(x), 1), round(float(y), 1)] for x, y in zip(*xy)]
     jobs = [(n, b, name, colour) for n, b in enumerate(E['beats']) for name, colour in E.get('tags', {}).items() if any(line(l)[0] == name for l in b.get('lines', []))]
