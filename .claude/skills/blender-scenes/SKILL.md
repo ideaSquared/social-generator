@@ -50,7 +50,7 @@ Tell Alex how long it will take: about 1 second a frame, so a 20 second video is
 - Colours in a surface stay close together. Strong pairs looked blotchy: velvet turned into denim.
 - No fine threads or thin stripes: they shimmer as soon as the camera moves.
 - White paper is about .74, not 1, or the lamps burn it out. Black ink is rough, or it shines grey.
-- If a model or prop is missing, look for it in the game first (`B:/GameDev/game-muck-in/Assets/MuckIn/Art`, and `Tools/models/build_*.py` that made them). Then the `blender-models` skill. Soft things: the game's `cloth` skill. Hands and gestures: `pose-characters`, and the game's `posing` skill.
+- If a model or prop is missing, look for it in the game first (`B:/GameDev/game-muck-in/Assets/MuckIn/Art`, and `Tools/models/build_*.py` that made them). Then `B:/models` (`docs/models.md`), then the `blender-models` skill. Soft things: the game's `cloth` skill. Hands and gestures: `pose-characters`, and the game's `posing` skill.
 
 ## Hats
 

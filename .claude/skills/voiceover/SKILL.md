@@ -16,6 +16,8 @@ Each video waiting has a folder in `out/4-voiceover-needed/`, with `script.txt`,
     uv venv .venv --python 3.13
     uv pip install --python .venv faster-whisper torch torchaudio numpy nvidia-cublas-cu12 nvidia-cudnn-cu12
 
+The speech models are in `B:/AI_models` already (`docs/models.md`).
+
 `hear.py`, `fit.py` and `smooth.py` run with `.venv/Scripts/python.exe`; `build.py` with the ordinary Python. Run everything from the repo root.
 
 ## Steps

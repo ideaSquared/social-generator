@@ -12,7 +12,7 @@ Do not write a new edit script for a video: write an `edit.json`. If the tools c
 
 - Subtitles: capitals in the person's colour, black edge, tilted, loud words bigger. No full stops ("..." may stay).
 - Everybody keeps their colour in every video. Swearing is bleeped and starred.
-- 60 fps, -14 LUFS, never slowed down. ParagonJenko end card with a question. No 3D scenes from the game's models unless asked: they take hours.
+- 60 fps, -14 LUFS, never slowed down. ParagonJenko end card with a question. No 3D scenes from the game's models unless asked: they take hours. Then only where one shows what the footage cannot, never as decoration.
 - The owner's voice is never generated, and an ad-lib beats the script.
 
 ## What the owner does
@@ -24,7 +24,7 @@ At the end, "start rant", what they think of the game, "end rant": that is the n
 ## Set up, once
 
 The `.venv` of the `voiceover` skill, and `uv pip install --python .venv sherpa-onnx scikit-learn pillow`. The people folder (`B:/Raw Videos/people`) needs
-`voice-model.onnx`, a speaker embedding model from the sherpa-onnx releases. Building needs an Nvidia card.
+`voice-model.onnx`, a speaker embedding model from the sherpa-onnx releases, kept in `B:/AI_models/speaker` (`docs/models.md`). Building needs an Nvidia card.
 
 ## Steps
 
