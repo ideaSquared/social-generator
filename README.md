@@ -90,6 +90,8 @@ The key is never printed or written to a file. Never commit it: this repo is pub
 
 Without either, videos use each brand's moving background. See `docs/video.md`.
 
+Where AI models and 3D models are kept on the owner's PC: `docs/models.md`.
+
 ## Build the drafts
 
 Write drafts in social-publisher (the **Drafts** screen). Then, on this computer:

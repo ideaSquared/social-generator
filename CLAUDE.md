@@ -17,6 +17,7 @@ Builds the drafts in social-publisher into finished images, videos and carousels
   not been announced. Photos, clips and builds stay in the folders that `.gitignore` lists.
 - 3D work uses models that are already on this PC: the game's own project first, then the owner's model library. Ask before
   downloading or making one. `.claude/skills/thumbnails/SKILL.md` says where to look.
+- AI models go in `B:/AI_models` and 3D models in `B:/models`: see `docs/models.md`.
 - Before writing words that mention a product, a price or "free", read `docs/marketing-rules.md`. Prices come from the product's
   own code, not from memory.
 - The same draft must always give the same asset, so a build does not call an AI service. A voice from one is made

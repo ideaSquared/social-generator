@@ -34,7 +34,7 @@ Read the title and find the one moment of the video people would tell a friend a
 **Use what is already on this PC.** Look in this order, and stop at the first that has it:
 
 1. The game's own project: for Muck In, `<game repo>/Assets/MuckIn` (read only).
-2. The owner's model library, `B:/models` (`THUMBNAIL_MODELS` changes the folder). Look at one with `blender -b -P sheet.py -- OUT.png "<pattern below the library>"`. It is big: search one folder at a time, and keep the list.
+2. The owner's model library, `B:/models`, one folder per game, listed in its `README.md` (`THUMBNAIL_MODELS` changes the folder). Look at one with `blender -b -P sheet.py -- OUT.png "<pattern below the library>"`. It is big: search one folder at a time, and keep the list.
 3. What an earlier video already made: the `blender-scenes` skill, and the video folders in `out/`.
 
 A video about a game shows that game's own models, never a look-alike made from scratch. Plain things that are not from the game, such as an arrow, a button or a block of ground, may be made in the scene.

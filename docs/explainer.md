@@ -17,7 +17,7 @@ model downloaded before this (the v1.0 release's `kokoro-v1.0.onnx`) has no such
 guessed from word lengths; run `python voice.py` again and it fetches the right file over it. A sentence whose words cannot be
 matched to the spoken sounds with confidence is guessed too.
 
-Set `KOKORO_DIR` to keep the voice somewhere else. Without it the video is still made, with captions, effects and music but no
+Set `KOKORO_DIR` to keep the voice somewhere else (on the owner's PC `voice/` is a link: see `models.md`). Without it the video is still made, with captions, effects and music but no
 narration, and a warning goes with the post. Each brand has its own
 line in `VOICES` at the top of `voice.py`. Listen to the voices at https://huggingface.co/spaces/hexgrad/Kokoro-TTS and put the name
 of the one you want there.
