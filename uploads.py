@@ -19,7 +19,7 @@ import publisher_push as pp
 from captions import PLATFORMS
 
 MANUAL, DONE, SENT, STATUS = '2-manual', '3-uploaded', 'archive/sent', 'app-status.json'
-BY_HAND = ('TikTok', 'X', 'LinkedIn')     # no account of these is linked in the app, so it never posts them. Take one out once it is linked
+BY_HAND = ('TikTok', 'X')     # no account of these is linked in the app, so it never posts them. Take one out once it is linked
 FOLDER = re.compile(r'^(?P<id>.+)_(?P<platform>' + '|'.join(PLATFORMS) + ')$')
 FIELDS = (('title', 'Title'), ('caption', 'Caption'), ('tags', 'Tags'), ('category', 'Category'))      # the words shown on the page, in order
 SECTIONS = {'note': 'CHECK FIRST', 'title': 'TITLE', 'caption': 'CAPTION', 'tags': 'TAGS', 'category': 'CATEGORY', 'alt': 'ALT TEXT'}    # the text file's headings, in order
