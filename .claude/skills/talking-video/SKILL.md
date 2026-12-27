@@ -1,0 +1,68 @@
+---
+name: talking-video
+description: Edit a long, wide video of Alex talking to the camera - pick the takes, cut the pauses, clean the sound, subtitles, cards, photos and clips over the talking, quiet music - and make later small changes without rendering it all again. Use for a look-back, vlog, update or story filmed on a phone, "I've recorded me talking", notes on a cut with times in them ("02:29, split that subtitle"), or when a small edit to a long video takes too long to render. Not for gaming sessions (gaming-long) or the weekly devlog (muck-in-devlog).
+---
+
+# Videos of Alex talking to the camera
+
+A finished example is on this PC only: the newest folder in `out/` that has a `work/compose.py`. Copy its scripts and change `flow.json`, `shotlist.py`, `subtitles.txt` and `gfx/page.html`.
+A personal video is never committed and never goes to the publisher.
+
+## Order of work
+
+1. **Hear it**: `../voiceover/hear.py`, two models. Where they differ, work it out from the sense ("properly lost", not "probably lost") and tell Alex which lines you chose.
+2. **Cut**: the last complete take wins. Look for lines said twice with other words, and for looking down or a breath before going on: both go. Show a rough cut before any graphics.
+3. **Facts**: check every number, date and name that is said against the source. A wrong one stays in the voice: the subtitle crosses it out and shows the right one.
+4. **Framing**: wide. Alex does not want to be close up, and does not mind the room behind. Two sizes, changed at a cut, hide the cuts.
+5. **Cards and clips** (`shotlist.py`): each starts on the word that it is about. Real footage beats a photo, a photo beats a drawn card.
+6. **Sound**: cut the microphone like the picture, take out rumble, set the level. Nothing else. Music about 20 dB under the voice, and none under anything painful.
+7. **Check** (below), then hand over with times and ask for notes with times.
+
+## Settled choices
+
+- **Subtitles**: at the bottom, no full stops, and short: one line at a time, about 26 letters and 42 at most, on screen for half a second or more. A new one starts where the picture cuts.
+  `subs.py` breaks a written line where a phrase ends. Read them all: a break inside a name or after "a", "my" or "kind" is wrong. Set those by hand with ` / ` in `subtitles.txt`.
+- **Full pictures**: one straight after another holds or dissolves. The room must not flash up between them for a few frames.
+- **Tall phone clips** go in tilted white frames on navy, two or three side by side, moving (`tiles.py`). Each comes in on its word. Never stretch one, or slow it down: pick one that is long enough, or let it hold its last picture.
+- **Many clips for one short line**: a wall of six playing at once (`wall.py`), not six quick cuts. It can stop and go grey on "and then I stopped".
+- **HDR phone clips** (`color_transfer` is `arib-std-b67`) need the same colour table as the main recording, or they look washed out.
+- **Look through the whole of a clip** before using it: what happens in it may not be what its name says.
+
+## Taking words out of the voice
+
+If Alex wants a word gone, change the voice too, so that it matches the subtitle. Never make a new word in Alex's voice.
+
+- Under a photo or a clip nobody sees a jump: cut the word out of the sound only, move the rest of the sentence up, and put the same length of quiet room in the next pause. Nothing after it moves, so nothing else needs rendering.
+- Under Alex's face, cut the picture as well.
+- Find the edges by loudness in steps of 10 ms. If two words run together, look for where the sound goes above 5 kHz. Then run `hear.py` on those few seconds, and check that the sound is the same everywhere else.
+
+## People and places
+
+- Ask before a friend's face, or footage made for somebody else, goes in. Blur strangers and number plates.
+- Say so if a picture shows where Alex lives or works, such as a skyline. Alex decides.
+- Export with `-map_metadata -1`: phone files hold the place they were filmed.
+- A private video is not worked round. Ask for the file.
+
+## Small edits: render only what changed
+
+    python .claude/skills/talking-video/chunks.py <work>/compose.py <work>/final.wav <out.mp4> --name "<video>" --dry-run
+
+Leave out `--dry-run` to render. It goes through the render queue by itself.
+
+- The video is made of chunks of 4 to 14 seconds. Each is named after a hash of what is in it: clips, crop, cards, subtitles. A chunk that is there already is used again, also from an earlier version, so undoing an edit costs nothing.
+- Look at `--dry-run` first. If one changed word would render most of the video, something is in the hash that should not be.
+- Cards and subtitles work the same way (`cardkeys.py`): only new ones are photographed.
+- **Sound only** (music, level, a word cut out) renders nothing. It is joined again in seconds.
+- **Show stills first** (`compose.py stills <seconds>...`): they are free, and most notes can be settled on them. Collect the notes, then render once.
+- It is safe to stop, or to change a file while it renders: only whole, unchanged chunks are kept, and the next run carries on. The old video is replaced only when the new one has passed its checks.
+- Earlier chunks stay in `<work>/chunks/`, about 2 MB for a second of video. `--tidy` deletes the ones that this version does not use: ask first, because undoing an edit then costs a render.
+- **New video**: `key()` in `compose.py` must cover everything that changes the picture, or an old chunk is used where a new one was needed. Test it: change one of each (a word, a card, a clip, a crop, a cut)
+  and look at `--dry-run`. For cards and subtitles, hash what is in the picture files, not what they are called: a small change to the page's style renames them all, and then every chunk
+  is rendered again for pictures that look the same. Then compare one full render with the joined chunks.
+- **Tie everything to the time in the recording**, not in the finished video: which words are said when (`words.json`), which size each shot has (`sizes.json`), when a card starts (`at()`).
+  Otherwise one early cut moves or flips something in every later chunk: 12 frames cut out near the start wanted 59 of 64 chunks, and 2 after this.
+
+## Check before handing over
+
+Length and number of frames; no black or frozen stretches; no place in the file's tags; a frame every 5 seconds, looked at; `hear.py` on the final sound against the subtitles; loudness and peak.
+Say what you could not check: you have not heard it, or watched it play.
