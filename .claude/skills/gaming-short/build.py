@@ -122,7 +122,7 @@ def render(B, E, shape, people, parts, loud):
     cmd, graph, tags = ['ffmpeg', '-v', 'error', '-y'], '', []
     for i, (src, start, n, x) in enumerate(B.cuts):
         if src == 'end': f = parts / 'end.png'; subs.end(E['end'], shape).save(f); cmd += ['-loop', '1', '-framerate', str(FPS), '-i', f]; vf = 'null'
-        elif os.path.isdir(src): cmd += ['-framerate', str(FPS), '-i', f'{src}/%04d.jpg']; vf = f'scale={shape.w}:{shape.h},eq=contrast=1.08:saturation=1.2'
+        elif os.path.isdir(src): cmd += ['-framerate', str(FPS), '-i', f'{src}/%04d.jpg']; vf = f'scale={shape.w}:{shape.h}:out_range=tv:out_color_matrix=bt709,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,eq=contrast=1.08:saturation=1.2'          # JPEGs have other colours than the recording
         else:
             cmd += ['-ss', str(start), '-t', str(n / FPS + .3), '-i', src]; w, h = size(src); cw = min(w, round(h * shape.w / shape.h / 2) * 2); x = (w - cw) // 2 if x is None else min(x, w - cw)
             vf = f'crop={cw}:{h}:{x}:0,scale={shape.w}:{shape.h}:flags=lanczos,eq=gamma=1.06'
