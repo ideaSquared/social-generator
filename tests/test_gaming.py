@@ -14,13 +14,22 @@ SKILL = Path(__file__).resolve().parents[1] / '.claude' / 'skills' / 'gaming-sho
 sys.path.insert(0, str(SKILL))
 with mock.patch.dict(sys.modules):
     for name in ('common', 'build', 'people', 'prepare'): sys.modules.pop(name, None)      # other skills have a common.py and a build.py too
-    import build, censor, check, common, done, follow, footage, lines, people, prepare, subs
+    import build, censor, check, common, done, follow, footage, lines, people, prepare, subs, tighten
 sys.path.remove(str(SKILL))
 
 PEOPLE = {'me': dict(name='Me', also=None, colour='yellow', prints=[]), 'P1': dict(name='Sam', also='Sammy', colour='red', prints=[[1, 0]]),
           'P2': dict(name=None, also=None, colour='blue', prints=[[0, 1]], mixed=True)}
 def words(text, start=10, each=.3): return [[start + i * each, start + i * each + .25, w] for i, w in enumerate(text.split())]
 def said(cards): return [' '.join(w for _, w in c[2]) for c in cards]
+
+class Tighten(unittest.TestCase):
+    def test_long_pauses_go_and_every_word_stays(self):
+        sr = tighten.SR; tone = lambda s: (.3 * np.sin(np.arange(int(s * sr)) * .05) * np.clip(np.minimum(np.arange(int(s * sr)), np.arange(int(s * sr))[::-1]) / 200, 0, 1)).astype(np.float32); hush = lambda s: np.random.default_rng(1).normal(0, .001, int(s * sr)).astype(np.float32)
+        a = np.concatenate([hush(.5), tone(.4), hush(1.2), tone(.3), hush(.05), tone(.2), hush(.8)]); found = tighten.speech(a)
+        self.assertEqual(len(found), 2)                                                                                             # .05 s is not a pause
+        self.assertTrue(found[0][0] <= .5 * sr and found[0][1] >= .9 * sr and found[1][0] <= 2.1 * sr and found[1][1] >= 2.65 * sr)    # no word loses its ends
+        b = tighten.join([a]); self.assertLess(len(b) / sr, 1.5); self.assertAlmostEqual(float((b ** 2).sum() / (a ** 2).sum()), 1, delta=.02)
+        self.assertLess(np.abs(np.diff(b)).max(), .02)                                                                              # no click at a join
 
 class Swearing(unittest.TestCase):
     def test_only_swears(self):
