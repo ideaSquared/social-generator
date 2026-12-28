@@ -1,6 +1,6 @@
 ---
 name: talking-scripts
-description: Find topics and write fact-checked scripts for videos of Alex talking to the camera, short or long - explainers about AI, tech, staying safe online, misinformation and the news, for people who are not technical. Gives one document for each script and a topics sheet that shows where the idea came from, how trendy it is now and how sure the facts are. Use for "more scripts", "what should I talk about", "what's trending", "script this", "add it to the sheet", or to check an old script again before filming. To edit the video afterwards use talking-video. Not for pointers about Alex's own life, which are notes and not scripts, and not for drafts of brand videos (viral-video-drafts).
+description: Find topics and write fact-checked scripts for videos of Alex talking to the camera, short or long - explainers about AI, tech, staying safe online, misinformation, the news, rescue animals, tech that saves time, and Alex's own opinions, for people who are not technical. Gives one document for each script and a topics sheet that shows where the idea came from, how trendy it is now and how sure the facts are. Use for "more scripts", "what should I talk about", "what's trending", "script this", "add it to the sheet", or to check an old script again before filming. To edit the video afterwards use talking-video. Not for pointers about Alex's own life, which are notes and not scripts, and not for drafts of brand videos (viral-video-drafts).
 ---
 
 # Scripts for Alex to say to the camera
@@ -36,8 +36,20 @@ Each part of a long one is one whole story, so that it can be cut out as a Short
 - Start with the thing itself, not "Hi" or "In this video". End with one thing to do today, or a question.
 - Kind and calm. Never make somebody feel stupid for being caught out, and never frighten them to keep them watching.
 - Never make up something that happened to Alex. If a line needs a story of Alex's own, write `[YOUR STORY: ...]` and leave it.
-- Both sides in anything political. No advice on what to invest in, and no health advice past "ask 111 or your GP".
+- An explainer is fair to both sides in anything political. An opinion is a different kind of script: see below. No advice on what to invest in, and no health advice past "ask 111 or your GP".
 - On screen: something that shows the idea, not the same words again.
+
+## Opinions, and Alex's own subjects
+
+What Alex cares about is in Claude's memory, or in the prompt of the scheduled task, not here. Mix those subjects in with what is in the news: a batch is never all news.
+
+- An opinion says that it is one, in the first lines and in the title. Do not dress it up as an explainer.
+- Never decide what Alex thinks. Write the checked facts and the question, and leave `[YOUR TAKE: ...]` where the opinion goes, with two or three questions that help to answer it.
+- The facts in it are checked and scored like any others, and the ones that do not help the argument stay in.
+- Give the best case for the other side, in words its own supporters would accept. Argue with ideas, never with a group of people.
+- No telling people who to vote for.
+- Rescue animals: advice about health or behaviour comes from a vet body or a large charity. If a product of Alex's own is named, say that it is Alex's, and read `docs/marketing-rules.md` first.
+- Tech that saves time: something that a person can do today, tried and with the steps checked in the maker's own help pages. Say what it costs.
 
 ## A script
 
