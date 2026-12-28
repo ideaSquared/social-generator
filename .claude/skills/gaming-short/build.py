@@ -103,15 +103,23 @@ def rows(T, follow):
         B.follow = {who: P for who, P in follow.get(str(B.n), {}).items() if any(c.who == who for c in B.cards)}; L = [c for c in B.cards if c.who not in B.follow]
         for i, c in enumerate(L): c.row = int(any(o.until > c.start + .01 and not o.row for o in L[:i]))
 
+def pictures(cuts, total, E):
+    """What is shown for that many frames: [second, how long or null for the rest, crop from the left], or [folder of frames, ...]"""
+    out, used = [], 0
+    for c in cuts:
+        src, length, x = (c + [None, None])[:3]; k = min(total - used, frames(length)) if length else total - used
+        if k > 0: out.append((src if isinstance(src, str) else E['recording'], 0 if isinstance(src, str) else src, k, x)); used += k
+    return out
+
 def timeline(E, voice, heard, people):
     """The edit as beats with times. voice = the narration's lines; heard = {'mic': words, 'comms': words, 'who': comms.people.json}"""
     at, out = 0, []
     for n, b in enumerate(E['beats']):
-        t = b.get('before', 0); B = NS(n=n, at=at, cards=[], talk=[], label=b.get('label', '').split('|'), sfx=b.get('sfx', []), chapter=b.get('chapter'), game=b.get('game', .5), live='play' in b, hush=[], follow={}, ui=b.get('ui', []))
+        t = b.get('before', 0); B = NS(n=n, at=at, cards=[], talk=[], label=b.get('label', '').split('|'), sfx=b.get('sfx', []), chapter=b.get('chapter'), game=b.get('game', .5), live='play' in b, hush=[], follow={}, ui=b.get('ui', []), bright=b.get('bright', E.get('bright')))
         if 'play' in b:                                          # a stretch of the recording as it was, everybody talking
             s, e = b['play'][:2]; fix = {**E.get('fix', {}), **b.get('fix', {})}; only = {person(p, people) for p in b['only']} if 'only' in b else None
             if e - s > LONGEST: raise SystemExit(f'Beat {n} plays {e - s:.0f} s: split it, {LONGEST} s at most')
-            B.game = b.get('game', .7); B.cuts = [(E['recording'], s, frames(e - s), b['play'][2] if len(b['play']) > 2 else None)]
+            B.game = b.get('game', .7); B.cuts = pictures(b.get('cuts') or [[s, None, *b['play'][2:3]]], frames(e - s), E)
             if 'lines' in b: spoken(B, b, E, heard, people, s, e)
             for track, L in () if 'lines' in b else (('mic', [(s, e, 'me')]), ('comms', [(o[0], o[1], o[2] or '?') for o in heard['who'] if s <= o[0] and o[1] <= e])):
                 W = [w for w in heard[track] if s <= w[0] and w[1] <= e]; out_of_it = [(a - .08, z + .08) for a, z in asides(W)] if track == 'mic' else []
@@ -120,18 +128,13 @@ def timeline(E, voice, heard, people):
                 for a, z, who in L:
                     line = correct([w[:3] for w in W if a - .01 <= w[0] < z], fix)
                     B.cards += [NS(start=c[0] - s, until=c[1] - s, who=who, words=c[2]) for c in cards(line)] if line else []
-            t = e - s
         else:
             for line in b.get('say', []):                        # "me 816.5-818.0 Just three of them|camping a bridge" or "vo 3 This is|..."
                 who, when, *text = line.split(' ', 2); text = text[0] if text else None
                 if who == 'vo': l = voice[int(when) - 1]; s, e, W, track, who = l['start'], l['end'], l['words'], l['file'], person(l.get('who', 'me'), people); W = find(W, s, e, text)
                 else: who = person(who, people); track = 'mic' if who == 'me' else 'comms'; s, _, e = when.partition('-'); W = find(heard[track], float(s), float(e) if e else None, text); s, e = (float(s), float(e)) if e else (W[0][0] - .08, W[-1][1] + .1)
                 B.talk.append((t, track, s, e, W)); B.cards += [NS(start=t + max(s, c[0]) - s, until=t + min(e, c[1]) - s, who=who, words=c[2]) for c in cards(W, text)]; t += e - s + .06
-            total, used, B.cuts = frames(t + b.get('after', 0)), 0, []
-            for i, c in enumerate(b['cuts']):                    # [second, how long or null for the rest, crop from the left], or [folder of frames, ...]
-                src, length, x = (c + [None, None])[:3]; k = min(total - used, frames(length)) if length else total - used
-                if k > 0: B.cuts.append((src if isinstance(src, str) else E['recording'], 0 if isinstance(src, str) else src, k, x)); used += k
-            t = used / FPS
+            B.cuts = pictures(b['cuts'], frames(t + b.get('after', 0)), E)
         B.frames = sum(c[2] for c in B.cuts); B.cards.sort(key=lambda c: c.start); out.append(B); at += B.frames / FPS
         for lane in (True, False):                               # one card at a time for me, and one for everybody else
             L = [c for c in B.cards if (c.who == 'me') == lane]
@@ -146,6 +149,10 @@ def chapters(T):
     ends = [c[0] for c in C[1:]] + [T[-1].at + T[-1].frames / FPS]
     if C[0][0] > 0 or len(C) < 3 or any(z - a[0] < 10 for a, z in zip(C, ends)): raise SystemExit('Chapters: the first on the first beat, three or more, 10 seconds or longer each')
     return '\n'.join(f'{int(t // 60)}:{int(t % 60):02d} {n}' for t, n in C)
+
+def light(gamma):
+    """How a picture of the recording is brightened. A dark one gets its noise taken out first, or that is what you would see"""
+    return f'hqdn3d=2:1:6:6,eq=gamma={gamma}:saturation=1.1' if gamma else 'eq=gamma=1.06'
 
 @lru_cache(None)
 def size(f): return tuple(map(int, subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', f], capture_output=True, text=True, check=True).stdout.strip().split(',')[:2]))
@@ -167,7 +174,7 @@ def render(B, E, shape, people, parts, loud):
     """One beat: pictures, label and subtitles, no sound. Kept under a name made from everything that is in it"""
     code = [Path(__file__).read_bytes(), Path(subs.__file__).read_bytes()]; colours = {c.who: people.get(c.who, {}).get('colour') for c in B.cards}; order = list(people)
     stamp = [os.path.getmtime(f'{c[0]}/{sorted(os.listdir(c[0]))[0]}') if os.path.isdir(c[0]) else 0 for c in B.cuts]
-    key = repr((B.cuts, [vars(c) for c in B.cards], B.label, B.follow, B.ui, [E['_ui'][u] for u in B.ui], [hidden(E.get('blur'), c[1], c[1] + c[2] / FPS) for c in B.cuts if c[0] == E['recording']], E.get('end'), E.get('shape'), sorted(loud), colours, order, stamp)).encode(); out = parts / (hashlib.md5(b''.join(code) + key).hexdigest()[:16] + '.mp4')
+    key = repr((B.cuts, [vars(c) for c in B.cards], B.label, B.follow, B.ui, [E['_ui'][u] for u in B.ui], [hidden(E.get('blur'), c[1], c[1] + c[2] / FPS) for c in B.cuts if c[0] == E['recording']], E.get('end'), E.get('shape'), sorted(loud), colours, order, stamp, B.bright)).encode(); out = parts / (hashlib.md5(b''.join(code) + key).hexdigest()[:16] + '.mp4')
     if out.exists(): return out, False
     cmd, graph, tags = ['ffmpeg', '-v', 'error', '-y'], '', []
     for i, (src, start, n, x) in enumerate(B.cuts):
@@ -175,7 +182,7 @@ def render(B, E, shape, people, parts, loud):
         elif os.path.isdir(src): cmd += ['-framerate', str(FPS), '-i', f'{src}/%04d.jpg']; vf = f'scale={shape.w}:{shape.h}:out_range=tv:out_color_matrix=bt709,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,eq=contrast=1.08:saturation=1.2'          # JPEGs have other colours than the recording
         else:
             cmd += ['-ss', str(start), '-t', str(n / FPS + .3), '-i', src]; w, h = size(src); cw = min(w, round(h * shape.w / shape.h / 2) * 2); x = (w - cw) // 2 if x is None else min(x, w - cw)
-            vf = f'crop={cw}:{h}:{x}:0,scale={shape.w}:{shape.h}:flags=lanczos,eq=gamma=1.06'
+            vf = f'crop={cw}:{h}:{x}:0,scale={shape.w}:{shape.h}:flags=lanczos,{light(B.bright)}'
             vf = pieces([E['_ui'][u] for u in B.ui], shape, i, vf)
             for z, b in enumerate(hidden(E.get('blur'), start, start + n / FPS)):            # a name that must not be seen: {"from": s, "until": s, "box": [x, y, w, h]} on the recording
                 X, Y, BW, BH = b['box']; vf = f"split[p{i}{z}][q{i}{z}];[q{i}{z}]crop={BW}:{BH}:{X}:{Y},gblur=sigma=16[r{i}{z}];[p{i}{z}][r{i}{z}]overlay={X}:{Y}:enable='between(t,{b['from'] - start:.3f},{b['until'] - start:.3f})'," + vf
@@ -243,12 +250,12 @@ if __name__ == '__main__':
         if p := os.environ.get('RENDER_PROGRESS'): Path(p).write_text(f'{i} {len(T)} beats')
         g, made = render(b, E, shape, people, parts, loud); files.append(g)
         if made and time.time() - t0 > TURN and i + 1 < len(T): print(f'{len(T) - i - 1} beats left: run it again'); sys.exit()
-    V, M = mix.mix(T, E, work); mix.finish(files, V, M, f.parent / 'video.mp4', parts)
+    V, M = mix.mix(T, E, work); mix.finish(files, V, M, f.parent / 'video.mp4', parts, E.get('lufs', mix.TARGET))
     if (c := mix.clarity(T, V, M)) is not None: print(f'the voices are at least {c:.0f} dB above the rest, nine tenths of the time')
     for x in parts.glob('*.mp4'):
         if x not in files: x.unlink()                            # beats that are no longer in the video
     if c := E.get('cover'):
-        w, h = size(E['recording']); cw = round(h * 1080 / 1920); run('ffmpeg', '-nostdin', '-v', 'error', '-y', '-ss', c['at'], '-i', E['recording'], '-frames:v', 1, '-vf', f'crop={cw}:{h}:{c["x"]}:0,scale=1080:1920:flags=lanczos,eq=gamma=1.06', parts / 'cover.png')
+        w, h = size(E['recording']); cw = round(h * 1080 / 1920); run('ffmpeg', '-nostdin', '-v', 'error', '-y', '-ss', c['at'], '-i', E['recording'], '-frames:v', 1, '-vf', f'crop={cw}:{h}:{c["x"]}:0,scale=1080:1920:flags=lanczos,{light(c.get("bright", E.get("bright")))}', parts / 'cover.png')
         subs.cover(Image.open(parts / 'cover.png'), c['words']).save(f.parent / 'cover.png')
     if C: (f.parent / 'chapters.txt').write_text(C, encoding='utf-8')
     print(f'made video.mp4 in {time.time() - t0:.0f} s')

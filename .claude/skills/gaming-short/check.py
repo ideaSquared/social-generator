@@ -64,7 +64,7 @@ if __name__ == '__main__':
         a, b = x.submit(subtitles, video, T, shape, people, loud), x.submit(heard, video, T, parts)
         r = run('ffmpeg', '-nostdin', '-hide_banner', '-i', video, '-af', 'ebur128=peak=true', '-vn', '-f', 'null', '-', capture_output=True, text=True).stderr; lufs, peak = float(re.findall(r'I: +([-\d.]+) LUFS', r)[-1]), float(re.findall(r'Peak: +([-\d.]+)', r)[-1])
         bad = a.result() + b.result()
-    wrong, listen = mix.judge(T, r, lufs, peak); bad += wrong
+    wrong, listen = mix.judge(T, r, lufs, peak, E.get('lufs', mix.TARGET)); bad += wrong
     at = [round((b.at + (k + .5) * b.frames / 60 / len(b.cuts)) * 60) for b in T for k in range(len(b.cuts))]; at = at[::-(-len(at) // 60)]; w, h = (180, 320) if shape.h > shape.w else (320, 180); per = 1800 // w
     with ThreadPoolExecutor(6) as x: ims = list(x.map(lambda i: frame(video, i, w, h), at))
     sheet = Image.new('RGB', (w * per, h * -(-len(ims) // per))); [sheet.paste(im, (i % per * w, i // per * h)) for i, im in enumerate(ims)]; sheet.save(f.parent / 'look.jpg', quality=88)
