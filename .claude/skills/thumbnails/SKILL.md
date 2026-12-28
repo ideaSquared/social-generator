@@ -1,6 +1,6 @@
 ---
 name: thumbnails
-description: Make YouTube thumbnails that earn the click - usually three different ideas for YouTube's A/B test (Test & compare) - from a 3D scene of the game's own models, or real footage. Covers Muck In devlogs, and ParagonJenko's videos. Use whenever someone asks for a thumbnail, a cover for a YouTube video, "something more eye catching", or options to test, says a thumbnail is weak or boring, asks for better lettering or typography on one, or for more clicks, or when a long video such as the weekly devlog is about to be uploaded without good ones.
+description: Make YouTube thumbnails that earn the click - usually three different ideas for YouTube's A/B test (Test & compare) - from a 3D scene of the game's own models, or real footage. Covers Muck In devlogs, and ParagonJenko's videos, personal and talking ones included. Use whenever someone asks for a thumbnail, a cover for a YouTube video or for a Short cut from a talking video, "something more eye catching", or options to test, says a thumbnail is weak or boring, asks for better lettering or typography on one, or for more clicks, or when a long video such as the weekly devlog is about to be uploaded without good ones.
 ---
 
 # Thumbnails
