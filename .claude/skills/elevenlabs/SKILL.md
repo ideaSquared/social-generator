@@ -54,7 +54,7 @@ If the tools are not there, give Alex the script to paste into the website, and 
 
 ## Fit it to the video
 
-1. Hear it: `.venv/Scripts/python.exe .claude/skills/voiceover/hear.py <folder>/voice/take-1.mp3` gives the words and times (it writes Bert as "Burt"). A tag read out loud, or a noise, means another take.
+1. Hear it, through the render queue and with all the takes in one call, because it loads two speech models on the graphics card: `.venv/Scripts/python.exe .claude/skills/voiceover/hear.py <folder>/voice/take-1.mp3` gives the words and times (it writes Bert as "Burt"). A tag read out loud, or a noise, means another take.
 2. Find the gaps: `ffmpeg -i take-1.mp3 -af silencedetect=noise=-38dB:d=0.25 -f null -`. Cut in the gaps, never inside a word.
 3. Put each line on its shot. The sound, text and rendering are in `parody.py` beside this file: a video's `build.py` is only its cuts, lines, text and music, and it prints any overlap. Copy `out/archive/sent/parodies-1/made/hens-on-strike/build.py`.
    Music: a real track that fits the genre, with `v.track(...)` in `parody.py`, from a strong part of it, and our own hits on top (Alex, 25 Dec 2026: "sounds GREAT"). It stops dead,

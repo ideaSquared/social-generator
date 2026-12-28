@@ -55,7 +55,7 @@ python .claude/skills/thumbnails/preview.py thumbs/out thumbs/tiny-change.png th
 
 `muckin.py` has the parts: `bring` (any model of the game), `farmer` (posed by `pose-characters`), `block` and `void` (land that stops), `plant`, `trees`, `letters`, `card`, `shape`, `sky`, `daylight`, `shoot`.
 It needs the game repo on the owner's PC, which is read only. `kit.py` has what both looks share: materials, lights, 3D titles, rendering. **Game files and renders are never committed: this repo is public.**
-Stills do not need the render queue. Drafts first, and `final` only when the owner has seen them.
+Stills go through the render queue as well, several in one job (Alex, 28 Dec 2026). Drafts first, and `final` only when the owner has seen them.
 
 **Real footage** (`thumbs.py`, flat, 1280 x 720) is for when the picture has to be the real bug: copy it, change `THUMBS`, and put frames in `thumbs/frames/`.
 `ffmpeg -ss <seconds> -i <film> -frames:v 1 thumbs/frames/<name>.png`, from the full takes, not the finished video (it has captions on it). `ground.py` joins two frames so that one crumbles into the other.
