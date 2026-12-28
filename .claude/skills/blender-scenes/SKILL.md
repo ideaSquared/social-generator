@@ -43,6 +43,7 @@ If that is more than about 3 minutes a turn, queue fewer frames a turn. If it is
 | Fur | `play = fur(at, r, m, seconds, mouth, puffs)`, then `play(t)`. Real hair physics (Hair Dynamics, Blender 5.2 and later), about 20 s to work out per shot. It hangs still and moves only for a cause: `puffs=[(when, strength, seconds)]`, .1 a whisper, .3 a strong breath, put on the words. No puff in a shot where nobody speaks into it: Alex noticed at once. Never sway fur, cloth or hair with a sine wave: it looks like jelly |
 | Faces | `sad`, `shocked`, `smug`, `suspicious`, `bliss` (eyes shut), 0 to 1. They can grow: `face(sad=ease(t, 1.6, 1.8))`. People only. Beards hide the mouth, so let the brows and the head do it |
 | An explosion, a burning wreck | `fire.py`: worked out once with Blender's gas simulation, then `Fire(folder, at, start)` and `show(t)` in every frame. Sounds for it: `effects.py` in the `gaming-short` skill |
+| Sweat | `sweat.py`: `drip = sweat(actor, beads, runs)` after posing them, then `drip(t)` in every frame. See "Liquids" |
 | An audience | `crowd([...])`, backs to the camera, low in the picture |
 | Light | `light("press")`, `"photo"`, `"advert"`, `"night"`; `lamp()` for one more; `bursts()` for press cameras |
 | The camera | `Shot(length, box)`: say what must be in the picture and it is fitted above the captions |
@@ -75,6 +76,15 @@ Two farmers sat with their legs in the sofa, and Alex saw it at once (25 Dec 202
 - Getting up: `home = who.sit(seat, 1 - up)` bends only the legs. Move `root` yourself, from `home` to where they stand.
 - They sit higher than you expect: check the `Shot` box, and what hangs on the wall behind their heads.
 - INSIDE cannot judge cloth, pictures, or two actors in each other. Look at the still for those. For realistic people (`people.py`), THROUGH does see them in each other.
+
+## Liquids
+
+White balls stuck on a forehead for sweat looked terrible, and Alex saw it at once (28 Dec 2026).
+
+- What pours, splashes or pools gets Blender's liquid simulation.
+- Drops as small as sweat or tears do not: surface tension holds them, which the simulation does not do well. `sweat.py` builds clear beads that sit on the skin, swell, run down in fits and starts and leave a thin wet trail.
+- Clear water disappears on a phone. It needs a sharp light at the top left and a bright lower edge; `water()` has both.
+- Look at a full-size still before filming, and at one with the head turned.
 
 ## Making it funny
 

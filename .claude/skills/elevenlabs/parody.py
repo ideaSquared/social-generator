@@ -7,7 +7,7 @@
 
 CUTS  (clip, from, to, how loud its own sound is, ffmpeg filter or ''). A clip is a path without -tall.mp4: from Builds/promo in the game repo, or out/ here.
 LINES (from, to in voice/take-N.mp3, when it is said, words). It prints OVERLAPS.
-TEXT  (start, end, style, small line, big line). What comes after a | is not shown yet, but has its place already. Never a full stop: taken out here.
+TEXT  (start, end, style, small line, big line). What comes after a | is not shown yet, but has its place already: the same caption follows without the |, from when the word is said. Never a full stop: taken out here.
 Styles: ad, farm, whisper, news, live, profile (a card from a dating app: small is the name). Needs numpy, scipy, Pillow, ffmpeg."""
 import subprocess, sys, wave
 from pathlib import Path
@@ -18,6 +18,7 @@ from scipy.signal import butter, sosfilt
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'voice.py').is_file())
 sys.path.insert(0, str(ROOT))
 from voiceover import no_stops  # noqa: E402
+from pauses import never_shown  # noqa: E402
 FONTS, GAME, SR = ROOT / 'fonts', Path('B:/GameDev/game-muck-in'), 48000
 SND, PROMO = GAME / 'Assets/MuckIn/Audio', GAME / 'Builds/promo'
 rng = np.random.default_rng(7)
@@ -116,6 +117,7 @@ class Video:
     def clip(self, name, kind): return (ROOT if name.startswith('out/') else PROMO) / f'{name}-{kind}.mp4'
 
     def make(self, cuts, lines, text, cover):
+        lost = never_shown(text); assert not lost, f'the rest of these captions never comes, add each one again without the |: {lost}'
         total = sum(b - a for _, a, b, *_ in cuts); assert abs(total - self.length) < .01, f'the cuts are {total} s, the video {self.length}'
         score = np.tanh(self.score * .9); score[:, int(self.farm * SR):] = 0; at = 0
         for name, a, b, gain, _ in cuts:
