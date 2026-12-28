@@ -43,6 +43,9 @@ The `.venv` of the `voiceover` skill, and `uv pip install --python .venv sherpa-
    `out/4-voiceover-needed/<n>-<game>/`, about 100 words.
 6. **Pictures.** `footage.py sheet <recording> <out.jpg> 2465-2480 5612@715 ...` shows frames with their second, a ruler for the crop, and the crop you ask for. One sheet, not many.
 7. **Write `out/1-review/<game>/edit.json`** (below). For a long video, write out the `lines` of each `play` beat and run `align.py <edit.json>` (and `follow.py` if it has `tags`). Then `build.py <edit.json> --plan`, and read the subtitles against the transcript.
+   **A good line said in bits** (long gaps, a false start, "um" in the middle) is mended, not dropped, and not left slow: everybody has a sound track of their own, so a pause can go without cutting the game or a friend.
+   `tighten.py <work> <edit folder>/<name> "2260.2-2266.3" "the words"` cuts every pause to about a tenth of a second. Leave out a false start by giving the good parts, joined with ` + `. Put `<name>` in `voice` and use it as `vo`, over
+   pictures where nobody's lips or actions have to match. Only pauses and false starts go: never join words from different sentences into something that was not said. Then listen, and tell the owner which line was joined.
 8. **Build** through the queue, `-m 3`. If it ends with "run it again", there is more to do: run it again. Only beats that changed are rendered.
 9. **Check**: `check.py <edit.json>`, through the queue. It prints OK or WRONG, and notes: too long, silence, somebody who has not said yes. Act on the notes or say why not.
    It hears every bleep on its own, and a line that was missed gets a second listen, so what is left is worth looking at. "The bleep does not cover the whole word": give that word a later end in `lines.json`, or in the edit.
@@ -64,7 +67,7 @@ See `example.json`. Seconds are seconds of the recording.
 | `voice` | Folders with `voice.wav` and `voice.json`, in order. Their lines are numbered on from 1. A line in `voice.json` with `"who": "Sam"` is a friend's voice message, in their colour |
 | `beats` | The video, in order |
 | `music`, `sfx` | `music`: `file`, the `beat` it starts on, `after` that many seconds. `sfx`: the folder of sound effects, beside the edit (`"sfx"`) or a full path. CC0 only, or from `effects.py <folder>`: a crash, a blast and a fire. Ask the owner to listen to those |
-| `loud` | Words to make bigger. Swears always are |
+| `loud` | Words to make bigger. Swears always are. Use it for the word the speaker leans on ("I feel an URGE") |
 | `fix` | Words the transcript gets wrong: `{"what was heard": "what was said"}`, or `""` to leave it out. For `play`; a beat can have its own |
 | `blur` | `from`, `until`, `box`: [x, y, width, height] on the recording, or a name from the game's file. What the game always blurs needs no entry |
 | `on` | The game: `rob-run` for `games/rob-run.json`. See "Each game" |
