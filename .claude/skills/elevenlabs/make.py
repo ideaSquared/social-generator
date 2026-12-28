@@ -30,7 +30,7 @@ r = queued(f'{title}, build the video', .8, sys.executable, f'{at}/build.py', la
 if r.returncode: stop('THE BUILD WENT WRONG', r)
 wrong = ['words overlap'] if 'OVERLAPS' in r.stdout else []
 with ThreadPoolExecutor(4) as pool:
-    said = pool.submit(sh, ROOT / '.venv/Scripts/python.exe', SKILLS / 'voiceover/hear.py', video); flash = pool.submit(sh, sys.executable, SKILLS / 'blender-scenes/flashes.py', video)
+    said = pool.submit(queued, f'{title}, check the words', .5, ROOT / '.venv/Scripts/python.exe', SKILLS / 'voiceover/hear.py', video); flash = pool.submit(queued, f'{title}, count the flashes', .5, sys.executable, SKILLS / 'blender-scenes/flashes.py', video, lane=['--cpu'])
     loud = pool.submit(sh, 'ffmpeg', '-hide_banner', '-i', video, '-af', 'ebur128=framelog=quiet', '-f', 'null', '-'); info = pool.submit(sh, 'ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width,height,avg_frame_rate,duration', '-of', 'csv=p=0', video)
     pool.submit(sh, 'ffmpeg', '-v', 'error', '-y', '-i', video, '-vf', 'fps=2,scale=200:-1,tile=11x5', '-frames:v', 1, here / 'sheet.jpg')
 level = float(loud.result().stderr.split('I:')[-1].split('LUFS')[0])
