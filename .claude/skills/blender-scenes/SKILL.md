@@ -17,6 +17,7 @@ Here too, **whatever moves faces the way it moves**, and starts the shot already
 3. Copy `example.py` to `out/1-review/<name>/set.py`. Write `SHOTS` and `build`.
 4. **Stills**, at the times that matter (before, during and after each move):
    `sh .claude/skills/blender-scenes/film.sh out/1-review/<name>/set.py two,reg 0,1.3,1.6`
+   Stills go through the render queue as well, several shots in one job: nothing that takes up room on the PC runs outside it (Alex, 28 Dec 2026).
    It prints where each actor is in the picture and shouts about a cut-off head, feet in the floor, and **INSIDE**: a part of somebody that is in the furniture. Fix every INSIDE that is not meant (standing in mud is).
    **UNDER** means that a hand or forearm is under something worn, such as a vest: move the arm further out or forward.
    With `check` after the times it only checks: a few seconds a shot, no pictures. Then open the stills **full size** and look. Numbers do not see an ugly pose.
