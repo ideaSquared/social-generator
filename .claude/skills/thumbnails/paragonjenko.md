@@ -1,6 +1,6 @@
 # ParagonJenko thumbnails
 
-The owner's own channel. One look for every video: **the owner's real face, large on the left, and big glowing words on the right**. A video about a game has a character from it above the words. Personal videos and vlogs have none, and no finished example yet, so show a draft early.
+The owner's own channel. One look for every video: **the owner's real face, large on the left, and big glowing words on the right**. A video about a game has a character from it above the words. Personal videos and vlogs have none: see "Personal and talking videos".
 
 What is private is in `media/ParagonJenko/thumbnails/`, which Git ignores, on the owner's PC only: `faces/` (cut-outs from the owner's own videos), `fonts/`, `looks.json` (font and colours per kind of video), `avatar.jpg`, and a folder per game with its own guide and examples. **Read that game's `README.md` first.** Never copy any of it into a tracked file, a commit or a pull request.
 
@@ -26,6 +26,16 @@ For a video made with `gaming-long`. No face, unless the owner has a recent phot
 - Show faces. Somebody crawling, seen from behind, was thrown out: their backside was the middle of the picture. So was one with blood on it.
 - Crop out names, the map and the chat. Upscaling to twice the size still looks good.
 - Three people close up, not ten far away.
+
+## Personal and talking videos
+
+For a video made with `talking-video`, and the Shorts cut from it. The first covers were frames of the video with words on them. The owner called them "fairly mid": a face in front of a beige wall, all much alike.
+
+1. Take the face from this video's own recording, never from `faces/`. Go through the frames for a real expression (lost, laughing, wincing), not a mouth half open in a word.
+2. Cut the owner out of the room and put one bright, plain colour behind. A background remover is on the owner's PC: `B:/AI_models/birefnet`.
+3. Long video: three different reasons to click, 1920 x 1080. The first set was then and now, the owner beside a funny animal, and one big number.
+4. Shorts: one cover each, 1080 x 1920, about that Short's one story. A chart, an animal or an object can be the star instead of the face.
+5. Look at them all on one sheet, and the long ones at 168 x 94 too. Then open each at full size: no cut edge showing, no words over the face or touching the side.
 
 ## Rules
 

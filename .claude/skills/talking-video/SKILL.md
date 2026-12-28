@@ -36,7 +36,8 @@ Every video, not only explainers. A script is not ready to film, and a video is 
 4. **Framing**: wide. Alex does not want to be close up, and does not mind the room behind. Two sizes, changed at a cut, hide the cuts.
 5. **Cards and clips** (`shotlist.py`): each starts on the word that it is about. Real footage beats a photo, a photo beats a drawn card.
 6. **Sound**: cut the microphone like the picture, take out rumble, set the level. Nothing else. Music about 20 dB under the voice, and none under anything painful.
-7. **Check** (below), then hand over with times and ask for notes with times.
+7. **Covers**: load the `thumbnails` skill before making any, and follow "Personal and talking videos" in its `paragonjenko.md`. Three for the long video, one for each Short cut from it. A frame of the video with words on it is not a cover.
+8. **Check** (below), then hand over with times and ask for notes with times.
 
 ## Settled choices
 
@@ -84,5 +85,5 @@ Leave out `--dry-run` to render. It goes through the render queue by itself.
 
 ## Check before handing over
 
-Every sourced fact has its line on screen and its link in `post.txt`. Length and number of frames; no black or frozen stretches; no place in the file's tags; a frame every 5 seconds, looked at; `hear.py` on the final sound against the subtitles; loudness and peak.
+Every sourced fact has its line on screen and its link in `post.txt`. The covers were made with the `thumbnails` skill, and looked at small. Length and number of frames; no black or frozen stretches; no place in the file's tags; a frame every 5 seconds, looked at; `hear.py` on the final sound against the subtitles; loudness and peak.
 Say what you could not check: you have not heard it, or watched it play.
