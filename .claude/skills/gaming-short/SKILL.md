@@ -67,6 +67,8 @@ See `example.json`. Seconds are seconds of the recording.
 | `voice` | Folders with `voice.wav` and `voice.json`, in order. Their lines are numbered on from 1. A line in `voice.json` with `"who": "Sam"` is a friend's voice message, in their colour |
 | `beats` | The video, in order |
 | `music`, `sfx` | `music`: `file`, the `beat` it starts on, `after` that many seconds. `sfx`: the folder of sound effects, beside the edit (`"sfx"`) or a full path. CC0 only, or from `effects.py <folder>`: a crash, a blast and a fire. Ask the owner to listen to those |
+| `lufs` | How loud the voices are. Leave it out for -14; -18 for a video where people shout nearly all the time (see "Sound") |
+| `bright` | For a dark recording: how much brighter, 1.2 to 2.2. For the whole video, or in one beat or the `cover`. Over about 1.8 the blackest parts turn blocky: look |
 | `loud` | Words to make bigger. Swears always are. Use it for the word the speaker leans on ("I feel an URGE") |
 | `fix` | Words the transcript gets wrong: `{"what was heard": "what was said"}`, or `""` to leave it out. For `play`; a beat can have its own |
 | `blur` | `from`, `until`, `box`: [x, y, width, height] on the recording, or a name from the game's file. What the game always blurs needs no entry |
@@ -79,7 +81,7 @@ A beat has either `say` and `cuts`, or `play`:
 - `say`: `"me 816 Just three of them|camping a bridge"`, `"<name> 2475 ..."` or `"vo 3"`. The second only has to be near: the words are looked up. `|` starts a new subtitle.
   To set the ends yourself, or to correct a word that was heard wrong: `"me 816.5-818.0 ..."`. `"vo 3"` without words splits at pauses.
 - `cuts`: `[second, how long, crop from the left]`. `null` for how long means the rest of the beat; without a crop it is the middle. `["<folder>"]` plays 0000.jpg, 0001.jpg and so on; `["end"]` is the end card.
-- `play`: `[from, until, crop]`, as it happened, with everybody's voices and subtitles. 90 seconds at most.
+- `play`: `[from, until, crop]`, as it happened, with everybody's voices and subtitles. 90 seconds at most. With `cuts` as well, those are the pictures and the voices carry on: a 3D scene over a live line. The game is silent under a folder of frames, so give it `sfx`.
 - `only`: with `play`, who is in this conversation: `["me", "Sam", "?"]` (`?` is every line nobody is named for, `[]` is nobody). Everybody else is silent and has no subtitles. Two people on Discord
   who talk at the same moment stay or go together.
 - `ui`: parts of the game's screen to put above the subtitles in a Short, by their name in the game's file: `["health", "map"]`. Only when the joke or the point needs it: the health bar for "I hit all my
@@ -100,9 +102,12 @@ The owner's voice has to be clear: that comes before everything else in the mix.
 - **The voices are set to -14 LUFS, not the whole video.** An average over everything goes wrong with a quiet stretch in it: the talking and the effects were turned up to make up for it, and the owner
   heard that as too loud. So a video with a long quiet part measures under -14 as a whole, and that is right.
 - While somebody talks, music is at least 20 dB under the voice, the game 15 and effects 12. While the owner talks, friends are turned down 4 dB. When nobody talks nothing is louder than the voice.
+- **Voices are levelled gently, phrase by phrase** (`even`): a shout stays up to 2 dB over normal talking, a calm line up to 3 dB under. One volume for a whole beat left lines 11 dB apart; every phrase the same
+  sounded far too loud, though it measured -14 like the rest. The owner laughing without words is 8 dB under friends who talk.
+- **When people shout nearly all the time, -14 is too loud**: nothing in it is quiet. The owner preferred -18 for three HellDivers Shorts (28 Dec 2026): `"lufs": -18` in the edit.
 - Voices lose the rumble under 80 Hz, and their soft words come up a little. Nothing is done to the high end.
 - The `db` of music is how loud it is when nobody talks; leave it out for the usual. The `dB` of an effect is how loud it would be, before it is turned down for the words. Put a loud one beside a word, not on it.
-- `build.py` prints how far the voices are above the rest: under about 10 dB, move an effect or turn `game` down. `check.py` says WRONG when the talking is not at -14, and notes every second without talking that is louder than it.
+- `build.py` prints how far the voices are above the rest: under about 10 dB, move an effect or turn `game` down. `check.py` says WRONG when the talking is not at -14 (or at the edit's `lufs`), and notes every second without talking that is louder than it.
 - The platforms publish no number for creators. -14 is what is generally advised and measured. YouTube turns louder videos down and does not turn quiet ones up. Listen once on a phone speaker: that is where most people hear it.
 
 ## Each game

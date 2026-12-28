@@ -21,6 +21,7 @@ PEOPLE = {'me': dict(name='Me', also=None, colour='yellow', prints=[]), 'P1': di
           'P2': dict(name=None, also=None, colour='blue', prints=[[0, 1]], mixed=True)}
 def words(text, start=10, each=.3): return [[start + i * each, start + i * each + .25, w] for i, w in enumerate(text.split())]
 def said(cards): return [' '.join(w for _, w in c[2]) for c in cards]
+def said_by(b): return [(c.who, c.start, c.until, c.words) for c in b.cards]
 
 class Tighten(unittest.TestCase):
     def test_long_pauses_go_and_every_word_stays(self):
@@ -45,11 +46,23 @@ class Sound(unittest.TestCase):
         a = mix.clear(np.concatenate([self.tone(1, -15), self.tone(1, -27)])); e = mix.loud(a, .1); self.assertTrue(5 < e[50] - e[150] < 8, e[50] - e[150])
         self.assertLess(mix.loud(mix.clear(self.tone(1, -20, 40) + self.tone(1, -20)))[50], -19); self.assertEqual(len(mix.clear(np.zeros((0, 2), np.float32))), 0)
 
+    def test_a_shout_stays_a_little_louder_than_a_mumble(self):
+        q = np.zeros((mix.SR // 2, 2), np.float32); a = np.concatenate([self.tone(1, -12), q, self.tone(1, -25), self.tone(1, -20)])
+        e = mix.loud(mix.even(a, [(0, 1, 'Titans!'), (1.5, 2.5, 'dead.'), (2.5, 3.5, 'again')]), .1)
+        for i, over in ((50, 2), (200, -3), (300, -1)): self.assertAlmostEqual(e[i], mix.VOICE + over, delta=.7)
+        far = mix.loud(mix.even(self.tone(2, -45), [(0, 2, 'far')]), .1); self.assertAlmostEqual(far[100], -36, delta=.5)               # not without end: it would only bring up the noise
+        b = mix.even(np.concatenate([self.tone(1, -20), q, self.tone(1, -20, 4000)]), [(0, 1, 'low.'), (1.5, 2.5, 'shrill')]); e = mix.loud(b, .1); self.assertAlmostEqual(e[50] - e[200], 2, delta=.7)
+        n = self.tone(1, -45); self.assertIs(mix.even(n, []), n)
+
+    def test_a_sound_is_cut_where_it_is_quiet(self):
+        a = np.concatenate([self.tone(1, -20), self.tone(.1, -60), self.tone(1, -20)]); self.assertAlmostEqual(mix.gap(a, .8, 1.3), 1.05, delta=.03)
+
     def test_when_somebody_talks(self):
         E = dict(recording='r', beats=[dict(say=['me 10 one two'], cuts=[[1]], after=3), dict(say=['Sam 20 hello mate'], cuts=[[1]])]); T = build.timeline(E, [], dict(mic=words('one two'), comms=words('hello mate', 20), who=[]), PEOPLE)
-        self.assertEqual(len(mix.talking(T)), 2); self.assertEqual(len(mix.talking(T, 5)), 1); self.assertEqual(len(mix.talking(T, only='me')), 1)
+        self.assertEqual(len(mix.talking(T)), 2); self.assertEqual(len(mix.talking(T, 5)), 1); self.assertEqual(len(mix.talking(T, only='me')), 1); self.assertGreater(mix.talking(T, only='friends')[0][0], mix.talking(T, only='me')[0][1])
         def report(talk, rest): return '\n'.join(f't: {i / 10:.1f}  TARGET:-23 LUFS  M: {talk if i < 9 or i > 36 else rest}  S:-20' for i in range(1, 44))
         self.assertEqual(mix.judge(T, report(-14, -20), -15.5, -2), ([], [])); self.assertIn('talking is at', mix.judge(T, report(-9, -20), -14, -2)[0][0])
+        self.assertEqual(mix.judge(T, report(-18, -24), -18.2, -6, -18), ([], [])); self.assertTrue(mix.judge(T, report(-14, -20), -14, -2, -18)[0])                  # an edit with its own `lufs`
         self.assertIn('louder than the talking', mix.judge(T, report(-14, -9), -14, -2)[1][0]); self.assertIn('peak', mix.judge(T, report(-14, -20), -14, 0)[0][0])
 
 class Swearing(unittest.TestCase):
@@ -104,11 +117,19 @@ class Timeline(unittest.TestCase):
         self.assertEqual([c[2] for c in b.cuts], [30, b.frames - 30]); self.assertEqual([c.who for c in b.cards], ['me', 'P1'])
         self.assertAlmostEqual(b.cards[0].start, .5); self.assertAlmostEqual(b.cards[1].start, .5 + .6 + .06, places=2)
 
+    def test_a_dark_beat_can_be_brighter_than_the_rest(self):
+        heard = dict(mic=[], comms=[], who=[]); E = dict(recording='r', bright=1.4, beats=[{'play': [1, 2]}, {'play': [3, 4], 'bright': 2}])
+        self.assertEqual([b.bright for b in build.timeline(E, [], heard, PEOPLE)], [1.4, 2]); self.assertIn('gamma=2:', build.light(2)); self.assertEqual(build.light(None), 'eq=gamma=1.06')
+
     def test_live_stretch_has_everybody(self):
         E = dict(recording='r.mkv', fix={'mate': 'mates'}, beats=[dict(play=[99, 104])]); b = build.timeline(E, [], self.heard, PEOPLE)[0]
         self.assertEqual({c.who for c in b.cards}, {'me', 'P1'}); self.assertEqual(b.cards[-1].words[-1][1], 'mates'); self.assertEqual(b.frames, 300)
         E['beats'][0]['fix'] = {'mate': ''}; b = build.timeline(E, [], self.heard, PEOPLE)[0]; self.assertFalse({'mate', 'mates', ''} & {w for c in b.cards for _, w in c.words})       # a beat's own fix wins, "" leaves the word out
         with self.assertRaises(SystemExit): build.timeline(dict(recording='r', beats=[dict(play=[0, 200])]), [], self.heard, PEOPLE)
+
+    def test_a_live_stretch_can_show_something_else(self):
+        E = dict(recording='r.mkv', beats=[dict(play=[99, 104, 50], cuts=[[99, 2, 50], ['scene']])]); b = build.timeline(E, [], self.heard, PEOPLE)[0]; plain = build.timeline(dict(recording='r.mkv', beats=[dict(play=[99, 104, 50])]), [], self.heard, PEOPLE)[0]
+        self.assertEqual(b.cuts, [('r.mkv', 99, 120, 50), ('scene', 0, 180, None)]); self.assertEqual(plain.cuts, [('r.mkv', 99, 300, 50)]); self.assertEqual((said_by(b), b.talk), (said_by(plain), plain.talk))
 
     def test_only_the_people_in_the_conversation(self):
         L = [(1, 2, 'A'), (2.1, 3, 'B'), (5, 6, 'A')]; self.assertEqual([(round(a, 2), round(z, 2)) for a, z in build.others(L, {'A'}, 0, 8)], [(0, .88), (2.1, 4.88), (6.2, 8)])
