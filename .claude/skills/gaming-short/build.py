@@ -1,16 +1,15 @@
 """build.py <edit.json> [--plan]: makes video.mp4, cover.png and, for a long video, chapters.txt beside the edit. SKILL.md explains edit.json.
 Each beat is rendered on its own and kept, so a change only renders the beats it touches. A turn stops after about 2.5 minutes with
 "run it again", so that nobody waits long in the render queue. --plan prints the subtitles and renders nothing."""
-import glob, hashlib, os, re, subprocess, sys, time
+import hashlib, os, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace as NS
 import numpy as np
 from PIL import Image
-import subs
-from censor import bleep, spans, swears
-from common import SR, asides, bare, cast, game, load, person, run, sound
+import mix, subs
+from common import asides, bare, cast, game, load, person, run
 from lines import line
 
 FPS, TURN, LONGEST = 60, 150, 90
@@ -204,43 +203,6 @@ def render(B, E, shape, people, parts, loud):
     for f in tags: f.unlink()
     os.replace(tmp, out); return out, True
 
-def level(a, db):
-    """Speech at the same loudness, whoever talks: measured on its loud parts"""
-    e = np.sqrt((a[:len(a) // 2400 * 2400].reshape(-1, 4800) ** 2).mean(1))
-    if not len(e) or e.max() < 1e-4: return a
-    return a * min(30, 10 ** (db / 20) / np.sqrt((e[e > e.max() * .15] ** 2).mean()))
-def fade(a, i=.03, o=.05):
-    n, k = min(len(a), int(i * SR)), min(len(a), int(o * SR)); a[:n] *= np.linspace(0, 1, n)[:, None]; a[len(a) - k:] *= np.linspace(1, 0, k)[:, None]; return a
-
-def mix(T, E, work, bleeped=True):
-    total = T[-1].at + T[-1].frames / FPS; N = int(total * SR); M = np.zeros((N + SR, 2), np.float32)
-    def add(t, a): i = max(0, int(t * SR)); a = a[:len(M) - i]; M[i:i + len(a)] += a
-    for B in T:
-        for t, track, s, e, W in B.talk:
-            a0 = max(0, s - .04); f = track if os.path.isfile(track) else work / f'{track}.m4a'; bad = [(x - a0, z - a0) for x, z in spans(W)] if bleeped else []
-            a = sound(f, a0, e - s + .1); quiet = np.ones(len(a), np.float32)
-            for tr, x, z in B.hush:                              # "clip that", and people who are not in this conversation
-                if tr == track: quiet[int((x + s - a0) * SR) if x > 0 else 0:int((z + s - a0) * SR) if z < e - s else len(a)] = 0
-            if B.hush: a = a * np.convolve(quiet, np.ones(480, np.float32) / 480, 'same')[:, None]
-            a = bleep(level(a, -18), SR, bad)
-            add(B.at + t - .04, fade(a, .03, .06))
-        t = B.at
-        for src, s, n, _ in B.cuts:
-            if src == E['recording'] and B.game: add(t, fade(np.clip(sound(work / 'general.m4a', s, n / FPS), -1, 1) * B.game, .02, .04))
-            t += n / FPS
-        for o, f, db in B.sfx: add(B.at + o, fade(level(sound(E['sfx'] / f), db), .003, .05))
-    if m := E.get('music'):
-        a = T[m.get('beat', 0)].at + m.get('after', 0); g = sound(sorted(glob.glob(m['file']))[0]); n = int((total - a) * SR); add(a, fade(level(np.tile(g, (n // len(g) + 1, 1))[:n], m.get('db', -31)), .2, .9))
-    return M[:N]
-
-def finish(files, M, out, parts):
-    """Join the beats, and bring the sound to -14 LUFS"""
-    (parts / 'v.txt').write_text(''.join(f"file '{f.as_posix()}'\n" for f in files), encoding='utf-8'); M.astype('<f4').tofile(parts / 'mix.f32'); raw = ['-f', 'f32le', '-ar', SR, '-ac', 2, '-i', parts / 'mix.f32']
-    def loudness(af): return float(re.search(r'input_i" : "([-\d.]+)', run('ffmpeg', '-nostdin', '-hide_banner', *raw, '-af', af + 'loudnorm=print_format=json', '-f', 'null', '-', capture_output=True, text=True).stderr)[1])
-    gain = -14 - loudness('')
-    for _ in range(3): af = f'volume={gain:.2f}dB,aresample=192000,alimiter=limit=.79:level=0,aresample=48000'; gain += -14 - loudness(af + ',')     # the limiter takes some off
-    run('ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'concat', '-safe', 0, '-i', parts / 'v.txt', *raw, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-af', af, '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', out)
-
 def notes(T, people, tall):
     """What a person would mention: nothing here is wrong"""
     out = []; total = T[-1].at + T[-1].frames / FPS; said = sorted((b.at + t + w[0] - s, b.at + t + w[1] - s) for b in T for t, _, s, _, W in b.talk for w in W)
@@ -281,7 +243,8 @@ if __name__ == '__main__':
         if p := os.environ.get('RENDER_PROGRESS'): Path(p).write_text(f'{i} {len(T)} beats')
         g, made = render(b, E, shape, people, parts, loud); files.append(g)
         if made and time.time() - t0 > TURN and i + 1 < len(T): print(f'{len(T) - i - 1} beats left: run it again'); sys.exit()
-    finish(files, mix(T, E, work), f.parent / 'video.mp4', parts)
+    V, M = mix.mix(T, E, work); mix.finish(files, V, M, f.parent / 'video.mp4', parts)
+    if (c := mix.clarity(T, V, M)) is not None: print(f'the voices are at least {c:.0f} dB above the rest, nine tenths of the time')
     for x in parts.glob('*.mp4'):
         if x not in files: x.unlink()                            # beats that are no longer in the video
     if c := E.get('cover'):

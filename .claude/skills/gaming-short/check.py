@@ -4,7 +4,7 @@ import difflib, re, subprocess, sys, wave
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PIL import Image
-import build, subs
+import build, mix, subs
 from censor import spans, swears
 from common import bare, load, run
 
@@ -64,9 +64,9 @@ if __name__ == '__main__':
         a, b = x.submit(subtitles, video, T, shape, people, loud), x.submit(heard, video, T, parts)
         r = run('ffmpeg', '-nostdin', '-hide_banner', '-i', video, '-af', 'ebur128=peak=true', '-vn', '-f', 'null', '-', capture_output=True, text=True).stderr; lufs, peak = float(re.findall(r'I: +([-\d.]+) LUFS', r)[-1]), float(re.findall(r'Peak: +([-\d.]+)', r)[-1])
         bad = a.result() + b.result()
-    if abs(lufs + 14) > .6 or peak > -1: bad.append(f'loudness {lufs} LUFS, peak {peak} dB')
+    wrong, listen = mix.judge(T, r, lufs, peak); bad += wrong
     at = [round((b.at + (k + .5) * b.frames / 60 / len(b.cuts)) * 60) for b in T for k in range(len(b.cuts))]; at = at[::-(-len(at) // 60)]; w, h = (180, 320) if shape.h > shape.w else (320, 180); per = 1800 // w
     with ThreadPoolExecutor(6) as x: ims = list(x.map(lambda i: frame(video, i, w, h), at))
     sheet = Image.new('RGB', (w * per, h * -(-len(ims) // per))); [sheet.paste(im, (i % per * w, i // per * h)) for i, im in enumerate(ims)]; sheet.save(f.parent / 'look.jpg', quality=88)
     print('\n'.join(['WRONG', *bad]) if bad else f'OK: {sum(len(b.cards) for b in T)} subtitles, {total:.1f} s, {lufs} LUFS. Now look at look.jpg')
-    for n in build.notes(T, people, shape.h > shape.w): print('note:', n)
+    for n in build.notes(T, people, shape.h > shape.w) + listen: print('note:', n)
