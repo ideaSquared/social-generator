@@ -1,6 +1,6 @@
 ---
 name: talking-video
-description: Edit a long, wide video of Alex talking to the camera - pick the takes, cut the pauses, clean the sound, subtitles, cards, photos and clips over the talking, quiet music - and make later small changes without rendering it all again. Use for a look-back, vlog, update or story filmed on a phone, "I've recorded me talking", notes on a cut with times in them ("02:29, split that subtitle"), or when a small edit to a long video takes too long to render. Not for gaming sessions (gaming-long) or the weekly devlog (muck-in-devlog).
+description: Edit a long, wide video of Alex talking to the camera - pick the takes, cut the pauses, clean the sound, subtitles, cards, photos and clips over the talking, quiet music - and make later small changes without rendering it all again. Use for a look-back, vlog, update, explainer or story filmed on a phone, "I've recorded me talking", notes on a cut with times in them ("02:29, split that subtitle"), or when a small edit to a long video takes too long to render. To find topics and write the script use talking-scripts. Not for gaming sessions (gaming-long) or the weekly devlog (muck-in-devlog).
 ---
 
 # Videos of Alex talking to the camera
@@ -8,11 +8,31 @@ description: Edit a long, wide video of Alex talking to the camera - pick the ta
 A finished example is on this PC only: the newest folder in `out/` that has a `work/compose.py`. Copy its scripts and change `flow.json`, `shotlist.py`, `subtitles.txt` and `gfx/page.html`.
 A personal video is never committed and never goes to the publisher.
 
+## Facts and sources: always
+
+Every video, not only explainers. A script is not ready to film, and a video is not ready to hand over, until this is done.
+
+- **Before filming**, list every claim that could be wrong: numbers, dates, names, "most", "always", "never", and how a thing works. Alex's own story and opinions are not claims to check.
+- **Open the source and read it.** A search result or another AI's summary is not a check. Take the original first: the study, the official body, the company's own help page. Try to prove the claim wrong.
+- Write down the claim, whether it holds, the link and the date checked, under the script. Change or cut what does not hold up. If nothing can confirm it, it does not go in.
+- **Score every claim out of 5**, by these rules and not by feel. The script's score is its lowest claim. It is for Alex, not for the screen or the post.
+  - 5: the original or official source says it, and a second source that does not depend on the first agrees.
+  - 4: the original or official source says it.
+  - 3: a good second-hand source, an estimate, or a study that is small, old or only about one app. The words must say so ("one test", "about").
+  - 2: sources disagree, or no page was opened. Fix it before filming.
+  - 1: nothing backs it up, or a source says otherwise. Cut it.
+  - The score says how good the evidence is, not how likely the claim is to be true. Never turn it into a percentage.
+- Making it simple must not make it wrong: "often", not "always", if that is what the source says.
+- **On screen**: while a sourced fact is being said, a small line shows where it is from, as name and year ("Source: Ofcom, 2026"). It stays for 2 seconds or more, readable on a phone, clear of the subtitles and of the app's own buttons.
+- **In the description**: `post.txt` ends with `Sources:` and one line for each, `what was said: link`, for every platform. Leave out none that was on screen. If a platform's limit is too short, keep the names and years there and put the links in the first comment.
+- **On the day it is posted**, check again anything that changes: laws, prices, app settings, "latest".
+- A video with no such claims needs no sources. Say so when handing over.
+
 ## Order of work
 
 1. **Hear it**: `../voiceover/hear.py`, two models. Where they differ, work it out from the sense ("properly lost", not "probably lost") and tell Alex which lines you chose.
 2. **Cut**: the last complete take wins. Look for lines said twice with other words, and for looking down or a breath before going on: both go. Show a rough cut before any graphics.
-3. **Facts**: check every number, date and name that is said against the source. A wrong one stays in the voice: the subtitle crosses it out and shows the right one.
+3. **Facts**: check what was really said, not only the script, as above. A wrong one stays in the voice: the subtitle crosses it out and shows the right one.
 4. **Framing**: wide. Alex does not want to be close up, and does not mind the room behind. Two sizes, changed at a cut, hide the cuts.
 5. **Cards and clips** (`shotlist.py`): each starts on the word that it is about. Real footage beats a photo, a photo beats a drawn card.
 6. **Sound**: cut the microphone like the picture, take out rumble, set the level. Nothing else. Music about 20 dB under the voice, and none under anything painful.
@@ -64,5 +84,5 @@ Leave out `--dry-run` to render. It goes through the render queue by itself.
 
 ## Check before handing over
 
-Length and number of frames; no black or frozen stretches; no place in the file's tags; a frame every 5 seconds, looked at; `hear.py` on the final sound against the subtitles; loudness and peak.
+Every sourced fact has its line on screen and its link in `post.txt`. Length and number of frames; no black or frozen stretches; no place in the file's tags; a frame every 5 seconds, looked at; `hear.py` on the final sound against the subtitles; loudness and peak.
 Say what you could not check: you have not heard it, or watched it play.
