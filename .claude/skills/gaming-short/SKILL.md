@@ -12,7 +12,7 @@ Do not write a new edit script for a video: write an `edit.json`. If the tools c
 
 - Subtitles: capitals in the person's colour, black edge, tilted, loud words bigger. No full stops ("..." may stay).
 - Everybody keeps their colour in every video. Swearing is bleeped and starred.
-- 60 fps, -14 LUFS, never slowed down. ParagonJenko end card with a question. No 3D scenes from the game's models unless asked: they take hours. Then only where one shows what the footage cannot, never as decoration.
+- 60 fps, the voices at -14 LUFS and clear above everything else, never slowed down. ParagonJenko end card with a question. No 3D scenes from the game's models unless asked: they take hours. Then only where one shows what the footage cannot, never as decoration.
 - The owner's voice is never generated, and an ad-lib beats the script.
 
 ## What the owner does
@@ -91,7 +91,19 @@ A beat has either `say` and `cuts`, or `play`:
 ## The files
 
 Tall is one file for TikTok, Shorts and Reels: 1080x1920 at 60 frames a second, 20 megabits at most, a keyframe every 2 seconds. Wide is for YouTube: 1440p, a keyframe every half second. Both are H.264
-with BT.709 colour, AAC at 48 kHz and -14 LUFS. The numbers and the reasons are at the top of `subs.py`. A change to `build.py` or `subs.py` renders every beat again, so make it before a build.
+with BT.709 colour, AAC at 48 kHz and -14 LUFS (see "Sound"). The numbers and the reasons are at the top of `subs.py`. A change to `build.py` or `subs.py` renders every beat again, so make it before a build. A change to `mix.py` does not.
+
+## Sound
+
+The owner's voice has to be clear: that comes before everything else in the mix. `mix.py` does this by itself, and the numbers and sources are at its top.
+
+- **The voices are set to -14 LUFS, not the whole video.** An average over everything goes wrong with a quiet stretch in it: the talking and the effects were turned up to make up for it, and the owner
+  heard that as too loud. So a video with a long quiet part measures under -14 as a whole, and that is right.
+- While somebody talks, music is at least 20 dB under the voice, the game 15 and effects 12. While the owner talks, friends are turned down 4 dB. When nobody talks nothing is louder than the voice.
+- Voices lose the rumble under 80 Hz, and their soft words come up a little. Nothing is done to the high end.
+- The `db` of music is how loud it is when nobody talks; leave it out for the usual. The `dB` of an effect is how loud it would be, before it is turned down for the words. Put a loud one beside a word, not on it.
+- `build.py` prints how far the voices are above the rest: under about 10 dB, move an effect or turn `game` down. `check.py` says WRONG when the talking is not at -14, and notes every second without talking that is louder than it.
+- The platforms publish no number for creators. -14 is what is generally advised and measured. YouTube turns louder videos down and does not turn quiet ones up. Listen once on a phone speaker: that is where most people hear it.
 
 ## Each game
 

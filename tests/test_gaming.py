@@ -14,7 +14,7 @@ SKILL = Path(__file__).resolve().parents[1] / '.claude' / 'skills' / 'gaming-sho
 sys.path.insert(0, str(SKILL))
 with mock.patch.dict(sys.modules):
     for name in ('common', 'build', 'people', 'prepare'): sys.modules.pop(name, None)      # other skills have a common.py and a build.py too
-    import build, censor, check, common, done, follow, footage, lines, people, prepare, subs, tighten
+    import build, censor, check, common, done, follow, footage, lines, mix, people, prepare, subs, tighten
 sys.path.remove(str(SKILL))
 
 PEOPLE = {'me': dict(name='Me', also=None, colour='yellow', prints=[]), 'P1': dict(name='Sam', also='Sammy', colour='red', prints=[[1, 0]]),
@@ -30,6 +30,27 @@ class Tighten(unittest.TestCase):
         self.assertTrue(found[0][0] <= .5 * sr and found[0][1] >= .9 * sr and found[1][0] <= 2.1 * sr and found[1][1] >= 2.65 * sr)    # no word loses its ends
         b = tighten.join([a]); self.assertLess(len(b) / sr, 1.5); self.assertAlmostEqual(float((b ** 2).sum() / (a ** 2).sum()), 1, delta=.02)
         self.assertLess(np.abs(np.diff(b)).max(), .02)                                                                              # no click at a join
+
+class Sound(unittest.TestCase):
+    def setUp(self):
+        self.tone = lambda s, db, hz=300: np.repeat((10 ** (db / 20) * 2 ** .5 * np.sin(np.arange(int(s * mix.SR)) * 2 * np.pi * hz / mix.SR))[:, None], 2, 1).astype(np.float32)
+
+    def test_the_rest_is_under_the_voice_and_never_turned_up(self):
+        a = mix.duck(self.tone(12, -10), [(4, 8)], 20); e = mix.loud(a, .1)
+        self.assertLess(e[406:794].max(), mix.VOICE - 19.5); self.assertAlmostEqual(e[200], mix.VOICE - mix.ALONE, delta=.5); self.assertAlmostEqual(e[1000], mix.VOICE - mix.ALONE, delta=.5)
+        self.assertLess(np.abs(np.diff(e[50:-50])).max(), 2)                                                                        # it glides, it does not jump
+        q = self.tone(3, -50); self.assertTrue(np.allclose(mix.duck(q.copy(), [(1, 2)], 20), q, atol=1e-5))
+
+    def test_a_voice_loses_its_rumble_and_soft_words_come_up(self):
+        a = mix.clear(np.concatenate([self.tone(1, -15), self.tone(1, -27)])); e = mix.loud(a, .1); self.assertTrue(5 < e[50] - e[150] < 8, e[50] - e[150])
+        self.assertLess(mix.loud(mix.clear(self.tone(1, -20, 40) + self.tone(1, -20)))[50], -19); self.assertEqual(len(mix.clear(np.zeros((0, 2), np.float32))), 0)
+
+    def test_when_somebody_talks(self):
+        E = dict(recording='r', beats=[dict(say=['me 10 one two'], cuts=[[1]], after=3), dict(say=['Sam 20 hello mate'], cuts=[[1]])]); T = build.timeline(E, [], dict(mic=words('one two'), comms=words('hello mate', 20), who=[]), PEOPLE)
+        self.assertEqual(len(mix.talking(T)), 2); self.assertEqual(len(mix.talking(T, 5)), 1); self.assertEqual(len(mix.talking(T, only='me')), 1)
+        def report(talk, rest): return '\n'.join(f't: {i / 10:.1f}  TARGET:-23 LUFS  M: {talk if i < 9 or i > 36 else rest}  S:-20' for i in range(1, 44))
+        self.assertEqual(mix.judge(T, report(-14, -20), -15.5, -2), ([], [])); self.assertIn('talking is at', mix.judge(T, report(-9, -20), -14, -2)[0][0])
+        self.assertIn('louder than the talking', mix.judge(T, report(-14, -9), -14, -2)[1][0]); self.assertIn('peak', mix.judge(T, report(-14, -20), -14, 0)[0][0])
 
 class Swearing(unittest.TestCase):
     def test_only_swears(self):
