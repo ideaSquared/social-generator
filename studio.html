@@ -221,11 +221,18 @@ function rows() {
   }
   return Object.values(by).filter(r => matches([r.id, r.title, r.brand].join(' ')))
 }
+function fileAway(i) {
+  if (i.kind !== 'review' || i.id.includes('/')) return ''
+  const live = el('input', {type: 'date', value: today(), required: true}), clips = el('input', {type: 'checkbox'})
+  return el('details', {'data-file': i.id}, el('summary', {}, 'File away'), el('p', {}, 'Moves it to the archive. What a build can make again is deleted once the video is live.'),
+    el('p', {}, el('label', {}, 'Goes live ', live)), el('p', {}, el('label', {}, clips, ' Also delete the filmed clips. They take hours to make again')),
+    el('button', {type: 'button', class: 'btn main', onclick: e => { e.currentTarget.disabled = true; act('file', {id: i.id, live: live.value, clips: clips.checked}).then(ok => ok || draw()) }}, 'File away'))
+}
 function uploadedPage() {
   const l = rows()
   return el('div', {class: 'wide'}, el('h2', {}, 'Uploaded'), l.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Video', 'Brand', 'Where it is'].map(t => el('th', {scope: 'col'}, t)))),
     el('tbody', {}, l.map(r => el('tr', {}, el('td', {}, r.up[0].i.video ? el('a', {href: file(r.up[0].i.video), target: '_blank'}, r.title) : r.title, el('div', {class: 'sub', style: 'margin:0'}, r.id)), el('td', {}, r.brand),
-      el('td', {}, el('ul', {}, r.up.map(u => el('li', {}, `${u.name}${u.when ? ', ' + day(u.when) : ''}`, u.i.posted ? '' : el('button', {type: 'button', class: 'btn', 'aria-label': `Move back to upload: ${r.title}, ${u.name}`, onclick: () => setUp(u.i, u.name, false)}, 'Move back to upload'))))))))) : el('p', {}, 'Nothing here yet.'))
+      el('td', {}, el('ul', {}, r.up.map(u => el('li', {}, `${u.name}${u.when ? ', ' + day(u.when) : ''}`, u.i.kind === 'filed' || u.i.posted ? '' : el('button', {type: 'button', class: 'btn', 'aria-label': `Move back to upload: ${r.title}, ${u.name}`, onclick: () => setUp(u.i, u.name, false)}, 'Move back to upload')))), fileAway(r.up[0].i)))))) : el('p', {}, 'Nothing here yet.'))
 }
 function renderingPage() {
   return el('div', {class: 'wide'}, el('h2', {}, 'Rendering'), jobs.length ? el('ul', {class: 'jobs'}, jobs.map(l => el('li', {class: /^\S.*:( free)?$/.test(l) ? 'head' : /^  Running/.test(l) ? 'run' : /^Failed/.test(l) ? 'bad' : ''}, l.trim()))) : el('p', {}, 'The render queue has nothing to say, or is not on this computer.'))

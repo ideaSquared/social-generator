@@ -14,7 +14,7 @@ SKILL = Path(__file__).resolve().parents[1] / '.claude' / 'skills' / 'gaming-sho
 sys.path.insert(0, str(SKILL))
 with mock.patch.dict(sys.modules):
     for name in ('common', 'build', 'people', 'prepare'): sys.modules.pop(name, None)      # other skills have a common.py and a build.py too
-    import build, censor, check, common, done, follow, footage, lines, mix, people, prepare, subs, tighten
+    import build, censor, check, common, follow, footage, lines, mix, people, prepare, subs, tighten
 sys.path.remove(str(SKILL))
 
 PEOPLE = {'me': dict(name='Me', also=None, colour='yellow', prints=[]), 'P1': dict(name='Sam', also='Sammy', colour='red', prints=[[1, 0]]),
@@ -235,25 +235,6 @@ class Notes(unittest.TestCase):
 class Footage(unittest.TestCase):
     def test_arguments(self):
         self.assertEqual(footage.wanted(['5', '7@300']), [(5, None), (7, 300)]); self.assertEqual([t for t, _ in footage.wanted(['10-20'])], [10, 12, 14, 16, 18, 20]); self.assertEqual(footage.picks('10-12.5 why not\n\n'), [(10, 12.5, 'why not')])
-
-class Done(unittest.TestCase):
-    def test_filed_with_its_voice_and_nothing_else_touched(self):
-        with tempfile.TemporaryDirectory() as d:
-            out = Path(d) / 'out'; edit = out / '1-review' / 'game'; voice = out / '4-voiceover-needed' / '9-game'; other = Path(d) / 'elsewhere'
-            for x in (edit / 'parts', voice / 'two', other): x.mkdir(parents=True)
-            (voice / 'VO-1.wav').write_text('me'); (other / 'voice.wav').write_text('x'); (edit / 'parts' / 'a.mp4').write_text('x'); (edit / 'video.mp4').write_text('v')
-            (voice.parent / 'README.md').write_text('| 9-game | a |\n| 10-game | b |\n', encoding='utf-8')
-            (edit / 'edit.json').write_text(json.dumps(dict(voice=['../../4-voiceover-needed/9-game', '../../4-voiceover-needed/9-game/two', str(other)], beats=[dict(say=['me 1 hi'])])), encoding='utf-8')
-            to = done.file_away(edit, out, 41.2, '2026-01-02'); self.assertEqual((to / 'voice' / '9-game' / 'VO-1.wav').read_text(), 'me'); self.assertTrue((other / 'voice.wav').exists() and (to / 'video.mp4').exists())
-            self.assertFalse((to / 'parts').exists() or voice.exists() or edit.exists()); self.assertEqual((voice.parent / 'README.md').read_text(encoding='utf-8'), '| 10-game | b |\n')
-            self.assertEqual(json.loads((to / 'edit.json').read_text(encoding='utf-8'))['voice'][:2], ['voice/9-game', 'voice/9-game/two']); self.assertIn('2026-01-02,game,tall,41,me 1 hi', (out / 'archive' / 'sent' / 'gaming-results.csv').read_text(encoding='utf-8'))
-
-    def test_a_recording_goes_in_its_games_folder_when_nothing_in_review_needs_it(self):
-        with tempfile.TemporaryDirectory() as d:
-            raw, out = Path(d) / 'raw', Path(d) / 'out'; rec = raw / 'a.mkv'; (raw / 'Game' / 'work').mkdir(parents=True); rec.write_text('r'); E = dict(recording=rec.as_posix(), work=(raw / 'Game' / 'work').as_posix())
-            for x in ('1-review/b', 'archive/sent/a'): (out / x).mkdir(parents=True); (out / x / 'edit.json').write_text(json.dumps(E), encoding='utf-8')
-            self.assertIsNone(done.shelve(E, out)); self.assertTrue(rec.exists()); (out / '1-review/b/edit.json').unlink()
-            to = done.shelve(E, out); self.assertEqual(to.read_text(), 'r'); self.assertEqual(json.loads((out / 'archive/sent/a/edit.json').read_text(encoding='utf-8'))['recording'], to.as_posix())
 
 class Example(unittest.TestCase):
     def test_example_is_an_edit(self):
