@@ -35,7 +35,7 @@ The `.venv` of the `voiceover` skill, and `uv pip install --python .venv sherpa-
 2. **The point.** What the video argues, in one sentence. The rant usually says it. If nothing does, ask.
 3. **Choose by what is said.** Read all of `lines.txt` (about 20,000 tokens for 1h45, once per video). Pick about 15 moments: lines that prove the point, contradict it, or are
    funny to somebody who was not there. Look before every `>>> MARKED` first. Loudness says nothing about funny: that was tried, and it found none of the moments that were used.
-   Read `out/archive/sent/gaming-results.csv` for what worked before.
+   Read `out/archive/sent/results.csv` for what worked before.
 4. **The owner picks.** Write them to `picks.txt` ("2470-2479 why", with a few seconds either side), then `footage.py clips <recording> picks.mp4 picks.txt`, through the queue.
    Ask which numbers they want, and which one opens it. Skip this only if they say so.
 5. **Narration.** With a rant: read `rant.txt`, choose the best 25 to 40 seconds, and show the owner the words before cutting. Then write `said.txt` with those times
@@ -52,8 +52,8 @@ The `.venv` of the `voiceover` skill, and `uv pip install --python .venv sherpa-
    Then look at `look.jpg` and `cover.png`: names that should not be seen, subtitles over something important.
 10. **Hand over** the full paths, with `post.txt`: TikTok caption, YouTube title, description, tags and settings (not made for kids), Reels caption, and first a "check first" list:
     strangers' names that can be seen, prices converted from another currency. The owner posts it.
-11. **When it is posted or scheduled**: `done.py <folder> [day it goes live]` files it, deletes the rendered parts and adds it to `gaming-results.csv`. With the last video of a recording, the recording
-    goes in its game's folder. A week later, ask for the views and how many watched to the end, and
+11. **When it is posted or scheduled**: the owner presses "File away" in Studio, or you run `python filing.py <folder> <day it goes live>` (`docs/studio.md`). It files the video, adds it to `results.csv`, and deletes
+    the rendered parts once it is live. With the last video of a recording, the recording goes in its game's folder. A week later, ask for the views and how many watched to the end, and
     write them there with what we learned.
 
 ## edit.json

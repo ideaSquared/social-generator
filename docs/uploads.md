@@ -11,7 +11,7 @@ Everything you need is in `out/`, and `Studio.cmd` shows all of it on one page (
 | `out/index.html` | The same list as a page, with a copy button for every field | Work from this |
 | `out/Refresh.cmd` | Updates the folders and the page | Double-click it after moving folders |
 | `out/library/` | Product screenshots and walkthrough clips to use in videos | Nothing |
-| `out/archive/` | Finished batches. `sent/` holds the ones sent to the app, which `uploads.py` reads | Nothing, and do not rename things in `sent/` |
+| `out/archive/` | Finished batches. `sent/` holds the ones sent to the app, which `uploads.py` reads, and the videos you filed away in Studio (`docs/studio.md`) | Nothing, and do not rename things in `sent/` |
 
 ## What goes where
 

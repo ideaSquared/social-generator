@@ -4,12 +4,13 @@
     python studio.py             (or double-click Studio.cmd)
 
 Opens http://127.0.0.1:8420, which only this computer can reach. Your choices in Review are saved as review.json beside the
-video; nothing in out/1-review is ever moved, as a build may be working there. See docs/studio.md.
+video. A folder in out/1-review is moved only by "File away", once it is uploaded everywhere. See docs/studio.md.
 """
 import argparse, datetime, glob, http.client, json, mimetypes, os, re, subprocess, sys, textwrap, threading, time, urllib.parse, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import filing
 import uploads
 
 ROOT = Path(__file__).resolve().parent
@@ -145,6 +146,19 @@ def voice_items(out):
             for d in sorted((out / VOICE).glob('*')) if d.is_dir()]
 
 
+def filed_items(out):
+    """The videos filing.py filed. The ones the app posted are in 3-uploaded as well, by platform, so those are left out here."""
+    items = []
+    for f in sorted((out / filing.SENT).glob(f'*/{filing.FILED}')):
+        d, (check, groups) = f.parent, read_post(f.parent / 'post.txt')
+        if not groups:
+            continue
+        titles = [x['text'] for g in groups for x in g['fields'] if x['label'] == 'Title']
+        items.append({'kind': 'filed', 'stage': 'uploaded', 'id': d.name, 'title': titles[0].split('\n')[0] if titles else d.name, 'folder': d, 'video': main_video(d), 'cover': cover(d),
+                      'check': check, 'posted': filing.load(f)['live'], 'groups': groups})
+    return items
+
+
 def rendering():
     if not QUEUE.is_file():
         return []
@@ -158,7 +172,7 @@ def rendering():
 def state(out):
     review, making = review_items(out)
     packaged, asked = packaged_items(out)
-    items = review + voice_items(out) + packaged
+    items = review + voice_items(out) + packaged + filed_items(out)
     for i in items:
         i['path'] = str(i['video'] or i['folder'])
         for what in ('folder', 'video', 'cover', 'gallery'):
@@ -231,6 +245,24 @@ def move(out, ask):
         raise Refused('Windows would not move the folder: a file in it is open. Close it and try again')
 
 
+def file_away(out, ask):
+    """The last step: the video leaves 1-review for the archive."""
+    item = next((i for i in review_items(out)[0] if i['id'] == ask['id']), None)
+    if not item or item['stage'] != 'uploaded':
+        raise Refused('Mark it as uploaded everywhere first')
+    if '/' in item['id']:
+        raise Refused('A weekly devlog is several videos in one folder: tell Claude when all of them are up')
+    try:
+        _, recording = filing.finish(item['folder'], out, ask['live'], item['video'], item['title'], ask.get('clips') is True)
+    except ValueError:
+        raise Refused('Choose the day it goes live')
+    except FileExistsError as err:
+        raise Refused(str(err))
+    except PermissionError:
+        raise Refused('Windows would not move the folder: a file in it is open. Close it and try again')
+    return f'Filed {item["title"]}' + (f'. Its recording is now in {recording.parent}' if recording else '')
+
+
 def show(out, ask):
     p = inside(out, ask['path'])
     if not p:
@@ -245,7 +277,7 @@ def refresh(out, ask):
     return (r.stderr + r.stdout).strip()
 
 
-ACTIONS = {'decide': decide, 'tick': tick, 'move': move, 'show': show, 'refresh': refresh}
+ACTIONS = {'decide': decide, 'tick': tick, 'move': move, 'file': file_away, 'show': show, 'refresh': refresh}
 
 
 def handler(out):
@@ -387,6 +419,7 @@ def main():
     except OSError:
         print(f'{url} is already in use, most likely by another copy of this. Opening it.')
         return webbrowser.open(url)
+    filing.clear(a.out.resolve())                            # videos filed before they were live
     print(f'Studio is at {url}. Close this window to stop it.', flush=True)
     if not a.no_browser:
         webbrowser.open(url)

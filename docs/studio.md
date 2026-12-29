@@ -9,14 +9,14 @@ this computer can reach. Close the black window to stop it.
 | Review | The finished videos in `out/1-review/`, newest first | Approve, or say what should change |
 | Needs your voice | `out/4-voiceover-needed/`, with each script | Watch, read, open the folder |
 | Upload | Approved videos that have a `post.txt`, and everything in `out/2-manual/` | Copy each field, then mark each platform as uploaded |
-| Uploaded | What is up, and where | Move one back if it was a mistake |
+| Uploaded | What is up, and where, with every video that was filed away | Move one back if it was a mistake, or file it away |
 | Rendering | What the shared render queue says | Look only |
 
 The page updates by itself every few seconds. "Check what the app has posted" does the same as `out/Refresh.cmd`.
 
 ## Where your answers go
 
-Review never moves a folder, as a build may be working in it. Your answer is saved beside the video, in
+Your answers never move a folder, as a build may be working in it: only "File away" does. Your answer is saved beside the video, in
 `out/1-review/<name>/review.json`:
 
 ```
@@ -42,6 +42,20 @@ the `python` that runs `studio.py` in Task Manager, or restart the PC. Claude al
 which changes are waiting and asks before it starts. A session that is already open is not told: say "check my reviews".
 
 Marking a video from `out/2-manual/` as uploaded moves its folder to `out/3-uploaded/`, the same as dragging it.
+
+## File away
+
+The last step for every video from `out/1-review/`. When all its platforms are marked, open "File away" on the Uploaded tab and choose the day it goes live.
+`python filing.py <folder> <day>` does the same.
+
+- The folder goes to `out/archive/sent/<name>/`, with its voice from `out/4-voiceover-needed/`, and stays on the Uploaded tab.
+- It gets a line in `out/archive/sent/results.csv`, for the views a week later.
+- What a build makes again by itself (`parts/`) is deleted once the video is live: when you file it, or the next time a video is filed or Studio starts.
+- Filmed clips stay, unless you tick the box. They take hours to make again, and footage of a game cannot be filmed the same once the game has changed.
+- A recording that lies loose beside the games' folders goes in its game's folder, once nothing in review uses it. It is never deleted.
+
+A weekly devlog, or a batch that goes through the app, is moved to the archive when it is sent. Once all of it is live, `python filing.py out/archive/sent/<name> <day>` does the rest where it is.
+To come back from the archive, move the folder to `out/1-review/` by hand and delete its `filed.json`.
 
 ## Settings
 

@@ -184,7 +184,7 @@ Rules that matter:
 ## Studio: everything on one page
 
 Double-click `Studio.cmd` (or run `python studio.py`) to review videos, copy their words, mark them as uploaded and see what is
-rendering. It runs on this computer only. See `docs/studio.md`.
+rendering, and to file them away when they are up. It runs on this computer only. See `docs/studio.md`.
 
 ## Uploading by hand
 

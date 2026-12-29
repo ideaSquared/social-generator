@@ -76,6 +76,16 @@ class Studio(unittest.TestCase):
         self.assertEqual(self.item('rooster')['stage'], 'upload')
         self.assertTrue(self.video.is_file())
 
+    def test_a_video_is_filed_only_once_it_is_up_everywhere(self):
+        file = lambda **k: self.ask('POST', '/api/file', {'id': 'rooster', 'live': '2026-01-02', **k})[0].status
+        self.decide('approved'); self.assertEqual(file(), 409); self.assertTrue(self.video.exists())
+        for platform in ('TikTok', 'YouTube Shorts', 'Instagram and Facebook'):
+            self.ask('POST', '/api/tick', {'id': 'rooster', 'platform': platform, 'on': True})
+        self.assertEqual((file(live=''), file(id='../secret')), (409, 409)); self.assertTrue(self.video.exists())
+        self.assertEqual(file(), 200); self.assertFalse(self.rooster.exists())
+        i = self.item('rooster')
+        self.assertEqual((i['kind'], i['stage'], i['posted'], i['video']), ('filed', 'uploaded', '2026-01-02', 'archive/sent/rooster/rooster-tall.mp4'))
+
     def test_a_remade_video_comes_back_to_review_with_the_old_note(self):
         self.assertEqual(self.decide('changes'), 409)                # no note
         self.assertEqual(self.decide('changes', 'Louder'), 200)
