@@ -42,8 +42,11 @@ Be strict. Most recordings have none to three. "Nothing in this one" is a good a
 4. **Write `picks.txt`** in the work folder, a line each, with about 5 seconds to spare on both sides:
    `SHORT 5541-5640 hey boys | The driver is shot, Alex says "hey boys" from his seat and is shot too. Cut 5563-5570`
    Everything that `used` listed goes in as well, or that video cannot be made again. The oldest videos have a `make.py` and no `edit.json`: search `out/` for the name of the recording too.
-5. **Cut**: `sort.py cut <recording> <picks.txt> <game>/<date>`. It copies, so it is quick and nothing is lost: all sound tracks stay apart. It prints WRONG for a second that a filed video needs and no clip has.
+5. **Cut**: `sort.py cut <recording> <picks.txt> <game>/<date>`. It copies, so it is quick and nothing is lost: all sound tracks stay apart. It prints WRONG for a second that a filed video needs and no clip has,
+   and when it cannot tell what a filed video needs, because its words or its narration are gone: then look at that video, and make a pick for it if it has none.
+   After a change in `picks.txt`, run it again: a pick with another start or end is cut again (AGAIN), and replaces the file of the same name.
 6. **Check** through the queue with `--cpu`, in parts: `sort.py check <folder> 1/4` and so on, about 5 minutes of 1440p clips to a part. Every clip has to say OK.
+   The recording has to be where it was when it was cut: check looks up in it where each clip begins and ends. Clips cut before `clips.json` had `measured` can say WRONG because they miss their last seconds: run `cut` again.
 7. **Other finds** go in `found.md`, beside the clips. See below.
 8. **Hand over**: the `SHORT` and `MAYBE` clips first, with what happens and what each needs, then a count of the rest, `found.md`, and what could not be judged from stills and words.
 9. **Deleting.** See below.
@@ -64,7 +67,7 @@ Only what is really there. Each with its second, and in one line:
 ## Deleting the big file
 
 - Only after every clip is OK and the owner has seen the list. Then ask, with the names of the files and what is freed. A yes is for those files only.
-- Say what is lost: a video from it that was posted in the last weeks may do well, and more of that session is then gone. Filed edits point at the big file: `clips.json` has the second at which each clip starts.
+- Say what is lost: a video from it that was posted in the last weeks may do well, and more of that session is then gone. Filed edits point at the big file: `clips.json` has the second at which each clip starts (`starts`), which is before the pick for an .mkv and the pick itself for an .mp4.
 - The work folder stays: the words and the sound of the whole session.
 - It is not the recycle bin. Look at the folder just before and just after.
 
