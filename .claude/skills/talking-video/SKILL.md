@@ -28,10 +28,27 @@ Every video, not only explainers. A script is not ready to film, and a video is 
 - **On the day it is posted**, check again anything that changes: laws, prices, app settings, "latest".
 - A video with no such claims needs no sources. Say so when handing over.
 
+## Before Alex packs up: check the takes
+
+Alex films in one room and the PC is in another. The set is gone soon after, so the check comes first, before any editing. Alex says "it's in" once the clips are in the `filmed` folder.
+
+1. **All of it is there**: open every file and compare the count with what Alex says.
+2. **The words**: take out the sound of each clip (`ffmpeg -vn`), run `../voiceover/hear.py` on them through the render queue, then
+
+       python -X utf8 .claude/skills/talking-video/takes.py <script.txt> <clip.wav.heard.json> ...
+
+   It lists every take of each line of the script, and the lines with no good one. Read those lines yourself: said in other words is fine, missing is not. A `GAP` is a `[YOUR TAKE]`: look for the answer in the words.
+3. **The picture**: a frame every 15 seconds of each clip on one sheet, and look: head cut off, out of focus, light changed, cat in the way.
+4. **The sound**: level, wind, a hum, somebody shouting over a line.
+5. **Off the script**: check any new fact now, while it can still be said again.
+6. **Answer in one message**: "All good, pack up", or the lines to say again, word for word, and why. No cut and no graphics yet.
+
+To do it from the laptop: Alex types `/remote-control` in this chat on the PC, then opens the same chat at claude.ai/code on the laptop. The files and tools stay on the PC, which has to stay awake with VS Code open.
+
 ## Order of work
 
 1. **Hear it**: `../voiceover/hear.py`, two models. Where they differ, work it out from the sense ("properly lost", not "probably lost") and tell Alex which lines you chose.
-2. **Cut**: the last complete take wins. Look for lines said twice with other words, and for looking down or a breath before going on: both go. Show a rough cut before any graphics.
+2. **Cut**: `takes.py` (above) finds every take of each line. The last complete take wins. Look for lines said twice with other words, and for looking down or a breath before going on: both go. Show a rough cut before any graphics.
 3. **Facts**: check what was really said, not only the script, as above. A wrong one stays in the voice: the subtitle crosses it out and shows the right one.
 4. **Framing**: wide. Alex does not want to be close up, and does not mind the room behind. Two sizes, changed at a cut, hide the cuts.
 5. **Cards and clips** (`shotlist.py`): each starts on the word that it is about. Real footage beats a photo, a photo beats a drawn card.
