@@ -24,6 +24,7 @@ Every video, not only explainers. A script is not ready to film, and a video is 
   - The score says how good the evidence is, not how likely the claim is to be true. Never turn it into a percentage.
 - Making it simple must not make it wrong: "often", not "always", if that is what the source says.
 - **On screen**: while a sourced fact is being said, a small line shows where it is from, as name and year ("Source: Ofcom, 2026"). It stays for 2 seconds or more, readable on a phone, clear of the subtitles and of the app's own buttons.
+  A claim about something in the news gets a card of its own: one real example, what happened there, and the source.
 - **In the description**: `post.txt` ends with `Sources:` and one line for each, `what was said: link`, for every platform. Leave out none that was on screen. If a platform's limit is too short, keep the names and years there and put the links in the first comment.
 - **On the day it is posted**, check again anything that changes: laws, prices, app settings, "latest".
 - A video with no such claims needs no sources. Say so when handing over.
@@ -49,6 +50,8 @@ To do it from the laptop: Alex types `/remote-control` in this chat on the PC, t
 
 1. **Hear it**: `../voiceover/hear.py`, two models. Where they differ, work it out from the sense ("properly lost", not "probably lost") and tell Alex which lines you chose.
 2. **Cut**: `takes.py` (above) finds every take of each line. The last complete take wins. Look for lines said twice with other words, and for looking down or a breath before going on: both go. Show a rough cut before any graphics.
+   Then run `repeats.py <flow.json> <folder of the sound>` through the render queue, before anybody sees it and after every new cut. It finds a start said twice across a pause, which `hear.py` writes down once.
+   Fix it with another take if there is a whole one, and only then by cutting out the first try.
 3. **Facts**: check what was really said, not only the script, as above. A wrong one stays in the voice: the subtitle crosses it out and shows the right one.
 4. **Framing**: wide. Alex does not want to be close up, and does not mind the room behind. Two sizes, changed at a cut, hide the cuts.
 5. **Cards and clips** (`shotlist.py`): each starts on the word that it is about. Real footage beats a photo, a photo beats a drawn card.
@@ -65,6 +68,19 @@ To do it from the laptop: Alex types `/remote-control` in this chat on the PC, t
 - **Many clips for one short line**: a wall of six playing at once (`wall.py`), not six quick cuts. It can stop and go grey on "and then I stopped".
 - **HDR phone clips** (`color_transfer` is `arib-std-b67`) need the same colour table as the main recording, or they look washed out.
 - **Look through the whole of a clip** before using it: what happens in it may not be what its name says.
+
+## The basement set: how it looks
+
+For talking videos filmed against the pale basement wall. Alex saw this next to the plain version and liked it. It is `grade()`, `dark()` and `PUSH` in the newest `compose.py`, and `look2.cube`; `make-look2.py` next to it makes the table from `look.cube`.
+
+- **Colour**: wall less yellow (red x0.975, blue x1.045), a gentle S curve for contrast, brightness above 0.8 pulled in by 30% for the lamp, then 10% more colour. It goes in the colour table.
+- **Darker edges**: down by up to about a third towards the corners, centred on Alex, and it moves with Alex when a card is up. The bottom left corner, where the black beanbag is, goes a little darker still. Cards and subtitles go on afterwards, so they stay bright.
+- **Slow push-ins**: 5% closer over one important line, from one cut to another, about five in six minutes. The face stays where it is. Everything else stays wide.
+- **Cards on the left**, on the empty wall. Alex moves to the right for them.
+- **Leave the shelf as it is**: Alex does not want what is on it blurred.
+- **Never** a fake background blur (it goes wrong round hair, glasses and hands), smoothed skin or a changed face.
+- Light changes from day to day, so look at stills before and after first. The numbers are a start, not a rule.
+- **When filming**: about a metre further from the wall, the shelf lamp turned down (it is pure white, and nothing can bring that back), and the beanbag out of the picture.
 
 ## Taking words out of the voice
 
