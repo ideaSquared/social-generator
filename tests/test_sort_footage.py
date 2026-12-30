@@ -144,6 +144,12 @@ class Real(unittest.TestCase):
                 J = json.loads((f.parent / 'clips.json').read_text(encoding='utf-8')); J['clips'][1]['end'] = 26; J.pop('measured'); (f.parent / 'clips.json').write_text(json.dumps(J), encoding='utf-8')      # as the old version left it
                 with contextlib.redirect_stdout(io.StringIO()) as o: self.assertEqual(S.check(f.parent), 1)
                 self.assertIn('WRONG SHORT', o.getvalue())
+    def test_every_read_has_an_end(self):
+        """Without one, ffprobe 9.1 gives no packets about once in twelve times, and no error"""
+        real, asked = S.probe, []
+        def probe(f, *what): asked.extend(b for a, b in zip(what, what[1:]) if a == '-read_intervals'); return real(f, *what)
+        with mock.patch.object(S, 'probe', probe): self.go('mkv', 'SHORT 13-20 hey\nGROUP 0-4 first')
+        self.assertTrue(asked); self.assertEqual([a for a in asked if a.endswith('%')], [])
     def test_a_pick_just_after_a_key_frame(self):
         bad, said, P = self.go('mkv', 'SHORT 15.05-20 hey'); self.assertEqual(bad, 0, said); f = self.d / 'mkv' / P[0]['file']
         off = {k: numpy.abs(self.frame(self.d / 'rec.mkv', k + 1.02) - self.frame(f, 1.02)).mean() for k in (10, 15)}; self.assertAlmostEqual(P[0]['starts'], min(off, key=off.get), delta=.1)

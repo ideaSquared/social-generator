@@ -26,7 +26,7 @@ def back(z, at): return f'{z + at:.3f}' if at > 0 else ''      # from the first 
 
 def last(f):
     """The second at which what is really in the file ends. The length that a file gives can be more than it has"""
-    z = zero(f); return max((float(p['pts_time']) + float(p.get('duration_time') or 0) - z for p in packets(f, '-read_intervals', back(z, seconds(f) - 5) + '%')), default=0)
+    z = zero(f); return max((float(p['pts_time']) + float(p.get('duration_time') or 0) - z for p in packets(f, '-read_intervals', back(z, seconds(f) - 5) + '%+99')), default=0)      # with an end: without one, ffprobe 9.1 now and then gives no packets, and no error
 
 def begins(rec, f, near):
     """[second of the recording that is second 0 of the file], by looking up the file's first packets in the recording around `near`. An .mkv begins at a key frame before the
