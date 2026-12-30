@@ -29,6 +29,18 @@ Nothing here is committed: scripts live in `out/4-voiceover-needed/13-next-video
 
 Each part of a long one is one whole story, so that it can be cut out as a Short later. Do not stretch a short one: if the parts repeat each other, it is a short one.
 
+## A long video and its Shorts: one script
+
+The Shorts that send people to a long video are cut out of it. Never write them as scripts of their own: Alex films once, and we edit the bits together. One document, one row in the sheet.
+
+- The last part is called `== Lines for the Shorts`, exactly. It has only what the long video does not say already: a first line and a last line for each Short, and one line for all of them that sends people to the long video.
+  It is not counted in the time of the long video.
+- What is on screen says where the line goes, and which part to cut: `SHORT 1, first line. Then all of Part 4`.
+- Read each Short through as it will be cut. If it does not make sense by itself, mend the part in the long script, or add one line here.
+- A first line starts with the thing itself. A last line is a question.
+- Something that is only true until a date goes in this part, not in the long video, with the date beside it.
+- In the notes: film these straight after, in the same place, clothes and light. The long video is posted first, and is the "related video" of each Short.
+
 ## How it sounds
 
 - For somebody who is not technical, such as a parent. A word they would not say gets explained or goes.
@@ -67,6 +79,8 @@ again: Prices and phone numbers
 What Alex says. | What is on screen | Source shown on screen, as name and year
 == Name of a part, in a long one
 What Alex says. | What is on screen
+== Lines for the Shorts
+A line that only a Short needs. | SHORT 1, first line. Then all of Part 2
 
 --- facts
 5 | The claim, in plain words | https://first-source | https://second-source

@@ -63,6 +63,13 @@ class Read(unittest.TestCase):
 
 
 class Main(unittest.TestCase):
+    def test_lines_for_the_shorts_are_not_in_the_time_of_the_video(self):
+        text = '\n'.join(['# A', 'category: x', 'length: long', 'search: x', 'from: x', 'post: x', 'checked: x', '--- say',
+                          '== One', 'word ' * 150 + '| Picture', '== ' + script.SHORTS, 'word ' * 75 + '| SHORT 1, first line'])
+        got = script.read(text)
+        self.assertEqual(script.clock(got), '1:00')
+        self.assertEqual(script.spoken(script.halves(got)[1]), 30)
+
     def test_a_document_and_a_row_for_each(self):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)

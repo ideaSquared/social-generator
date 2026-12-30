@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 LENGTHS = ('short', 'long')
+SHORTS = 'Lines for the Shorts'  # the last part of a long script: only what the Shorts cut from it need as well
 NEEDED = ('category', 'length', 'search', 'from', 'post', 'checked')
 SCORES = ('5: original or official source, plus a second one. 4: original or official source. 3: second-hand, an estimate, '
           'or a small or narrow study. 2 or 1: do not film.')
@@ -67,14 +68,26 @@ def read(text):
 
 
 def seconds(script):
-    """How long it takes to say, at 150 words a minute, to the nearest 10 seconds."""
-    words = sum(len(row['say'].split()) for row in script['say'] if 'say' in row)
-    return round(words / 150 * 6) * 10
+    """How long the video takes to say, at 150 words a minute, to the nearest 10 seconds. The lines for its Shorts are not in it."""
+    return spoken(halves(script)[0])
+
+
+def spoken(rows):
+    return round(sum(len(row['say'].split()) for row in rows if 'say' in row) / 150 * 6) * 10
+
+
+def halves(script):
+    """The rows of the video itself, and those that only its Shorts need."""
+    cut = next((i for i, row in enumerate(script['say']) if row.get('part') == SHORTS), len(script['say']))
+    return script['say'][:cut], script['say'][cut:]
 
 
 def clock(script):
-    minutes, rest = divmod(seconds(script), 60)
-    return f'{minutes}:{rest:02}'
+    return minutes(seconds(script))
+
+
+def minutes(time):
+    return f'{time // 60}:{time % 60:02}'
 
 
 def score(script):
@@ -149,7 +162,9 @@ def document(script, path):
         return put(doc.add_paragraph(style='Heading 1'), text, 14, teal, True, before=before, after=4, keep=True)
 
     put(doc.add_paragraph(style='Title'), script['title'], 18, teal, True, after=2)
-    put(doc.add_paragraph(), f'About {clock(script)}. Left: what you say. Right: what is on screen.', 9.5, grey, after=4)
+    extra = spoken(halves(script)[1])
+    extra = f', and {minutes(extra)} of lines for the Shorts at the end' if extra else ''
+    put(doc.add_paragraph(), f'About {clock(script)}{extra}. Left: what you say. Right: what is on screen.', 9.5, grey, after=4)
     table = None
     for row in script['say']:
         if 'part' in row:
