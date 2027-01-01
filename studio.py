@@ -6,7 +6,7 @@
 Opens http://127.0.0.1:8420, which only this computer can reach. Your choices in Review are saved as review.json beside the
 video. A folder in out/1-review is moved only by "File away", once it is uploaded everywhere. See docs/studio.md.
 """
-import argparse, datetime, glob, http.client, json, mimetypes, os, re, subprocess, sys, textwrap, threading, time, urllib.parse, webbrowser
+import argparse, datetime, glob, http.client, json, mimetypes, os, re, socket, subprocess, sys, textwrap, threading, time, urllib.parse, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -15,6 +15,8 @@ import uploads
 
 ROOT = Path(__file__).resolve().parent
 QUEUE = Path(os.environ.get('RENDER_QUEUE') or 'G:/ideasquared/tools/render-queue/render.py')
+LOCAL_AI = Path(os.environ.get('LOCAL_AI') or 'G:/ideasquared/tools/local-ai')
+AI_PORT = 8430
 PORT = 8420
 GONE_AFTER = 150          # seconds: a browser may let a hidden tab call only once a minute
 REVIEW, VOICE, CHOICE, DEVLOGS = '1-review', '4-voiceover-needed', 'review.json', 'devlogs'
@@ -177,7 +179,7 @@ def state(out):
         i['path'] = str(i['video'] or i['folder'])
         for what in ('folder', 'video', 'cover', 'gallery'):
             i[what] = i[what].relative_to(out).as_posix() if i.get(what) else ''
-    return {'items': items, 'making': making, 'asked': asked}
+    return {'items': items, 'making': making, 'asked': asked, 'ai': f'http://127.0.0.1:{AI_PORT}' if (LOCAL_AI / 'server.py').is_file() else ''}
 
 
 def inside(out, rel):
@@ -277,7 +279,31 @@ def refresh(out, ask):
     return (r.stderr + r.stdout).strip()
 
 
-ACTIONS = {'decide': decide, 'tick': tick, 'move': move, 'file': file_away, 'show': show, 'refresh': refresh}
+def answers(port):
+    try:
+        socket.create_connection(('127.0.0.1', port), timeout=1).close()
+        return True
+    except OSError:
+        return False
+
+
+def local_ai(out, ask):
+    """Starts the Local AI page, which has its own Python, unless it runs already. It stays on when Studio stops, as a job may be running."""
+    if answers(AI_PORT):
+        return
+    python = LOCAL_AI / '.venv/Scripts/python.exe'
+    if not python.is_file():
+        raise Refused(f'Local AI is not set up in {LOCAL_AI}')
+    subprocess.Popen([str(python), str(LOCAL_AI / 'server.py'), '--no-browser'], cwd=LOCAL_AI, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    for _ in range(40):
+        if answers(AI_PORT):
+            return
+        time.sleep(0.25)
+    raise Refused('Local AI did not start. Open "Local AI.cmd" in its folder to see why')
+
+
+ACTIONS = {'decide': decide, 'tick': tick, 'move': move, 'file': file_away, 'show': show, 'refresh': refresh, 'ai': local_ai}
 
 
 def handler(out):
