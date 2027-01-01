@@ -57,6 +57,29 @@ class Sound(unittest.TestCase):
     def test_a_sound_is_cut_where_it_is_quiet(self):
         a = np.concatenate([self.tone(1, -20), self.tone(.1, -60), self.tone(1, -20)]); self.assertAlmostEqual(mix.gap(a, .8, 1.3), 1.05, delta=.03)
 
+    def voices(self, said, only=None, real=None, mic=(), **beat):
+        """The voices of a beat of 4.5 seconds, dB every 10 ms. said: [(start, end, person)] on Discord; real: where the sound is, if the transcript is a little out"""
+        a = {}
+        for t, S in (('mic', mic), ('comms', real or said)):
+            a[t] = np.full((5 * mix.SR, 2), 1e-5, np.float32)
+            for x, z, *_ in S: a[t][int(x * mix.SR):int(z * mix.SR)] = self.tone(5, -20)[int(x * mix.SR):int(z * mix.SR)]
+        heard = dict(mic=[list(w) for w in mic], comms=[[x, z, 'word'] for x, z, _ in said], who=[[x, z, who] for x, z, who in said])
+        b = dict(dict(play=[0, 4.5], game=0), **beat, **({'only': only} if only else {})); T = build.timeline(dict(recording='r', beats=[b], _lines={'0': dict(lines=beat.get('lines'), words=[[[1, 3, 'word']]])}), [], heard, PEOPLE)
+        with mock.patch.object(mix, 'sound', lambda f, start=0, length=None: a[Path(f).stem][int(start * mix.SR):int((start + length) * mix.SR)].copy()): return mix.loud(mix.mix(T, dict(recording='r'), Path('.'))[0], .02)
+
+    def test_a_short_word_of_somebody_else_is_not_heard_at_either_end(self):
+        for x, z in ((3.05, 3.25), (3.3, 3.45), (.75, .95), (.6, .75)):
+            e = self.voices([(1, 3, 'P1'), (x, z, 'P2')], ['Sam']); self.assertLess(e[int(x * 100) + 2:int(z * 100) - 2].max(), -60, (x, z)); self.assertGreater(e[105:295].min(), -25, (x, z))
+        for x, z in ((3.4, 3.55), (.65, .8)):                            # a beat with its lines written out
+            e = self.voices([(1, 3, 'P1'), (x, z, 'P2')], lines=['Sam: word']); self.assertLess(e[int(x * 100) + 2:int(z * 100) - 2].max(), -60, (x, z)); self.assertGreater(e[105:295].min(), -25, (x, z))
+        for x in (3.1, .5):                                              # "clip that", to the end or from the start
+            ends = x > 1; e = self.voices([], mic=[(1, 3, 'word'), (x, x + .2, 'clip'), (x + .2, x + .4, 'that')], play=[0, x + .45] if ends else [x - .05, 4.5]); at = 0 if ends else int(x * 100) - 5
+            self.assertLess(e[int(x * 100) + 2 - at:int(x * 100) + 38 - at].max(), -60, x)
+
+    def test_a_wanted_word_that_runs_past_its_time_is_whole(self):
+        e = self.voices([(1, 3, 'P1')], ['Sam'], real=[(.75, 3.4)]); self.assertGreater(e[80:335].min(), -25)
+        e = self.voices([(1, 3, 'P1'), (3.6, 3.8, 'P2')], ['Sam'], real=[(1, 3.4), (3.6, 3.8)]); self.assertGreater(e[105:335].min(), -25); self.assertLess(e[362:378].max(), -60)
+
     def test_when_somebody_talks(self):
         E = dict(recording='r', beats=[dict(say=['me 10 one two'], cuts=[[1]], after=3), dict(say=['Sam 20 hello mate'], cuts=[[1]])]); T = build.timeline(E, [], dict(mic=words('one two'), comms=words('hello mate', 20), who=[]), PEOPLE)
         self.assertEqual(len(mix.talking(T)), 2); self.assertEqual(len(mix.talking(T, 5)), 1); self.assertEqual(len(mix.talking(T, only='me')), 1); self.assertGreater(mix.talking(T, only='friends')[0][0], mix.talking(T, only='me')[0][1])

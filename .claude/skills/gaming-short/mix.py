@@ -56,6 +56,10 @@ def even(a, words, most=9, keep=(-3, 2)):
 def gap(a, x, z):
     """The quietest moment between x and z seconds: where a sound can be cut without cutting a word"""
     e = loud(a, .06)[max(0, int(x * 100)):max(1, int(z * 100))]; return max(0, x) + (int(e.argmin()) if len(e) else 0) / 100
+def edge(a, t, unwanted, ends):
+    """Where the silence at an end of a beat begins (`ends`) or stops: the quietest moment near `t`, as the times of words are a little out, but never past a word that must not be heard. A short one has a quiet moment on its other side too. unwanted: [(start, end)] in seconds of `a`"""
+    if ends: return gap(a, t - .15, min([t + .4] + [max(x, t) for x, z in unwanted if z > t]))
+    return gap(a, max([t - .3] + [min(z, t) for x, z in unwanted if x < t]), t + .05)
 def fade(a, i=.03, o=.05):
     n, k = min(len(a), int(i * SR)), min(len(a), int(o * SR)); a[:n] *= np.linspace(0, 1, n)[:, None]; a[len(a) - k:] *= np.linspace(1, 0, k)[:, None]; return a
 
@@ -86,10 +90,10 @@ def mix(T, E, work):
         for B in T:
             for t, track, s, e, W in B.talk:
                 if (track == 'comms') != friends: continue
-                a0 = max(0, s - .04); f = track if os.path.isfile(track) else work / f'{track}.m4a'; a = sound(f, a0, e - s + .1); quiet = np.ones(len(a), np.float32)
+                a0 = max(0, s - .04); f = track if os.path.isfile(track) else work / f'{track}.m4a'; a = sound(f, a0, e - s + .1); quiet = np.ones(len(a), np.float32); no = [(x + s - a0, z + s - a0) for tr, x, z in B.unwanted if tr == track]
                 for tr, x, z in B.hush:                          # "clip that", and people who are not in this conversation
-                    if tr == track and x <= 0 and z < e - s: z = gap(a, z + s - a0 - .3, z + s - a0 + .05) + a0 - s         # the times of words are a little out: cut where it is quiet
-                    if tr == track and x > 0 and z >= e - s: x = gap(a, x + s - a0 - .15, x + s - a0 + .4) + a0 - s
+                    if tr == track and x <= 0 and z < e - s: z = edge(a, z + s - a0, no, False) + a0 - s
+                    if tr == track and x > 0 and z >= e - s: x = edge(a, x + s - a0, no, True) + a0 - s
                     if tr == track: quiet[int((x + s - a0) * SR) if x > 0 else 0:int((z + s - a0) * SR) if z < e - s else len(a)] = 0
                 if B.hush: a = a * np.convolve(quiet, np.ones(480, np.float32) / 480, 'same')[:, None]
                 yield B.at + t - .04, fade(bleep(even(level(clear(a), VOICE), [(x - a0, z - a0, w) for x, z, w, *_ in W]), SR, [(x - a0, z - a0) for x, z in spans(W)]), .03, .06)

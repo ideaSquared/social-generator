@@ -90,11 +90,12 @@ def spoken(B, b, E, heard, people, s, e):
     L = [(person(line(l)[0], people), W) for l, W in zip(b['lines'], got['words'])]
     for track in ('mic', 'comms'):
         mine = [(who, W) for who, W in L if (who == 'me') == (track == 'mic')]; W = sorted(w for _, x in mine for w in x); hush = []
-        if track == 'mic': hush = [(a - .08, z + .08) for a, z in asides([w for w in heard['mic'] if s <= w[0] and w[1] <= e])]
+        no = [w[:2] for w in heard[track] if w[1] > s and w[0] < e and not any(x[0][0] <= (w[0] + w[1]) / 2 <= x[-1][1] for _, x in mine)]         # heard, but in no line
+        if track == 'mic': no = asides([w for w in heard['mic'] if s <= w[0] and w[1] <= e]); hush = [(a - .08, z + .08) for a, z in no]
         elif not W: hush = [(s, e)]
         elif 'only' in b: hush = others([(x[0][0], x[-1][1], '?') for _, x in mine], {'?'}, s, e)
         else: hush = [(s, W[0][0] - .15), (W[-1][1] + .35, e)]
-        B.talk.append((0, track, s, e, W)); B.hush += [(track, a - s, z - s) for a, z in hush if z > a]
+        B.talk.append((0, track, s, e, W)); B.hush += [(track, a - s, z - s) for a, z in hush if z > a]; B.unwanted += [(track, a - s, z - s) for a, z in no]
         for who, x in mine: B.cards += [NS(start=max(0, c[0] - s), until=c[1] - s, who=who, words=c[2]) for c in cards(x, longest=34, whole=True)]
 
 def rows(T, follow):
@@ -115,16 +116,16 @@ def timeline(E, voice, heard, people):
     """The edit as beats with times. voice = the narration's lines; heard = {'mic': words, 'comms': words, 'who': comms.people.json}"""
     at, out = 0, []
     for n, b in enumerate(E['beats']):
-        t = b.get('before', 0); B = NS(n=n, at=at, cards=[], talk=[], label=b.get('label', '').split('|'), sfx=b.get('sfx', []), chapter=b.get('chapter'), game=b.get('game', .5), live='play' in b, hush=[], follow={}, ui=b.get('ui', []), bright=b.get('bright', E.get('bright')))
+        t = b.get('before', 0); B = NS(n=n, at=at, cards=[], talk=[], label=b.get('label', '').split('|'), sfx=b.get('sfx', []), chapter=b.get('chapter'), game=b.get('game', .5), live='play' in b, hush=[], unwanted=[], follow={}, ui=b.get('ui', []), bright=b.get('bright', E.get('bright')))
         if 'play' in b:                                          # a stretch of the recording as it was, everybody talking
             s, e = b['play'][:2]; fix = {**E.get('fix', {}), **b.get('fix', {})}; only = {person(p, people) for p in b['only']} if 'only' in b else None
             if e - s > LONGEST: raise SystemExit(f'Beat {n} plays {e - s:.0f} s: split it, {LONGEST} s at most')
             B.game = b.get('game', .7); B.cuts = pictures(b.get('cuts') or [[s, None, *b['play'][2:3]]], frames(e - s), E)
             if 'lines' in b: spoken(B, b, E, heard, people, s, e)
             for track, L in () if 'lines' in b else (('mic', [(s, e, 'me')]), ('comms', [(o[0], o[1], o[2] or '?') for o in heard['who'] if s <= o[0] and o[1] <= e])):
-                W = [w for w in heard[track] if s <= w[0] and w[1] <= e]; out_of_it = [(a - .08, z + .08) for a, z in asides(W)] if track == 'mic' else []
-                if only is not None: out_of_it += others(L if track == 'mic' else [(o[0], o[1], o[2] or '?') for o in heard['who']], only, s, e); L = [o for o in L if o[2] in only]
-                W = [w for w in W if not any(a <= w[0] < z for a, z in out_of_it)]; B.talk.append((0, track, s, e, W)); B.hush += [(track, a - s, z - s) for a, z in out_of_it]
+                W = [w for w in heard[track] if s <= w[0] and w[1] <= e]; no = asides(W) if track == 'mic' else []; out_of_it = [(a - .08, z + .08) for a, z in no]
+                if only is not None: said = L if track == 'mic' else [(o[0], o[1], o[2] or '?') for o in heard['who']]; out_of_it += others(said, only, s, e); no += [o[:2] for o in said if o[2] not in only and o[1] > s and o[0] < e]; L = [o for o in L if o[2] in only]
+                W = [w for w in W if not any(a <= w[0] < z for a, z in out_of_it)]; B.talk.append((0, track, s, e, W)); B.hush += [(track, a - s, z - s) for a, z in out_of_it]; B.unwanted += [(track, a - s, z - s) for a, z in no]
                 for a, z, who in L:
                     line = correct([w[:3] for w in W if a - .01 <= w[0] < z], fix)
                     B.cards += [NS(start=c[0] - s, until=c[1] - s, who=who, words=c[2]) for c in cards(line)] if line else []
