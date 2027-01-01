@@ -198,6 +198,20 @@ class Studio(unittest.TestCase):
         free = studio.Server(('127.0.0.1', 0), studio.handler(self.out)); port = free.server_port; free.server_close()
         self.assertFalse(studio.tab_open(port))
 
+    def test_local_ai_has_a_tab_only_where_it_is_installed_and_starts_once(self):
+        folder = self.out.parent / 'local-ai'
+        with mock.patch.object(studio, 'LOCAL_AI', folder), mock.patch.object(studio.subprocess, 'Popen') as opened:
+            self.assertEqual(json.loads(self.ask('GET', '/api/state')[1])['ai'], '')
+            with mock.patch.object(studio, 'answers', return_value=False):
+                self.assertEqual(self.ask('POST', '/api/ai', {})[0].status, 409)
+            python = folder / '.venv/Scripts/python.exe'; python.parent.mkdir(parents=True); python.touch(); (folder / 'server.py').touch()
+            self.assertIn('127.0.0.1', json.loads(self.ask('GET', '/api/state')[1])['ai'])
+            with mock.patch.object(studio, 'answers', side_effect=[False, True]):
+                self.assertEqual(self.ask('POST', '/api/ai', {})[0].status, 200)
+            with mock.patch.object(studio, 'answers', return_value=True):
+                self.assertEqual(self.ask('POST', '/api/ai', {})[0].status, 200)      # it runs already
+            opened.assert_called_once()
+
     def test_other_websites_are_refused(self):
         body = {'id': 'rooster', 'decision': 'approved', 'stamp': self.item('rooster')['stamp']}
         for headers in ({'Origin': 'https://evil.example'}, {'Host': 'evil.example'}, {'Content-Type': 'text/plain'}):

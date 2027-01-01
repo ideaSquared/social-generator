@@ -11,6 +11,7 @@ this computer can reach. Close the black window to stop it.
 | Upload | Approved videos that have a `post.txt`, and everything in `out/2-manual/` | Copy each field, then mark each platform as uploaded |
 | Uploaded | What is up, and where, with every video that was filed away | Move one back if it was a mistake, or file it away |
 | Rendering | What the shared render queue says | Look only |
+| Local AI | The AI models on this computer, if Local AI is installed | Draw, write, make a voice, turn speech into text, cut out a background |
 
 The page updates by itself every few seconds. "Check what the app has posted" does the same as `out/Refresh.cmd`.
 
@@ -61,3 +62,5 @@ To come back from the archive, move the folder to `out/1-review/` by hand and de
 
 `--out` for another output folder ("Check what the app has posted" then checks that one), `--port` for another port, `--no-browser`, `--start` to leave it running with no window. `RENDER_QUEUE` is the path of `render.py` in the
 render queue, if it is not in `G:/ideasquared/tools/render-queue/`.
+`LOCAL_AI` is the folder of Local AI, if it is not `G:/ideasquared/tools/local-ai/`. It is not part of this repo: without it there is no tab. Opening the tab
+starts it, and it stays on when Studio stops.
