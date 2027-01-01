@@ -8,13 +8,17 @@ and adds a line to results.csv there, for the numbers a week later. What a build
 live, not before. --clips deletes the filmed clips then as well: they take hours to make again. Studio's "File away" button does the
 same. See docs/studio.md.
 """
-import argparse, csv, datetime, json, re, shutil, subprocess
+import argparse, contextlib, csv, datetime, io, json, re, shutil, subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SENT, VOICE, FILED, RESULTS, OLD_RESULTS = 'archive/sent', '4-voiceover-needed', 'filed.json', 'results.csv', 'gaming-results.csv'
 REBUILT, CLIPS = ('parts', '__pycache__'), 'clips'
 COLUMNS = ['posted', 'video', 'shape', 'seconds', 'opens with', 'views after a week', 'watched to the end %', 'what we learned']
+
+
+class InUse(PermissionError):
+    """results.csv cannot be written. The message names the file to close."""
 
 
 def load(f):
@@ -61,39 +65,49 @@ def bring_voice(folder, to, out, edit):
     return new
 
 
-def log(sent, row):
-    f = sent / RESULTS
-    if not f.exists() and (sent / OLD_RESULTS).exists():
-        (sent / OLD_RESULTS).rename(f)
-    first = not f.exists()
-    with f.open('a', encoding='utf-8', newline='') as g:
-        w = csv.writer(g)
-        if first:
-            w.writerow(COLUMNS)
-        w.writerow([*row, '', '', ''])
+@contextlib.contextmanager
+def logged(sent, row):
+    """Add the row to results.csv, and take it out again if what is done meanwhile fails. Raises InUse if it cannot be written."""
+    f, old = sent / RESULTS, sent / OLD_RESULTS
+    with contextlib.ExitStack() as held:
+        try:
+            if not f.exists() and old.exists():
+                old.rename(f)
+            g = held.enter_context(f.open('ab', buffering=0))    # held open to the end: nothing can lock it before the row is taken out
+            start, text = g.tell(), io.StringIO(newline='')
+            csv.writer(text).writerows([*([] if start else [COLUMNS]), [*row, '', '', '']])
+            g.write(text.getvalue().encode('utf-8'))
+        except PermissionError as err:
+            raise InUse(f'{Path(err.filename or f).name} cannot be written: it may be open in another program, such as Excel. Close it and try again') from err
+        try:
+            yield
+        except BaseException:
+            g.truncate(start)
+            raise
 
 
 def file_away(folder, out, live, shape='', seconds='', opens='', clips=False):
-    """-> where the video is now. Raises FileExistsError or PermissionError with nothing moved."""
+    """-> where the video is now. Raises FileExistsError, InUse (close results.csv) or PermissionError (the folder would not move) with
+    nothing moved and no row added."""
     folder, out = Path(folder).resolve(), Path(out).resolve()
     live = datetime.date.fromisoformat(live).isoformat()
     sent = out / SENT
     to = sent / folder.name
     if (folder / FILED).exists():
         raise FileExistsError(f'{folder.name} is filed already')
-    if folder != to:
-        if to.exists():
-            raise FileExistsError(f'{to} is there already: give this folder another name')
-        sent.mkdir(parents=True, exist_ok=True)
-        folder.rename(to)                                    # all of it or nothing: a file that is open stops it
-    if (to / 'edit.json').exists():
-        edit = load(to / 'edit.json')
-        if edit.get('voice'):
+    if folder != to and to.exists():
+        raise FileExistsError(f'{to} is there already: give this folder another name')
+    edit = load(folder / 'edit.json') if (folder / 'edit.json').exists() else None
+    if edit is not None:
+        opens = opens or next((s for b in edit.get('beats', []) for s in b.get('say', [])), 'live')
+    sent.mkdir(parents=True, exist_ok=True)
+    with logged(sent, [live, to.name, shape, seconds, opens]):   # before the move: a locked results.csv must stop it
+        if folder != to:
+            folder.rename(to)                                    # all of it or nothing: a file that is open stops it
+        if edit and edit.get('voice'):
             edit['voice'] = bring_voice(folder, to, out, edit)
             save(to / 'edit.json', edit)
-        opens = opens or next((s for b in edit.get('beats', []) for s in b.get('say', [])), 'live')
-    save(to / FILED, {'live': live, 'clear': [*REBUILT, *([CLIPS] if clips else [])]})
-    log(sent, [live, to.name, shape, seconds, opens])
+        save(to / FILED, {'live': live, 'clear': [*REBUILT, *([CLIPS] if clips else [])]})
     clear(out)
     return to
 

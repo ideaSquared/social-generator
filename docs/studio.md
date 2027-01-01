@@ -49,7 +49,7 @@ The last step for every video from `out/1-review/`. When all its platforms are m
 `python filing.py <folder> <day>` does the same.
 
 - The folder goes to `out/archive/sent/<name>/`, with its voice from `out/4-voiceover-needed/`, and stays on the Uploaded tab.
-- It gets a line in `out/archive/sent/results.csv`, for the views a week later.
+- It gets a line in `out/archive/sent/results.csv`, for the views a week later. If that file is open in Excel, nothing is filed: close it and file again.
 - What a build makes again by itself (`parts/`) is deleted once the video is live: when you file it, or the next time a video is filed or Studio starts.
 - Filmed clips stay, unless you tick the box. They take hours to make again, and footage of a game cannot be filmed the same once the game has changed.
 - A recording that lies loose beside the games' folders goes in its game's folder, once nothing in review uses it. It is never deleted.
