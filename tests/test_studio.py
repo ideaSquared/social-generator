@@ -3,7 +3,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import studio  # noqa: E402
+import filing, studio  # noqa: E402
 
 POST = '''=== CHECK FIRST ===
 Cover: cover-tall.jpg.
@@ -85,6 +85,23 @@ class Studio(unittest.TestCase):
         self.assertEqual(file(), 200); self.assertFalse(self.rooster.exists())
         i = self.item('rooster')
         self.assertEqual((i['kind'], i['stage'], i['posted'], i['video']), ('filed', 'uploaded', '2026-01-02', 'archive/sent/rooster/rooster-tall.mp4'))
+
+    def test_filing_says_which_file_to_close(self):
+        self.decide('approved')
+        for platform in ('TikTok', 'YouTube Shorts', 'Instagram and Facebook'):
+            self.ask('POST', '/api/tick', {'id': 'rooster', 'platform': platform, 'on': True})
+        file = lambda: self.ask('POST', '/api/file', {'id': 'rooster', 'live': '2026-01-02'})
+        real = Path.open
+        def locked(f, mode='r', *a, **k):
+            if f.name == 'results.csv' and mode[0] != 'r':
+                raise PermissionError(13, 'Permission denied', str(f))
+            return real(f, mode, *a, **k)
+        with mock.patch.object(Path, 'open', locked):
+            r, said = file()
+        self.assertEqual(r.status, 409); self.assertRegex(json.loads(said)['error'], r'^results\.csv .*Close it'); self.assertTrue(self.video.exists())
+        with mock.patch.object(filing, 'finish', side_effect=PermissionError(13, 'in use')):
+            self.assertIn('would not move the folder', json.loads(file()[1])['error'])
+        self.assertEqual(file()[0].status, 200); self.assertFalse(self.rooster.exists())
 
     def test_a_remade_video_comes_back_to_review_with_the_old_note(self):
         self.assertEqual(self.decide('changes'), 409)                # no note

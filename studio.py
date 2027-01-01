@@ -256,7 +256,7 @@ def file_away(out, ask):
         _, recording = filing.finish(item['folder'], out, ask['live'], item['video'], item['title'], ask.get('clips') is True)
     except ValueError:
         raise Refused('Choose the day it goes live')
-    except FileExistsError as err:
+    except (FileExistsError, filing.InUse) as err:
         raise Refused(str(err))
     except PermissionError:
         raise Refused('Windows would not move the folder: a file in it is open. Close it and try again')
